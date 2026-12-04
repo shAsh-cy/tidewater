@@ -57,7 +57,9 @@ class LocalStore:
         try:
             with Path(local_fs_path(path)).open("rb") as handle:
                 handle.seek(offset)
-                return handle.read(length)
+                # Cap at what the file holds: read(n) reserves n bytes before it shrinks.
+                remaining = max(0, os.fstat(handle.fileno()).st_size - offset)
+                return handle.read(min(length, remaining))
         except OSError as err:
             raise _classified(path, err) from err
 

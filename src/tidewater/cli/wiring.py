@@ -1,0 +1,105 @@
+"""Building the engine's collaborators from PyIceberg's standard catalog configuration.
+
+This is the edge: the only place of the command line that constructs stores, clocks and
+catalogs. Configuration comes from ``~/.pyiceberg.yaml`` and ``PYICEBERG_CATALOG__*``
+environment variables, exactly as PyIceberg reads them.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+from pyiceberg.catalog import load_catalog
+from pyiceberg.utils.config import Config
+
+from tidewater.core.errors import EnvironmentProblemError, UsageError
+from tidewater.core.fakes import NullMeter
+from tidewater.core.protocols import ObjectStore
+from tidewater.engine.audit import FileAuditLog
+from tidewater.engine.config import EngineConfig
+from tidewater.engine.context import EngineContext
+from tidewater.engine.priced_cost import PricedCostPredictor
+from tidewater.iceberg import compat
+from tidewater.iceberg.catalog import PyIcebergCatalog
+from tidewater.store.clock import SystemClock, SystemIds
+from tidewater.store.local import LocalStore
+from tidewater.store.s3 import S3Store
+
+DEFAULT_CATALOG = "default"
+_S3_REQUIRED = ("s3.endpoint", "s3.access-key-id", "s3.secret-access-key")
+
+
+def catalog_properties(name: str) -> dict[str, str]:
+    """The catalog's properties as PyIceberg resolves them now, from file and environment."""
+    found = Config().get_catalog_config(name)
+    if not found:
+        raise EnvironmentProblemError(
+            f"catalog {name!r} is not configured; set it in ~/.pyiceberg.yaml or PYICEBERG_CATALOG__* variables"
+        )
+    return {str(key): str(value) for key, value in found.items()}
+
+
+def is_local_warehouse(warehouse: str) -> bool:
+    return warehouse.startswith(("file:", "/"))
+
+
+def build_store(properties: Mapping[str, str]) -> ObjectStore:
+    """A LocalStore for ``file:`` warehouses, else an S3Store from the ``s3.*`` properties."""
+    if is_local_warehouse(properties.get("warehouse", "")):
+        return LocalStore()
+    missing = [key for key in _S3_REQUIRED if not properties.get(key)]
+    if missing:
+        raise EnvironmentProblemError(f"catalog configuration lacks {', '.join(missing)} for an S3 warehouse")
+    return S3Store(
+        properties["s3.endpoint"],
+        properties["s3.access-key-id"],
+        properties["s3.secret-access-key"],
+        properties.get("s3.region", "us-east-1"),
+        path_style=properties.get("s3.force-virtual-addressing", "false").lower() != "true",
+    )
+
+
+def state_directory() -> Path:
+    base = os.environ.get("XDG_STATE_HOME")
+    return (Path(base) if base else Path.home() / ".local" / "state") / "tidewater"
+
+
+def audit_directory() -> Path:
+    return state_directory() / "audit"
+
+
+@contextmanager
+def open_context(catalog_name: str, config: EngineConfig | None = None) -> Iterator[EngineContext]:
+    """The engine context for one command. The catalog connection is closed on the way out."""
+    properties = catalog_properties(catalog_name)
+    store = build_store(properties)
+    merged: dict[str, Any] = {**properties, **compat.store_io_properties(store)}
+    try:
+        catalog = load_catalog(catalog_name, **merged)
+    except (ValueError, ImportError, OSError) as err:
+        raise EnvironmentProblemError(f"cannot load catalog {catalog_name!r}: {type(err).__name__}: {err}") from err
+    ctx = EngineContext(
+        catalog=PyIcebergCatalog(catalog, store),
+        store=store,
+        clock=SystemClock(),
+        ids=SystemIds(),
+        meter=NullMeter(),
+        config=config if config is not None else EngineConfig(),
+        audit=FileAuditLog(audit_directory()),
+        cost=PricedCostPredictor(),
+    )
+    try:
+        yield ctx
+    finally:
+        catalog.close()
+
+
+def table_identifier(text: str) -> str:
+    """``namespace.table`` as given on the command line."""
+    if "." not in text.strip("."):
+        raise UsageError(f"table must be given as namespace.table, got {text!r}")
+    return text

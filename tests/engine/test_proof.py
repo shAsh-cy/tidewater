@@ -1,0 +1,168 @@
+from __future__ import annotations
+
+from tests.engine.support import DAY1, DAY_MS, Env, rows_on
+from tidewater.core.protocols import StoreOp
+from tidewater.core.types import FileRef
+from tidewater.engine.deleter import Deleter, delete_permitted
+from tidewater.engine.proof import (
+    REASON_NOT_AUTHORIZED,
+    REASON_OUTSIDE,
+    REASON_REACHABLE,
+    REASON_TOO_YOUNG,
+    current_reach,
+    is_authorized,
+    older_than_grace,
+    prove,
+    reach_of,
+    still_unreachable,
+)
+
+
+def table(env: Env) -> tuple[str, FileRef, str]:
+    """A table with one live data file and one orphan that is four days old."""
+    identifier = env.create_table(partitioned=False)
+    live = env.append(identifier, rows_on(DAY1, [1, 2]))
+    orphan = f"{env.location(identifier)}/data/orphan.parquet"
+    env.store.put(orphan, b"12345")
+    env.clock.advance(4 * DAY_MS)
+    return identifier, live, orphan
+
+
+def test_a_path_that_meets_all_four_conditions_survives(env: Env) -> None:
+    identifier, _live, orphan = table(env)
+    proof = prove(env.ctx(), identifier, [orphan], authorized=[orphan], grace_ms=3 * DAY_MS)
+    assert [info.path for info in proof.survivors] == [orphan]
+    assert proof.survivors[0].size_bytes == 5
+    assert proof.rejected == ()
+    assert proof.missing == ()
+
+
+def test_condition_one_the_path_must_be_in_the_plan_or_candidate_list(env: Env) -> None:
+    identifier, _live, orphan = table(env)
+    other = f"{env.location(identifier)}/data/other.parquet"
+    proof = prove(env.ctx(), identifier, [orphan], authorized=[other], grace_ms=3 * DAY_MS)
+    assert proof.survivors == ()
+    assert [(r.path, r.reason) for r in proof.rejected] == [(orphan, REASON_NOT_AUTHORIZED)]
+
+
+def test_condition_two_the_path_must_be_unreachable_in_metadata_read_now(env: Env) -> None:
+    identifier, live, orphan = table(env)
+    metadata_file = env.state(identifier).metadata_location
+    paths = [live.path, metadata_file, orphan]
+    proof = prove(env.ctx(), identifier, paths, authorized=paths)
+    assert [info.path for info in proof.survivors] == [orphan]
+    assert [(r.path, r.reason) for r in proof.rejected] == [
+        (live.path, REASON_REACHABLE),
+        (metadata_file, REASON_REACHABLE),
+    ]
+
+
+def test_condition_three_an_orphan_must_be_older_than_the_grace_window(env: Env) -> None:
+    identifier, _live, orphan = table(env)
+    young = f"{env.location(identifier)}/data/young.parquet"
+    env.store.put(young, b"x")
+    paths = [orphan, young]
+    proof = prove(env.ctx(), identifier, paths, authorized=paths, grace_ms=3 * DAY_MS)
+    assert [info.path for info in proof.survivors] == [orphan]
+    assert [(r.path, r.reason) for r in proof.rejected] == [(young, REASON_TOO_YOUNG)]
+    assert len(prove(env.ctx(), identifier, paths, authorized=paths).survivors) == 2
+
+
+def test_condition_four_the_path_must_be_inside_the_table_location(env: Env) -> None:
+    identifier, _live, orphan = table(env)
+    neighbour = env.create_table("neighbour", partitioned=False)
+    theirs = env.append(neighbour, rows_on(DAY1, [9])).path
+    escaping = f"{env.location(identifier)}/data/../../neighbour/x.parquet"
+    elsewhere = "s3://bucket/db/t/data/orphan.parquet"
+    paths = [theirs, escaping, elsewhere, "not-a-location", orphan]
+    proof = prove(env.ctx(), identifier, paths, authorized=paths)
+    assert [info.path for info in proof.survivors] == [orphan]
+    assert [r.reason for r in proof.rejected] == [REASON_OUTSIDE] * 4
+    assert theirs in env.stored(neighbour)
+
+
+def test_an_object_that_is_already_gone_is_missing_not_rejected(env: Env) -> None:
+    identifier, _live, _orphan = table(env)
+    gone = f"{env.location(identifier)}/data/gone.parquet"
+    proof = prove(env.ctx(), identifier, [gone], authorized=[gone])
+    assert (proof.survivors, proof.rejected, proof.missing) == ((), (), (gone,))
+
+
+def test_no_paths_means_no_work(env: Env) -> None:
+    identifier, _live, _orphan = table(env)
+    env.meter.reset()
+    assert prove(env.ctx(), identifier, [], authorized=[]).survivors == ()
+    assert env.meter.counts == {}
+
+
+def test_single_rules() -> None:
+    assert older_than_grace(created_ms=99, now_ms=1100, grace_ms=1000)
+    assert not older_than_grace(created_ms=100, now_ms=1100, grace_ms=1000)
+    assert not older_than_grace(created_ms=1100, now_ms=1100, grace_ms=0)
+    assert is_authorized("file:///t/a", frozenset({"file:///t/a"}))
+    assert not is_authorized("file:///t/b", frozenset({"file:///t/a"}))
+    assert delete_permitted(allow_delete=True, own_writes=False)
+    assert delete_permitted(allow_delete=False, own_writes=True)
+    assert not delete_permitted(allow_delete=False, own_writes=False)
+
+
+def test_a_reach_hint_is_reused_only_for_the_same_metadata_file(env: Env) -> None:
+    identifier, live, _orphan = table(env)
+    ctx = env.ctx()
+    hint = reach_of(ctx, env.state(identifier))
+    assert not still_unreachable(live.path, hint)
+    env.meter.reset()
+    _state, reach = current_reach(ctx, identifier, hint)
+    assert reach is hint
+    assert all(path.endswith(".metadata.json") for op, path in env.meter.paths if op is StoreOp.GET)
+
+    added = env.append(identifier, rows_on(DAY1, [5]))
+    _state, fresh = current_reach(ctx, identifier, hint)
+    assert fresh is not hint
+    assert added.path in fresh.paths
+    proof = prove(ctx, identifier, [added.path], authorized=[added.path], hint=hint)
+    assert [r.reason for r in proof.rejected] == [REASON_REACHABLE]
+
+
+# --- the deleter -------------------------------------------------------------------------
+
+
+def test_deleter_writes_the_audit_line_and_deletes(env: Env) -> None:
+    identifier, _live, orphan = table(env)
+    deleter = Deleter(env.ctx(allow_delete=True), identifier, "run-9")
+    report = deleter.delete([orphan], authorized=[orphan], why="orphan", grace_ms=3 * DAY_MS)
+    assert report.deleted == (orphan,)
+    assert report.bytes_deleted == 5
+    assert orphan not in env.stored(identifier)
+    (line,) = env.audit.lines(identifier)
+    assert '"action":"delete-object"' in line
+    assert '"run_id":"run-9"' in line
+    assert orphan in line
+
+
+def test_deleter_deletes_nothing_when_any_path_is_rejected(env: Env) -> None:
+    identifier, live, orphan = table(env)
+    deleter = Deleter(env.ctx(allow_delete=True), identifier, "run-9")
+    env.meter.reset()
+    report = deleter.delete([orphan, live.path], authorized=[orphan, live.path], why="orphan")
+    assert report.deleted == ()
+    assert [r.path for r in report.rejected] == [live.path]
+    assert "deletion proof rejected 1 path(s)" in report.rejection_summary()
+    assert env.meter.counts.get(StoreOp.DELETE, 0) == 0
+    assert orphan in env.stored(identifier)
+    assert env.audit.lines(identifier) == []
+
+
+def test_deleter_needs_allow_delete_except_for_the_runs_own_writes(env: Env) -> None:
+    identifier, _live, orphan = table(env)
+    deleter = Deleter(env.ctx(), identifier, "run-9")
+    report = deleter.delete([orphan], authorized=[orphan], why="orphan")
+    assert report.deleted == ()
+    assert report.would_delete == (orphan,)
+    assert report.would_delete_bytes == 5
+    assert orphan in env.stored(identifier)
+    assert env.audit.lines(identifier) == []
+
+    own = deleter.delete([orphan], authorized=[orphan], why="uncommitted replacement file", own_writes=True)
+    assert own.deleted == (orphan,)
+    assert orphan not in env.stored(identifier)

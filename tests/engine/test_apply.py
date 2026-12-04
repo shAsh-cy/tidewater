@@ -1,0 +1,277 @@
+from __future__ import annotations
+
+import dataclasses
+
+import pytest
+
+from tests.engine.support import DAY1, DAY2, DAY_MS, HOUR_MS, Env, day_target, rows_on
+from tidewater.core.errors import RefusedError, UsageError
+from tidewater.core.outcome import Outcome, OutcomeKind
+from tidewater.core.plan import Plan
+from tidewater.core.types import FileRef, OpKind, SnapshotChange
+from tidewater.engine.apply import apply
+from tidewater.engine.context import EngineContext
+from tidewater.engine.explain import explain
+from tidewater.engine.planfile import check_applicable, location_changed, plan_too_old, starting_snapshot_gone
+from tidewater.engine.planner import plan
+from tidewater.iceberg import compat
+
+ALL_OPS = tuple(OpKind)
+
+
+def messy_table(env: Env) -> tuple[str, dict[str, str]]:
+    """Fragmented data, one dangling delete, old snapshots and one old orphan."""
+    identifier = env.create_table()
+    gone = env.append_day(identifier, DAY1, range(0, 5))
+    for start in (5, 10, 15):
+        env.append_day(identifier, DAY1, range(start, start + 5))
+    for start in (20, 25):
+        env.append_day(identifier, DAY2, range(start, start + 5))
+    dangling = env.delete_positions(identifier, gone, [0])
+    env.commit(identifier, SnapshotChange(operation="delete", remove=(gone.path,)))
+    orphan = f"{env.location(identifier)}/data/orphan.parquet"
+    env.store.put(orphan, b"x")
+    env.clock.advance(4 * DAY_MS)
+    return identifier, {"gone": gone.path, "dangling": dangling.path, "orphan": orphan}
+
+
+def planning_ctx(env: Env) -> EngineContext:
+    return env.ctx(older_than_ms=HOUR_MS, max_delete_fraction=1.0)
+
+
+def by_op(outcomes: list[Outcome]) -> dict[OpKind, Outcome]:
+    return {outcome.op: outcome for outcome in outcomes}
+
+
+def test_plan_and_apply_round_trip_through_the_plan_file(env: Env) -> None:
+    identifier, paths = messy_table(env)
+    planned = plan(planning_ctx(env), identifier, ALL_OPS)
+    restored = Plan.from_json(planned.to_json())
+    assert restored == planned
+    assert restored.sha256 == planned.sha256
+    env.clock.advance(HOUR_MS)
+
+    outcomes = apply(env.ctx(), restored, allow_delete=True)
+
+    assert [outcome.op for outcome in outcomes] == [OpKind.COMPACT, OpKind.DANGLING, OpKind.EXPIRE, OpKind.ORPHANS]
+    assert [outcome.kind for outcome in outcomes] == [OutcomeKind.COMMITTED] * 4
+    results = by_op(outcomes)
+    assert results[OpKind.DANGLING].files_removed == (paths["dangling"],)
+    assert results[OpKind.ORPHANS].files_deleted == (paths["orphan"],)
+    assert paths["gone"] in results[OpKind.EXPIRE].files_deleted
+    view = env.view(identifier)
+    assert len(view.data_files) == 2
+    assert view.delete_files == ()
+    stored = env.stored(identifier)
+    assert paths["orphan"] not in stored
+    assert paths["gone"] not in stored
+    for snapshot_id in (*results[OpKind.COMPACT].snapshot_ids, *results[OpKind.DANGLING].snapshot_ids):
+        snapshot = env.state(identifier).metadata.snapshot_by_id(snapshot_id)
+        assert snapshot is not None
+        summary = compat.summary_properties(snapshot)
+        assert summary["tidewater.plan-sha256"] == planned.sha256
+        assert summary["tidewater.run-id"]
+    env.check_readers(identifier, range(5, 30))
+
+
+def test_apply_runs_with_the_plans_config_and_the_callers_allow_delete(env: Env) -> None:
+    identifier, paths = messy_table(env)
+    planned = plan(planning_ctx(env), identifier, (OpKind.ORPHANS,))
+    assert planned.config["allow_delete"] is False
+
+    (refused,) = apply(env.ctx(), planned, allow_delete=False)
+    assert refused.kind is OutcomeKind.REFUSED
+    assert paths["orphan"] in env.stored(identifier)
+
+    (done,) = apply(env.ctx(), planned, allow_delete=True)
+    assert done.kind is OutcomeKind.COMMITTED
+    assert done.files_deleted == (paths["orphan"],)
+
+
+def test_an_empty_plan_applies_to_nothing(env: Env) -> None:
+    identifier = env.create_table()
+    env.append_day(identifier, DAY1, range(5))
+    planned = plan(env.ctx(), identifier, (OpKind.COMPACT, OpKind.EXPIRE))
+    assert apply(env.ctx(), planned, allow_delete=True) == []
+
+
+# --- stale plans -------------------------------------------------------------------------
+
+
+def test_a_plan_whose_starting_snapshot_was_expired_is_refused(env: Env) -> None:
+    identifier, _paths = messy_table(env)
+    planned = plan(planning_ctx(env), identifier, (OpKind.COMPACT,))
+    env.append_day(identifier, DAY1, [900])
+    env.run(identifier, OpKind.EXPIRE, older_than_ms=0)
+    assert env.state(identifier).metadata.snapshot_by_id(planned.starting_snapshot_id or 0) is None
+    head = env.head(identifier)
+
+    with pytest.raises(RefusedError, match="starting snapshot"):
+        apply(env.ctx(), planned, allow_delete=True)
+    assert env.head(identifier) == head
+    assert starting_snapshot_gone(planned, env.state(identifier))
+
+
+def test_a_plan_older_than_the_limit_is_refused(env: Env) -> None:
+    identifier, _paths = messy_table(env)
+    planned = plan(planning_ctx(env), identifier, ALL_OPS)
+    env.clock.advance(DAY_MS + 1)
+    with pytest.raises(RefusedError, match="Plan again"):
+        apply(env.ctx(), planned, allow_delete=True)
+    assert len(apply(env.ctx(plan_max_age_ms=2 * DAY_MS), planned, allow_delete=False)) == 4
+    assert plan_too_old(planned, planned.created_at_ms + 11, 10)
+    assert not plan_too_old(planned, planned.created_at_ms + 10, 10)
+
+
+def test_a_plan_for_another_location_is_refused(env: Env) -> None:
+    identifier, _paths = messy_table(env)
+    planned = plan(planning_ctx(env), identifier, ALL_OPS)
+    moved = dataclasses.replace(planned, table_location=planned.table_location + "-old")
+    state = env.state(identifier)
+    with pytest.raises(RefusedError, match="the table is now at"):
+        apply(env.ctx(), moved, allow_delete=True)
+    assert location_changed(dataclasses.replace(planned, table_location="relative/path"), state)
+    assert not location_changed(planned, state)
+    check_applicable(planned, state, now_ms=env.clock.now_ms(), max_age_ms=DAY_MS)
+
+
+def test_a_plan_with_an_invalid_config_is_a_usage_error(env: Env) -> None:
+    identifier, _paths = messy_table(env)
+    planned = plan(planning_ctx(env), identifier, (OpKind.COMPACT,))
+    broken = dataclasses.replace(planned, config={**planned.config, "no_such_knob": 1})
+    with pytest.raises(UsageError, match="unknown engine option"):
+        apply(env.ctx(), broken, allow_delete=False)
+
+
+# --- the plan never authorizes by itself -------------------------------------------------
+
+
+def with_inputs(planned: Plan, op: OpKind, inputs: tuple[str, ...]) -> Plan:
+    actions = tuple(
+        dataclasses.replace(action, inputs=inputs) if action.op is op else action for action in planned.actions
+    )
+    return dataclasses.replace(planned, actions=actions)
+
+
+def test_apply_does_not_delete_a_planned_orphan_that_was_committed_since(env: Env) -> None:
+    identifier = env.create_table()
+    env.append_day(identifier, DAY1, range(5))
+    pending: FileRef = env.data_file(identifier, rows_on(DAY1, [70, 71]), day_target(DAY1))
+    env.clock.advance(4 * DAY_MS)
+    planned = plan(planning_ctx(env), identifier, (OpKind.ORPHANS,))
+    assert planned.actions[0].inputs == (pending.path,)
+    env.commit(identifier, SnapshotChange(operation="append", add=(pending,)))
+
+    (outcome,) = apply(env.ctx(), planned, allow_delete=True)
+
+    assert outcome.kind is OutcomeKind.NOTHING_TO_DO
+    assert outcome.files_deleted == ()
+    assert pending.path in env.stored(identifier)
+    env.check_readers(identifier, [0, 1, 2, 3, 4, 70, 71])
+
+
+def test_apply_ignores_planned_paths_that_are_not_orphans_now(env: Env) -> None:
+    identifier, paths = messy_table(env)
+    live = env.view(identifier).data_files[0].path
+    young = f"{env.location(identifier)}/data/young.parquet"
+    env.store.put(young, b"y")
+    planned = plan(planning_ctx(env), identifier, (OpKind.ORPHANS,))
+    tampered = with_inputs(planned, OpKind.ORPHANS, (paths["orphan"], live, young, "s3://other/bucket/file"))
+
+    (outcome,) = apply(env.ctx(), tampered, allow_delete=True)
+
+    assert outcome.files_deleted == (paths["orphan"],)
+    assert {live, young} <= env.stored(identifier)
+
+
+def test_apply_expires_only_planned_snapshots_that_can_still_expire(env: Env) -> None:
+    identifier, _paths = messy_table(env)
+    ids = env.snapshot_ids(identifier)
+    planned = plan(planning_ctx(env), identifier, (OpKind.EXPIRE,))
+    assert planned.actions[0].inputs == tuple(str(i) for i in ids[:-1])
+    env.tag(identifier, ids[0], "keep")
+    narrowed = with_inputs(planned, OpKind.EXPIRE, (str(ids[0]), str(ids[1]), str(ids[-1]), "12345"))
+
+    (outcome,) = apply(env.ctx(), narrowed, allow_delete=True)
+
+    assert outcome.kind is OutcomeKind.COMMITTED
+    assert env.snapshot_ids(identifier) == [ids[0], *ids[2:]]
+
+
+def test_apply_drops_only_planned_delete_files_that_are_dangling_now(env: Env) -> None:
+    identifier, paths = messy_table(env)
+    live_file = env.view(identifier).data_files[0]
+    live_delete = env.delete_positions(identifier, live_file, [0])
+    planned = plan(planning_ctx(env), identifier, (OpKind.DANGLING,))
+    tampered = with_inputs(planned, OpKind.DANGLING, (paths["dangling"], live_delete.path))
+
+    (outcome,) = apply(env.ctx(), tampered, allow_delete=False)
+
+    assert outcome.files_removed == (paths["dangling"],)
+    assert [delete.path for delete in env.view(identifier).delete_files] == [live_delete.path]
+    nothing = with_inputs(planned, OpKind.DANGLING, (live_delete.path,))
+    assert apply(env.ctx(), nothing, allow_delete=False)[0].kind is OutcomeKind.NOTHING_TO_DO
+
+
+def test_apply_reads_the_groups_as_of_the_starting_snapshot(env: Env) -> None:
+    identifier, _paths = messy_table(env)
+    planned = plan(planning_ctx(env), identifier, (OpKind.COMPACT,))
+    env.append_day(identifier, DAY1, [900, 901])
+    env.delete_keys(identifier, [6], day_target(DAY1))
+
+    (outcome,) = apply(env.ctx(), planned, allow_delete=False)
+
+    assert outcome.kind is OutcomeKind.COMMITTED
+    assert len(outcome.groups) == 2
+    expected = sorted((set(range(5, 30)) | {900, 901}) - {6})
+    env.check_readers(identifier, expected, equality_deletes=True)
+
+
+def test_apply_loses_a_group_whose_file_got_a_position_delete(env: Env) -> None:
+    identifier, _paths = messy_table(env)
+    planned = plan(planning_ctx(env), identifier, (OpKind.COMPACT,))
+    victim = next(file for file in env.view(identifier).data_files if file.partition_path == "ts_day=2026-12-02")
+    env.delete_positions(identifier, victim, [0])
+
+    (outcome,) = apply(env.ctx(), planned, allow_delete=False)
+
+    assert [group.kind for group in outcome.groups] == [OutcomeKind.COMMITTED, OutcomeKind.VALIDATION]
+    env.check_readers(identifier, sorted(set(range(5, 30)) - {20}))
+
+
+def test_a_planned_input_that_is_not_live_at_the_start_fails_its_group(env: Env) -> None:
+    identifier, paths = messy_table(env)
+    planned = plan(planning_ctx(env), identifier, (OpKind.COMPACT,))
+    tampered = with_inputs(planned, OpKind.COMPACT, (paths["gone"],))
+    (outcome,) = apply(env.ctx(), tampered, allow_delete=False)
+    assert outcome.kind is OutcomeKind.VALIDATION
+    assert "not live in the starting snapshot" in outcome.reason
+    env.check_readers(identifier, range(5, 30))
+
+
+# --- explain -----------------------------------------------------------------------------
+
+
+def test_explain_shows_every_decision_with_cost_terms_and_payback(env: Env) -> None:
+    identifier, _paths = messy_table(env)
+    planned = plan(planning_ctx(env), identifier, ALL_OPS)
+    lines = explain(planned)
+    text = "\n".join(lines)
+    assert lines[0] == f"plan {planned.sha256} for {identifier} at {planned.table_location}"
+    assert f"starting snapshot: {planned.starting_snapshot_id}" in lines[1]
+    assert "5 action(s)" in lines[1]
+    assert "compact-0001: compact in partition ts_day=2026-12-01" in text
+    assert "    why: 3 file(s) under 96 MiB; 0 delete file(s) apply" in text
+    assert "    term get_input_files: 3" in text
+    assert "    payback: after " in text
+    assert "    payback: none; a scan needs no fewer requests afterwards" in text
+    assert "orphans: orphans" in text
+    assert "    requests: class A 1, class B" in text
+
+    priced = dataclasses.replace(
+        planned.actions[0], cost=dataclasses.replace(planned.actions[0].cost, dollars={"r2": 0.0000125})
+    )
+    assert "    cost r2: 0.000013 USD" in explain(dataclasses.replace(planned, actions=(priced,)))
+    empty = explain(plan(env.ctx(), env.create_table("empty"), ALL_OPS))
+    assert empty[1].startswith("starting snapshot: none (empty table)")
+    assert empty[-1] == "nothing to do"

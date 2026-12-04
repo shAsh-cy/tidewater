@@ -1,0 +1,55 @@
+"""Argument and output helpers shared by the commands."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from collections.abc import Sequence
+from typing import Any, Protocol
+
+from tidewater.cli.wiring import DEFAULT_CATALOG
+from tidewater.core.errors import UsageError
+from tidewater.core.outcome import EXIT_OK, Outcome
+from tidewater.core.types import OpKind
+
+
+class Subparsers(Protocol):
+    def add_parser(self, name: str, **kwargs: Any) -> argparse.ArgumentParser: ...
+
+
+def add_catalog_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--catalog", default=DEFAULT_CATALOG, metavar="NAME", help="PyIceberg catalog name (default: default)"
+    )
+
+
+def parse_ops(text: str) -> tuple[OpKind, ...]:
+    names = [name.strip() for name in text.split(",") if name.strip()]
+    known = {op.value: op for op in OpKind}
+    unknown = [name for name in names if name not in known]
+    if unknown or not names:
+        raise UsageError(f"--ops takes a comma-separated list of {', '.join(known)}; got {text!r}")
+    return tuple(known[name] for name in names)
+
+
+def parse_settings(pairs: Sequence[str]) -> dict[str, Any]:
+    """``key=value`` pairs for EngineConfig; values are JSON (``true``, ``3``, ``0.5``)."""
+    settings: dict[str, Any] = {}
+    for pair in pairs:
+        key, separator, raw = pair.partition("=")
+        if not separator or not key:
+            raise UsageError(f"--set takes key=value, got {pair!r}")
+        try:
+            settings[key] = json.loads(raw)
+        except ValueError as err:
+            raise UsageError(f"--set {key}: value is not JSON: {raw!r}") from err
+    return settings
+
+
+def outcome_line(outcome: Outcome) -> str:
+    return f"{outcome.op.value}: {outcome.kind.value}: {outcome.reason}"
+
+
+def exit_code(outcomes: Sequence[Outcome]) -> int:
+    """The most severe exit code among the outcomes; codes grow with severity."""
+    return max((outcome.exit_code for outcome in outcomes), default=EXIT_OK)
