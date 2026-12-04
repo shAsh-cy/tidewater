@@ -1,0 +1,47 @@
+# Price tables used to classify and price object-store requests.
+# One table per provider. Every table records where its numbers come from
+# and the date they were last checked against that page.
+format_version = 1
+
+[tables.r2]
+label = "Cloudflare R2 Standard"
+source_url = "https://developers.cloudflare.com/r2/pricing/"
+verified_on = "2026-12-05"
+verify_before_use = false
+class_a_per_million = 4.50
+class_b_per_million = 0.36
+storage_per_gb_month = 0.015
+free_class_a = 1000000
+free_class_b = 10000000
+free_storage_gb_month = 10
+
+[tables.r2.classes]
+# Store operation to billing class: "a", "b" or "free".
+put = "a"
+copy = "a"
+multipart = "a"
+list = "a"
+get = "b"
+head = "b"
+delete = "free"
+
+[tables.s3]
+label = "Amazon S3 Standard (us-east-1)"
+source_url = "https://aws.amazon.com/s3/pricing/"
+verified_on = "unverified"
+verify_before_use = true
+class_a_per_million = 5.00
+class_b_per_million = 0.40
+storage_per_gb_month = 0.023
+free_class_a = 0
+free_class_b = 0
+free_storage_gb_month = 0
+
+[tables.s3.classes]
+put = "a"
+copy = "a"
+multipart = "a"
+list = "a"
+get = "b"
+head = "b"
+delete = "free"

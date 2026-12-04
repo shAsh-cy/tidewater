@@ -1,0 +1,3 @@
+# SHA-256 of every downloaded binary, with its source URL.
+450da6b37afce87a6e40ee94467def0664b5e879f5a8a2296b43c5a3e1796c33  lakekeeper-x86_64-unknown-linux-gnu.tar.gz  https://github.com/lakekeeper/lakekeeper/releases/download/v0.15.1/lakekeeper-x86_64-unknown-linux-gnu.tar.gz
+9a97976244929bbae28fb1fae504e74a3e7e6d1932870e3a03321f01b7fbd07b  micromamba-linux-64-2.10.0.tar.bz2  https://micro.mamba.pm/api/micromamba/linux-64/latest

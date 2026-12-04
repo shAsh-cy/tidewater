@@ -1,0 +1,8 @@
+dist
+coverage
+public/evidence
+src/generated
+playwright-report
+test-results
+report
+package-lock.json

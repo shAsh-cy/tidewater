@@ -1,0 +1,10 @@
+{
+  "threshold": 3,
+  "reporters": ["console"],
+  "minTokens": 60,
+  "minLines": 6,
+  "format": ["python", "typescript", "tsx"],
+  "ignore": ["**/generated/**", "**/node_modules/**", "**/*.test.ts", "**/*.test.tsx", "**/__pycache__/**"],
+  "gitignore": false,
+  "absolute": false
+}

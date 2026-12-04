@@ -1,0 +1,37 @@
+# Environment
+
+Versions installed for this run on 2026-12-04. Nothing here needs root or Docker.
+
+## Machine
+
+AMD Ryzen 7 7840HS, 6 cores visible to WSL2 (Linux 6.6.87.2-microsoft-standard-WSL2),
+11 GB memory, ext4 virtual disk.
+
+## Tools
+
+| Tool | Version | How installed |
+|---|---|---|
+| Go | 1.27.4 | already present |
+| Node | 26.14.0 (npm 11.21.3) | already present |
+| git | 2.43.0 | already present |
+| GNU Make | 4.3 | already present |
+| uv | 0.13.10 | already present (`~/.local/bin`) |
+| Python | 3.13.18 | `uv python install 3.13` |
+| PostgreSQL | 19.0 | `micromamba create -p ~/.local/opt/postgres -c conda-forge postgresql` (micromamba 2.10.0 in `~/.local/opt/micromamba`) |
+| Lakekeeper | 0.15.1 | release binary into `~/.local/opt/lakekeeper`, checksum in `tools/checksums.txt` |
+| versitygw | 1.11.0 | `GOBIN=~/.local/bin go install github.com/versity/versitygw/cmd/versitygw@v1.11.0` |
+| Zamboni | 0.8.1 | `uv venv ~/.local/opt/zamboni-venv` then `uv pip install iceberg-zamboni` (brings PyIceberg 0.12.0, DuckDB 2.0.1, pyarrow 26.0.1) |
+| Chromium for Playwright | Playwright 1.65.2 | `npx playwright install chromium` |
+
+## Python packages (exact pins in `pyproject.toml`, hashes in `uv.lock`)
+
+pyiceberg 0.12.0 (with pyiceberg-core 0.10.1), pyarrow 26.0.1, duckdb 2.0.1 (iceberg extension
+f979b5b28a, downloaded by DuckDB on first `INSTALL iceberg`), hypothesis 6.170.28,
+import-linter 2.17, pyroaring 1.2.0.
+
+## Playwright system libraries
+
+Chromium needs `libnspr4`, `libnss3` and `libasound2`, which are not installed system-wide.
+They were unpacked without root from Ubuntu packages into
+`~/.cache/ms-playwright/syslibs/root` (`apt-get download <package>` then `dpkg -x <deb> <dir>`).
+`make e2e` and `make screenshots` add that directory to `LD_LIBRARY_PATH`.

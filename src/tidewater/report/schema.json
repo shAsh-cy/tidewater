@@ -1,0 +1,446 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://tidewater.invalid/report/schema.json",
+  "title": "TidewaterDocument",
+  "description": "Every file under evidence/ is one of these documents. A bundle embeds the others and is what a user may drop onto the web page.",
+  "oneOf": [
+    { "$ref": "#/definitions/Summary" },
+    { "$ref": "#/definitions/Scenario" },
+    { "$ref": "#/definitions/Matrix" },
+    { "$ref": "#/definitions/Playback" },
+    { "$ref": "#/definitions/Cost" },
+    { "$ref": "#/definitions/Mutants" },
+    { "$ref": "#/definitions/Benchmarks" },
+    { "$ref": "#/definitions/Soak" },
+    { "$ref": "#/definitions/Bundle" }
+  ],
+  "definitions": {
+    "SchemaVersion": { "type": "string", "enum": ["1.0"] },
+    "Tier": { "type": "string", "enum": ["model", "engine"] },
+    "InvariantId": { "type": "string", "enum": ["I1", "I2", "I3", "I4", "I5", "I6", "I7", "I8", "I9", "reader-disagreement"] },
+    "Stat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["median", "min", "max"],
+      "properties": { "median": { "type": "number" }, "min": { "type": "number" }, "max": { "type": "number" } }
+    },
+    "Requests": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["class_a", "class_b", "free_ops", "bytes_read", "bytes_written"],
+      "properties": {
+        "class_a": { "type": "number" },
+        "class_b": { "type": "number" },
+        "free_ops": { "type": "number" },
+        "bytes_read": { "type": "number" },
+        "bytes_written": { "type": "number" }
+      }
+    },
+    "Metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "value", "unit", "source"],
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string" },
+        "value": { "type": ["number", "null"] },
+        "of": { "type": ["number", "null"], "description": "Denominator when the metric is a count out of a total." },
+        "unit": { "type": "string" },
+        "source": { "type": "string", "description": "Path of the generated file the value comes from, relative to evidence/." }
+      }
+    },
+    "Summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "kind", "generated_at", "metrics"],
+      "properties": {
+        "schema_version": { "$ref": "#/definitions/SchemaVersion" },
+        "kind": { "type": "string", "enum": ["summary"] },
+        "generated_at": { "type": "string" },
+        "tidewater_version": { "type": "string" },
+        "metrics": { "type": "array", "items": { "$ref": "#/definitions/Metric" } }
+      }
+    },
+    "FileBox": {
+      "description": "One data file as a tuple: [id, bytes, rows, deleted_rows, delete_files].",
+      "type": "array",
+      "items": [
+        { "type": "integer", "description": "Stable file id within the scenario." },
+        { "type": "integer", "description": "Size in bytes." },
+        { "type": "integer", "description": "Record count." },
+        { "type": "integer", "description": "Rows removed by applicable delete files." },
+        { "type": "integer", "description": "Number of applicable delete files." }
+      ],
+      "minItems": 5,
+      "maxItems": 5
+    },
+    "PartitionState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["partition", "files"],
+      "properties": {
+        "partition": { "type": "string" },
+        "files": { "type": "array", "items": { "$ref": "#/definitions/FileBox" } }
+      }
+    },
+    "Totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["data_files", "delete_files", "manifests", "bytes", "class_a", "class_b", "free_ops"],
+      "properties": {
+        "data_files": { "type": "integer" },
+        "delete_files": { "type": "integer" },
+        "manifests": { "type": "integer" },
+        "bytes": { "type": "integer" },
+        "class_a": { "type": "integer", "description": "Cumulative Class A requests so far." },
+        "class_b": { "type": "integer", "description": "Cumulative Class B requests so far." },
+        "free_ops": { "type": "integer" }
+      }
+    },
+    "Step": {
+      "description": "One step of a scenario. Narration is generated from these fields, never stored as prose.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "lane", "op", "by", "outcome"],
+      "properties": {
+        "index": { "type": "integer" },
+        "lane": { "type": "string", "enum": ["writer", "maintainer", "storage"] },
+        "op": {
+          "type": "string",
+          "enum": ["append", "delete", "upsert", "merge", "compact", "expire", "orphans", "dangling", "crash", "ambiguous-commit", "conflict", "store-fault", "advance-clock", "tag", "branch", "read"]
+        },
+        "by": { "type": "string", "description": "Engine or writer name, for example DuckDB or tidewater." },
+        "phase": { "type": ["string", "null"], "description": "Maintenance phase when the step is one phase of a run." },
+        "outcome": { "type": "string", "description": "committed, nothing-to-do, conflict, validation, refused, safety-abort, unsupported, failed, crashed or ok." },
+        "reason": { "type": "string" },
+        "partition": { "type": ["string", "null"] },
+        "snapshot_id": { "type": ["string", "null"], "description": "Decimal string; snapshot ids do not fit a JavaScript number." },
+        "snapshot_seq": { "type": ["integer", "null"], "description": "Ordinal of the snapshot within the scenario, starting at 1." },
+        "sim_time_ms": { "type": "integer" },
+        "added_data_files": { "type": "integer" },
+        "added_delete_files": { "type": "integer" },
+        "removed_data_files": { "type": "integer" },
+        "removed_delete_files": { "type": "integer" },
+        "deleted_objects": { "type": "integer" },
+        "amount_ms": { "type": "integer", "description": "For advance-clock: how far the clock moved." },
+        "violation": { "type": "boolean" }
+      }
+    },
+    "Frame": {
+      "description": "Table state after a step that changed it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["step", "partitions", "totals"],
+      "properties": {
+        "step": { "$ref": "#/definitions/Step" },
+        "partitions": { "type": "array", "items": { "$ref": "#/definitions/PartitionState" } },
+        "totals": { "$ref": "#/definitions/Totals" }
+      }
+    },
+    "Scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "kind", "name", "title", "engine", "tier", "target_file_size_bytes", "frames"],
+      "properties": {
+        "schema_version": { "$ref": "#/definitions/SchemaVersion" },
+        "kind": { "type": "string", "enum": ["scenario"] },
+        "name": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "engine": { "type": "string" },
+        "tier": { "$ref": "#/definitions/Tier" },
+        "target_file_size_bytes": { "type": "integer" },
+        "focus_partition": { "type": ["string", "null"] },
+        "frames": { "type": "array", "items": { "$ref": "#/definitions/Frame" } }
+      }
+    },
+    "EngineInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    },
+    "Cell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine", "scenario", "tier", "status", "reason"],
+      "properties": {
+        "engine": { "type": "string" },
+        "scenario": { "type": "string" },
+        "tier": { "$ref": "#/definitions/Tier" },
+        "status": { "type": "string", "enum": ["pass", "finding", "unsupported", "not_run"] },
+        "reason": { "type": "string" },
+        "invariant": { "anyOf": [{ "$ref": "#/definitions/InvariantId" }, { "type": "null" }] },
+        "finding_status": { "type": ["string", "null"], "description": "For findings: pending report, reported, fixed." },
+        "seeds": { "type": "integer" },
+        "playback": { "type": ["string", "null"], "description": "File name under evidence/playbacks/ without extension." }
+      }
+    },
+    "Matrix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "kind", "engines", "scenarios", "cells"],
+      "properties": {
+        "schema_version": { "$ref": "#/definitions/SchemaVersion" },
+        "kind": { "type": "string", "enum": ["matrix"] },
+        "generated_at": { "type": "string" },
+        "engines": { "type": "array", "items": { "$ref": "#/definitions/EngineInfo" } },
+        "scenarios": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "title"],
+            "properties": { "name": { "type": "string" }, "title": { "type": "string" }, "description": { "type": "string" } }
+          }
+        },
+        "cells": { "type": "array", "items": { "$ref": "#/definitions/Cell" } }
+      }
+    },
+    "AffectedRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "detail"],
+      "properties": {
+        "key": { "type": "string" },
+        "detail": { "type": "string", "enum": ["resurrected", "missing", "unexpected", "changed"] },
+        "deleted_at_step": { "type": ["integer", "null"] },
+        "seen_at_step": { "type": ["integer", "null"] }
+      }
+    },
+    "Violation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["invariant", "step", "summary", "rows"],
+      "properties": {
+        "invariant": { "$ref": "#/definitions/InvariantId" },
+        "step": { "type": "integer" },
+        "summary": { "type": "string" },
+        "reader": { "type": ["string", "null"] },
+        "rows": { "type": "array", "items": { "$ref": "#/definitions/AffectedRow" } },
+        "paths": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "Playback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "kind", "engine", "scenario", "tier", "steps", "violation"],
+      "properties": {
+        "schema_version": { "$ref": "#/definitions/SchemaVersion" },
+        "kind": { "type": "string", "enum": ["playback"] },
+        "engine": { "type": "string" },
+        "engine_version": { "type": "string" },
+        "scenario": { "type": "string" },
+        "tier": { "$ref": "#/definitions/Tier" },
+        "seed": { "type": "integer" },
+        "steps": { "type": "array", "items": { "$ref": "#/definitions/Step" } },
+        "violation": { "anyOf": [{ "$ref": "#/definitions/Violation" }, { "type": "null" }] }
+      }
+    },
+    "PriceTable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "source_url", "verified_on", "verify_before_use", "class_a_per_million", "class_b_per_million", "storage_per_gb_month", "free_class_a", "free_class_b", "free_storage_gb_month"],
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string" },
+        "source_url": { "type": "string" },
+        "verified_on": { "type": "string" },
+        "verify_before_use": { "type": "boolean" },
+        "class_a_per_million": { "type": "number" },
+        "class_b_per_million": { "type": "number" },
+        "storage_per_gb_month": { "type": "number" },
+        "free_class_a": { "type": "number" },
+        "free_class_b": { "type": "number" },
+        "free_storage_gb_month": { "type": "number" }
+      }
+    },
+    "CostOperation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "op", "scenario", "predicted", "measured"],
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string" },
+        "op": { "type": "string" },
+        "scenario": { "type": "string" },
+        "tier": { "$ref": "#/definitions/Tier" },
+        "predicted": { "$ref": "#/definitions/Requests" },
+        "measured": { "$ref": "#/definitions/Requests" },
+        "minimum": { "anyOf": [{ "$ref": "#/definitions/Requests" }, { "type": "null" }], "description": "Computed minimum requests for the operation." },
+        "payback_reads": { "type": ["number", "null"] }
+      }
+    },
+    "Cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "kind", "price_tables", "operations", "coefficients"],
+      "properties": {
+        "schema_version": { "$ref": "#/definitions/SchemaVersion" },
+        "kind": { "type": "string", "enum": ["cost"] },
+        "generated_at": { "type": "string" },
+        "price_tables": { "type": "array", "items": { "$ref": "#/definitions/PriceTable" } },
+        "operations": { "type": "array", "items": { "$ref": "#/definitions/CostOperation" } },
+        "coefficients": {
+          "description": "Published coefficients of the cost model, used by the what-if panel.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["per_file_open_ms", "per_mb_scan_ms", "fit_r2", "requests_per_file_read", "requests_per_file_write", "avg_row_bytes"],
+          "properties": {
+            "per_file_open_ms": { "type": "number" },
+            "per_mb_scan_ms": { "type": "number" },
+            "fit_r2": { "type": "number" },
+            "requests_per_file_read": { "type": "number", "description": "Class B requests a reader issues per data file scanned." },
+            "requests_per_file_write": { "type": "number", "description": "Class A requests to write one file." },
+            "avg_row_bytes": { "type": "number" },
+            "note": { "type": "string" }
+          }
+        },
+        "prediction_error": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "class_a_median_abs_pct": { "type": "number" },
+            "class_b_median_abs_pct": { "type": "number" },
+            "bytes_written_median_abs_pct": { "type": "number" }
+          }
+        }
+      }
+    },
+    "Mutant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "mistake", "expected", "status", "searches", "detected", "fired"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "mistake": { "type": "string" },
+        "expected": { "type": "array", "items": { "$ref": "#/definitions/InvariantId" } },
+        "status": { "type": "string", "enum": ["ran", "not_applicable"] },
+        "searches": { "type": "integer" },
+        "detected": { "type": "integer" },
+        "fired": { "type": "array", "items": { "$ref": "#/definitions/InvariantId" } },
+        "median_steps_to_detect": { "type": ["number", "null"] },
+        "median_seconds_to_detect": { "type": ["number", "null"] },
+        "decision": { "type": "string", "description": "For misses and not-applicable mutants: the recorded decision." },
+        "counterexample": { "type": ["string", "null"] }
+      }
+    },
+    "Mutants": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "kind", "searches_per_mutant", "budget_steps", "mutants"],
+      "properties": {
+        "schema_version": { "$ref": "#/definitions/SchemaVersion" },
+        "kind": { "type": "string", "enum": ["mutants"] },
+        "generated_at": { "type": "string" },
+        "searches_per_mutant": { "type": "integer" },
+        "budget_steps": { "type": "integer" },
+        "mutants": { "type": "array", "items": { "$ref": "#/definitions/Mutant" } }
+      }
+    },
+    "BenchResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "suite", "unit", "stat"],
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string" },
+        "suite": { "type": "string" },
+        "unit": { "type": "string" },
+        "stat": { "$ref": "#/definitions/Stat" },
+        "floor": { "anyOf": [{ "$ref": "#/definitions/Stat" }, { "type": "null" }] },
+        "ratio_to_floor": { "type": ["number", "null"] },
+        "target_ratio": { "type": ["number", "null"] },
+        "met": { "type": ["boolean", "null"] },
+        "stages": { "type": "object", "additionalProperties": { "type": "number" }, "description": "Median seconds by stage." }
+      }
+    },
+    "EngineComparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine", "status"],
+      "properties": {
+        "engine": { "type": "string" },
+        "status": { "type": "string", "enum": ["ran", "not_run", "failed"] },
+        "reason": { "type": "string" },
+        "wall_s": { "$ref": "#/definitions/Stat" },
+        "data_files_before": { "type": "integer" },
+        "data_files_after": { "type": "integer" },
+        "delete_files_before": { "type": "integer" },
+        "delete_files_after": { "type": "integer" },
+        "manifests_after": { "type": "integer" },
+        "class_a": { "type": "number" },
+        "class_b": { "type": "number" },
+        "dollars_r2": { "type": "number" },
+        "bytes_rewritten": { "type": "number" },
+        "query_ms_before": { "$ref": "#/definitions/Stat" },
+        "query_ms_after": { "$ref": "#/definitions/Stat" }
+      }
+    },
+    "Benchmarks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "kind", "machine", "runs", "results", "engines"],
+      "properties": {
+        "schema_version": { "$ref": "#/definitions/SchemaVersion" },
+        "kind": { "type": "string", "enum": ["benchmarks"] },
+        "generated_at": { "type": "string" },
+        "machine": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cpu", "cores", "memory_gb", "disk", "os"],
+          "properties": {
+            "cpu": { "type": "string" },
+            "cores": { "type": "integer" },
+            "memory_gb": { "type": "number" },
+            "disk": { "type": "string" },
+            "os": { "type": "string" }
+          }
+        },
+        "runs": { "type": "integer" },
+        "results": { "type": "array", "items": { "$ref": "#/definitions/BenchResult" } },
+        "engines": { "type": "array", "items": { "$ref": "#/definitions/EngineComparison" } }
+      }
+    },
+    "Soak": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "kind", "steps", "seeds", "violations", "seconds", "steps_per_second"],
+      "properties": {
+        "schema_version": { "$ref": "#/definitions/SchemaVersion" },
+        "kind": { "type": "string", "enum": ["soak"] },
+        "generated_at": { "type": "string" },
+        "steps": { "type": "integer" },
+        "seeds": { "type": "integer" },
+        "violations": { "type": "integer" },
+        "seconds": { "type": "number" },
+        "steps_per_second": { "type": "number" },
+        "scenarios_per_second_per_core": { "type": "number" },
+        "workloads": { "type": "array", "items": { "type": "string" } },
+        "stopped_by": { "type": "string", "description": "steps, time or interrupted." }
+      }
+    },
+    "Bundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "kind", "summary"],
+      "properties": {
+        "schema_version": { "$ref": "#/definitions/SchemaVersion" },
+        "kind": { "type": "string", "enum": ["bundle"] },
+        "summary": { "$ref": "#/definitions/Summary" },
+        "scenarios": { "type": "array", "items": { "$ref": "#/definitions/Scenario" } },
+        "matrix": { "$ref": "#/definitions/Matrix" },
+        "playbacks": { "type": "array", "items": { "$ref": "#/definitions/Playback" } },
+        "cost": { "$ref": "#/definitions/Cost" },
+        "mutants": { "$ref": "#/definitions/Mutants" },
+        "benchmarks": { "$ref": "#/definitions/Benchmarks" },
+        "soak": { "$ref": "#/definitions/Soak" }
+      }
+    }
+  }
+}

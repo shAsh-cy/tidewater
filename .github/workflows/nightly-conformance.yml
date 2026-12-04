@@ -1,0 +1,46 @@
+# Written but never run. See docs/PUBLISHING.md.
+# Runs the curated scenarios against the newest releases of the engines under test.
+name: nightly-conformance
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  conformance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: uv python install 3.13
+      - run: make setup
+      - name: Install the engine tier services
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+          GOBIN="$HOME/.local/bin" go install github.com/versity/versitygw/cmd/versitygw@v1.11.0
+          mkdir -p "$HOME/.local/opt/lakekeeper"
+          curl -sSL -o lk.tgz https://github.com/lakekeeper/lakekeeper/releases/download/v0.15.1/lakekeeper-x86_64-unknown-linux-gnu.tar.gz
+          grep lakekeeper-x86_64 tools/checksums.txt | awk '{print $1"  lk.tgz"}' | sha256sum -c
+          tar xzf lk.tgz -C "$HOME/.local/opt/lakekeeper"
+      - name: Install the newest engine releases
+        run: |
+          uv venv "$HOME/.local/opt/zamboni-venv" && uv pip install --python "$HOME/.local/opt/zamboni-venv/bin/python" --upgrade iceberg-zamboni
+          uv venv "$HOME/.local/opt/pyiceberg-venv" && uv pip install --python "$HOME/.local/opt/pyiceberg-venv/bin/python" --upgrade "pyiceberg[pyarrow,pyiceberg-core]"
+      - run: uv run tidewater check --engine all --tier engine
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: conformance-evidence
+          path: |
+            evidence/matrix.json
+            evidence/playbacks/
+            out/repro/

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# The only git hook. Rejects long subjects, AI credit, em dashes and emojis.
+set -euo pipefail
+msg_file="$1"
+subject="$(grep -v '^#' "$msg_file" | head -n 1)"
+body="$(grep -v '^#' "$msg_file")"
+
+fail() { echo "commit-msg: $1" >&2; exit 1; }
+
+[ -n "$subject" ] || fail "empty subject"
+[ "${#subject}" -le 72 ] || fail "subject is ${#subject} characters; the limit is 72"
+if grep -qiE '^(co-authored-by|generated-by|assisted-by):' <<<"$body"; then fail "credit trailers are not allowed"; fi
+if grep -qiE '(claude|anthropic|chatgpt|openai|copilot|generated with|ai-assisted|🤖)' <<<"$body"; then fail "AI credit is not allowed"; fi
+if grep -q $'\xe2\x80\x94' <<<"$body"; then fail "em dashes are not allowed"; fi
+if LC_ALL=C grep -qP '\xf0\x9f|\xe2\x9c[\x80-\xbf]|\xe2\x9d[\x80-\xbf]|\xe2\x9a[\x80-\xbf]|\xe2\xad\x90' <<<"$body"; then fail "emojis are not allowed"; fi
+exit 0

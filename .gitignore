@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.coverage
+.import_linter_cache/
+# Web
+node_modules/
+web/dist/
+web/coverage/
+web/public/evidence/
+web/src/generated/validate.js
+web/src/generated/validate.d.ts
+web/test-results/
+web/playwright-report/
+# Local-only
+.env*
+local/
+out/
+*.pem
+*.key
+credentials*
+*:Zone.Identifier
