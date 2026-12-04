@@ -224,6 +224,8 @@ def render_runs(evidence: Evidence) -> str:
         ]
         for header in evidence.raw_headers
     ]
+    total = sum(float(header.get("duration_s") or 0.0) for header in evidence.raw_headers)
+    rows.append(["all suites", "", "", number(total), "", "", ""])
     headers = ["Suite", "Runs", "Load average at start (1, 5, 15 min)", "Duration (s)", "Raw records", "Truncated"]
     return markdown_table([*headers, "Started at"], rows)
 
