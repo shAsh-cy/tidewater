@@ -1,0 +1,214 @@
+"""REST reverse proxy in front of the Iceberg catalog, with a commit fault hook.
+
+Faults are armed by the harness and consumed by table commit requests (section 5.4):
+
+- ambiguous commit: the commit is forwarded and applied by the catalog, then the client
+  either loses its connection or receives an error status instead of the answer;
+- definite failure: the client receives 409 and the catalog never sees the request.
+
+Each listener carries a client label, so the harness can aim a fault at one client and
+tell the clients' requests apart afterwards.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import threading
+from dataclasses import dataclass
+from enum import StrEnum
+
+from tidewater.core.errors import UsageError
+from tidewater.stack.forward import FORWARD, Action, Decision, Exchange, ForwardingServer, ProxiedRequest
+
+_TABLE_COMMIT = re.compile(r"/v1/(?:.+/)?namespaces/(?P<namespace>[^/]+)/tables/(?P<table>[^/]+)$")
+_TRANSACTION_COMMIT = re.compile(r"/v1/(?:.+/)?transactions/commit$")
+_NAMESPACE_SEPARATOR = "\x1f"
+
+
+class FaultKind(StrEnum):
+    AMBIGUOUS_DROP = "ambiguous-drop"
+    AMBIGUOUS_STATUS = "ambiguous-status"
+    DEFINITE_CONFLICT = "definite-conflict"
+
+
+def commit_target(request: ProxiedRequest) -> str | None:
+    """The table a commit request addresses, as ``namespace.table``.
+
+    Returns ``""`` for a multi-table transaction commit (the tables are in the body, which
+    the proxy does not parse) and ``None`` when the request is not a commit.
+    """
+    if request.method != "POST":
+        return None
+    match = _TABLE_COMMIT.search(request.path)
+    if match is not None:
+        namespace = match["namespace"].replace(_NAMESPACE_SEPARATOR, ".")
+        return f"{namespace}.{match['table']}"
+    return "" if _TRANSACTION_COMMIT.search(request.path) else None
+
+
+def _error_body(status: int, kind: str, message: str) -> bytes:
+    return json.dumps({"error": {"message": message, "type": kind, "code": status}}).encode()
+
+
+class Fault:
+    """An armed fault. ``fired`` counts the commits it has been applied to."""
+
+    def __init__(self, client: str, kind: FaultKind, table: str | None, count: int, status: int) -> None:
+        self.client = client
+        self.kind = kind
+        self.table = table
+        self.status = status
+        self._remaining = count
+        self._fired = 0
+        self._changed = threading.Condition()
+
+    def take(self, client: str, target: str) -> bool:
+        """Consume one application if this fault applies to the commit. Thread-safe."""
+        with self._changed:
+            applies = self._remaining > 0 and client == self.client and self.table in (None, target)
+            if applies:
+                self._remaining -= 1
+            return applies
+
+    def mark_fired(self) -> None:
+        with self._changed:
+            self._fired += 1
+            self._changed.notify_all()
+
+    def cancel(self) -> None:
+        with self._changed:
+            self._remaining = 0
+
+    @property
+    def fired(self) -> int:
+        with self._changed:
+            return self._fired
+
+    def wait_fired(self, timeout: float, *, times: int = 1) -> bool:
+        """True once the fault has been fully applied to ``times`` commits."""
+        with self._changed:
+            return self._changed.wait_for(lambda: self._fired >= times, timeout)
+
+    def decision(self) -> Decision:
+        if self.kind is FaultKind.AMBIGUOUS_DROP:
+            return Decision(Action.FORWARD_THEN_DROP)
+        if self.kind is FaultKind.AMBIGUOUS_STATUS:
+            body = _error_body(self.status, "ServiceUnavailableException", "injected: response withheld after commit")
+            return Decision(Action.FORWARD_THEN_RESPOND, self.status, body)
+        body = _error_body(409, "CommitFailedException", "injected: commit rejected before reaching the catalog")
+        return Decision(Action.RESPOND, 409, body)
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogRecord:
+    """One catalog request as the proxy saw it.
+
+    ``status`` is what the client received (0 when the connection was dropped) and
+    ``upstream_status`` what the catalog answered (0 when it was not asked).
+    ``commit_target`` is ``None`` for requests that are not commits.
+    """
+
+    seq: int
+    client: str
+    method: str
+    path: str
+    status: int
+    upstream_status: int
+    latency_ns: int
+    commit_target: str | None
+    fault: FaultKind | None
+
+
+class CatalogProxy:
+    """Labelled listeners in front of the catalog, request records and commit faults."""
+
+    def __init__(self, upstream: tuple[str, int], *, upstream_timeout_s: float = 120.0) -> None:
+        self._server = ForwardingServer(upstream, self, upstream_timeout_s=upstream_timeout_s)
+        self._lock = threading.Lock()
+        self._faults: list[Fault] = []
+        self._records: list[CatalogRecord] = []
+        self._in_flight: dict[int, Fault] = {}
+
+    def add_listener(self, client: str, port: int = 0) -> int:
+        return self._server.add_listener(client, port)
+
+    @property
+    def ports(self) -> dict[str, int]:
+        return self._server.ports
+
+    def settle(self, timeout: float = 5.0) -> bool:
+        """Wait until every answered request has been recorded. See ``ForwardingServer.settle``."""
+        return self._server.settle(timeout)
+
+    def stop(self) -> None:
+        self._server.stop()
+
+    def arm(
+        self,
+        client: str,
+        kind: FaultKind,
+        *,
+        table: str | None = None,
+        count: int = 1,
+        status: int = 503,
+    ) -> Fault:
+        """Apply ``kind`` to the next ``count`` commits of ``client`` (to ``table`` if given).
+
+        ``status`` is the error status an ``AMBIGUOUS_STATUS`` fault answers with.
+        """
+        if count < 1:
+            raise UsageError("fault count must be at least 1")
+        if not 500 <= status <= 599:
+            raise UsageError("an ambiguous commit must answer with a 5xx status")
+        fault = Fault(client, kind, table, count, status)
+        with self._lock:
+            self._faults.append(fault)
+        return fault
+
+    def clear_faults(self) -> None:
+        with self._lock:
+            faults = list(self._faults)
+            self._faults.clear()
+        for fault in faults:
+            fault.cancel()
+
+    def decide(self, request: ProxiedRequest) -> Decision:
+        target = commit_target(request)
+        if target is None:
+            return FORWARD
+        with self._lock:
+            fault = next((f for f in self._faults if f.take(request.client, target)), None)
+            if fault is None:
+                return FORWARD
+            self._in_flight[id(request)] = fault
+        return fault.decision()
+
+    def completed(self, exchange: Exchange) -> None:
+        request = exchange.request
+        with self._lock:
+            fault = self._in_flight.pop(id(request), None)
+            self._records.append(
+                CatalogRecord(
+                    seq=len(self._records),
+                    client=request.client,
+                    method=request.method,
+                    path=request.path,
+                    status=exchange.status,
+                    upstream_status=exchange.upstream_status,
+                    latency_ns=exchange.latency_ns,
+                    commit_target=commit_target(request),
+                    fault=fault.kind if fault is not None else None,
+                )
+            )
+        if fault is not None:
+            fault.mark_fired()
+
+    def records(self, *, client: str | None = None) -> tuple[CatalogRecord, ...]:
+        with self._lock:
+            snapshot = tuple(self._records)
+        return snapshot if client is None else tuple(r for r in snapshot if r.client == client)
+
+    def clear_records(self) -> None:
+        with self._lock:
+            self._records.clear()
