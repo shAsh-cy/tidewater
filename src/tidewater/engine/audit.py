@@ -1,0 +1,214 @@
+"""Hash-chained audit log of destructive actions (plan section 12).
+
+One JSON object per line. Every line holds, under ``prev``, the SHA-256 of the line before
+it, so a changed, removed or reordered line breaks the chain from that point on. The first
+line of a table's log holds ``GENESIS``. When the active file passes the size cap it is
+renamed to a numbered segment; the next line starts a new file and, like every line, holds
+the hash of the line before it, which is the last line of the segment.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import itertools
+import json
+import os
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Protocol
+
+from tidewater.core.plan import canonical_json
+
+GENESIS = "0" * 64
+DEFAULT_MAX_BYTES = 16 * 1024 * 1024
+ACTION_DELETE_OBJECT = "delete-object"
+ACTION_REMOVE_SNAPSHOT = "remove-snapshot"
+ACTION_REMOVE_REF = "remove-ref"
+ACTION_REMOVE_ENTRY = "remove-manifest-entry"
+
+_SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]")
+_SEGMENT = re.compile(r"\.(\d{6})\.jsonl$")
+
+
+@dataclass(frozen=True, slots=True)
+class AuditRecord:
+    """One destructive action: a deleted object or a removal from table metadata."""
+
+    ts_ms: int
+    run_id: str
+    action: str
+    target: str
+    detail: Mapping[str, Any] = field(default_factory=dict)
+
+
+class AuditLog(Protocol):
+    def append(self, table: str, records: Sequence[AuditRecord]) -> None:
+        """Append the records to the table's chain, in order, durably."""
+        ...
+
+
+def line_hash(line: str) -> str:
+    return hashlib.sha256(line.encode()).hexdigest()
+
+
+def chained_line(previous_hash: str, table: str, record: AuditRecord) -> str:
+    """The canonical JSON line for ``record`` that follows a line with ``previous_hash``."""
+    return canonical_json(
+        {
+            "prev": previous_hash,
+            "table": table,
+            "ts_ms": record.ts_ms,
+            "run_id": record.run_id,
+            "action": record.action,
+            "target": record.target,
+            "detail": dict(record.detail),
+        }
+    )
+
+
+def chain(previous_hash: str, table: str, records: Sequence[AuditRecord]) -> list[str]:
+    lines: list[str] = []
+    for record in records:
+        line = chained_line(previous_hash, table, record)
+        lines.append(line)
+        previous_hash = line_hash(line)
+    return lines
+
+
+class MemoryAuditLog:
+    """The chain kept in memory, for tests and for callers that keep no audit directory."""
+
+    def __init__(self) -> None:
+        self._lines: dict[str, list[str]] = {}
+
+    def append(self, table: str, records: Sequence[AuditRecord]) -> None:
+        lines = self._lines.setdefault(table, [])
+        lines.extend(chain(line_hash(lines[-1]) if lines else GENESIS, table, records))
+
+    def lines(self, table: str) -> list[str]:
+        return list(self._lines.get(table, []))
+
+
+def file_stem(table: str) -> str:
+    """A file name for the table: its identifier when that is safe, else a cleaned form plus a hash."""
+    if table and not _SAFE_NAME.search(table) and not table.startswith("."):
+        return table
+    return f"{_SAFE_NAME.sub('_', table).lstrip('.')}-{hashlib.sha256(table.encode()).hexdigest()[:12]}"
+
+
+def active_file(directory: Path, table: str) -> Path:
+    return directory / f"{file_stem(table)}.jsonl"
+
+
+def segment_files(directory: Path, table: str) -> list[Path]:
+    """Rolled-over segments of the table's log, oldest first."""
+    stem = file_stem(table)
+    found: list[tuple[int, Path]] = []
+    for path in directory.glob(f"{stem}.*.jsonl"):
+        match = _SEGMENT.search(path.name)
+        if match is not None and path.name == f"{stem}.{match.group(1)}.jsonl":
+            found.append((int(match.group(1)), path))
+    return [path for _number, path in sorted(found)]
+
+
+def _segment_number(path: Path) -> int:
+    match = _SEGMENT.search(path.name)
+    return int(match.group(1)) if match is not None else 0
+
+
+def _last_line(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return lines[-1] if lines else None
+
+
+class FileAuditLog:
+    """One chain per table under ``directory``. One process writes a table's log at a time."""
+
+    def __init__(self, directory: Path, max_bytes: int = DEFAULT_MAX_BYTES) -> None:
+        self._directory = directory
+        self._max_bytes = max_bytes
+
+    def append(self, table: str, records: Sequence[AuditRecord]) -> None:
+        if not records:
+            return
+        self._directory.mkdir(parents=True, exist_ok=True)
+        active = active_file(self._directory, table)
+        for line in chain(self._head_hash(table), table, records):
+            if needs_rollover(active.stat().st_size if active.is_file() else 0, len(line) + 1, self._max_bytes):
+                self._roll(table, active)
+            with active.open("a", encoding="utf-8") as handle:
+                handle.write(line + "\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+
+    def _head_hash(self, table: str) -> str:
+        """Hash of the newest line of the table's log, wherever it is."""
+        for path in (active_file(self._directory, table), *reversed(segment_files(self._directory, table))):
+            last = _last_line(path)
+            if last is not None:
+                return line_hash(last)
+        return GENESIS
+
+    def _roll(self, table: str, active: Path) -> None:
+        segments = segment_files(self._directory, table)
+        number = _segment_number(segments[-1]) + 1 if segments else 1
+        active.rename(self._directory / f"{file_stem(table)}.{number:06d}.jsonl")
+
+
+def needs_rollover(current_bytes: int, incoming_bytes: int, max_bytes: int) -> bool:
+    """Roll before a line that would take a file with content past the cap."""
+    return current_bytes > 0 and current_bytes + incoming_bytes > max_bytes
+
+
+def tables_in(directory: Path) -> list[str]:
+    """File stems of every table log in the directory."""
+    if not directory.is_dir():
+        return []
+    stems = {_SEGMENT.sub("", path.name).removesuffix(".jsonl") for path in directory.glob("*.jsonl")}
+    return sorted(stems)
+
+
+def verify(directory: Path, table: str) -> list[str]:
+    """Problems in the table's chain, in file and line order. Empty when the chain is intact.
+
+    The oldest file present may be a later segment when earlier ones were archived away; its
+    first line is then taken on trust. Segment 1, or the active file alone, must start at
+    GENESIS.
+    """
+    segments = segment_files(directory, table)
+    files = [*segments, active_file(directory, table)]
+    problems: list[str] = []
+    numbers = [_segment_number(path) for path in segments]
+    problems.extend(
+        f"{table}: segment {missing:06d} is missing"
+        for previous, current in itertools.pairwise(numbers)
+        for missing in range(previous + 1, current)
+    )
+    expected: str | None = GENESIS if not segments or numbers[0] == 1 else None
+    for path in files:
+        if not path.is_file():
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            problem = _line_problem(line, expected)
+            if problem is not None:
+                problems.append(f"{path.name}:{number}: {problem}")
+            expected = line_hash(line)
+    return problems
+
+
+def _line_problem(line: str, expected_previous: str | None) -> str | None:
+    try:
+        record = json.loads(line)
+    except ValueError:
+        return "not valid JSON"
+    if not isinstance(record, dict) or "prev" not in record:
+        return "no prev field"
+    if canonical_json(record) != line:
+        return "not in canonical form"
+    if expected_previous is not None and record["prev"] != expected_previous:
+        return "prev does not match the hash of the line before"
+    return None

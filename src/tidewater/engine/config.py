@@ -1,0 +1,116 @@
+"""Every knob of the engine, with its default, in one frozen value."""
+
+from __future__ import annotations
+
+import dataclasses
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from tidewater.core.errors import UsageError
+from tidewater.iceberg.committer import RetryPolicy
+
+MIB = 1024 * 1024
+HOUR_MS = 3_600_000
+DAY_MS = 24 * HOUR_MS
+
+
+@dataclass(frozen=True, slots=True)
+class EngineConfig:
+    """Engine settings. Durations are in milliseconds, sizes in bytes.
+
+    ``older_than_ms`` is an age: snapshots committed more than that long before the clock's
+    now are candidates for expiry. None means the table property
+    ``history.expire.max-snapshot-age-ms`` or, without it, five days.
+    ``max_group_bytes`` is the input size of one rewrite group (one commit); None means the
+    target file size.
+    """
+
+    target_file_size_bytes: int = 128 * MIB
+    small_file_fraction: float = 0.75
+    min_input_files: int = 2
+    delete_ratio_threshold: float = 0.1
+    max_group_bytes: int | None = None
+    older_than_ms: int | None = None
+    retain_last: int = 1
+    grace_ms: int = 3 * DAY_MS
+    min_grace_ms: int = DAY_MS
+    unsafe_short_grace: bool = False
+    max_delete_fraction: float = 0.2
+    plan_max_age_ms: int = DAY_MS
+    retry_max_retries: int = 4
+    retry_min_wait_ms: int = 100
+    retry_max_wait_ms: int = 10_000
+    retry_total_timeout_ms: int = 60_000
+    allow_delete: bool = False
+    row_batch_size: int = 65_536
+
+    def __post_init__(self) -> None:
+        for problem in _problems(self):
+            raise UsageError(problem)
+
+    @property
+    def group_capacity_bytes(self) -> int:
+        return self.max_group_bytes if self.max_group_bytes is not None else self.target_file_size_bytes
+
+    def retry_policy(self) -> RetryPolicy:
+        return RetryPolicy(
+            max_retries=self.retry_max_retries,
+            min_wait_ms=self.retry_min_wait_ms,
+            max_wait_ms=self.retry_max_wait_ms,
+            total_timeout_ms=self.retry_total_timeout_ms,
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return dataclasses.asdict(self)
+
+    @staticmethod
+    def from_options(options: Mapping[str, Any], base: EngineConfig | None = None) -> EngineConfig:
+        """``base`` (or the defaults) with ``options`` on top. Unknown keys and wrong types are refused."""
+        start = base if base is not None else EngineConfig()
+        known = {field.name: field for field in dataclasses.fields(EngineConfig)}
+        unknown = sorted(set(options) - set(known))
+        if unknown:
+            raise UsageError(f"unknown engine option(s): {', '.join(unknown)}")
+        for name, value in options.items():
+            if not _type_ok(known[name].default, value):
+                raise UsageError(f"engine option {name} has the wrong type: {value!r}")
+        return dataclasses.replace(start, **dict(options))
+
+
+def _type_ok(default: object, value: object) -> bool:
+    """The option value has the type of the field, judged by the field's default."""
+    if isinstance(default, bool):
+        return isinstance(value, bool)
+    if isinstance(value, bool):
+        return False
+    if default is None:
+        return value is None or isinstance(value, int)
+    if isinstance(default, int):
+        return isinstance(value, int)
+    return isinstance(value, int | float)
+
+
+def _problems(config: EngineConfig) -> list[str]:
+    problems: list[str] = []
+    positive = ("target_file_size_bytes", "min_input_files", "retain_last", "row_batch_size", "plan_max_age_ms")
+    problems.extend(f"{name} must be at least 1" for name in positive if getattr(config, name) < 1)
+    fractions = ("small_file_fraction", "delete_ratio_threshold", "max_delete_fraction")
+    problems.extend(f"{name} must be between 0 and 1" for name in fractions if not 0 <= getattr(config, name) <= 1)
+    not_negative = ("grace_ms", "min_grace_ms", "retry_max_retries", "retry_min_wait_ms", "retry_max_wait_ms")
+    problems.extend(f"{name} must not be negative" for name in not_negative if getattr(config, name) < 0)
+    if config.max_group_bytes is not None and config.max_group_bytes < 1:
+        problems.append("max_group_bytes must be at least 1")
+    if config.older_than_ms is not None and config.older_than_ms < 0:
+        problems.append("older_than_ms must not be negative")
+    if grace_too_short(config.grace_ms, config.min_grace_ms, unsafe_short_grace=config.unsafe_short_grace):
+        problems.append(
+            f"grace_ms {config.grace_ms} is below the minimum of {config.min_grace_ms}; "
+            "a shorter grace window can delete files of writers that have not committed yet"
+        )
+    return problems
+
+
+def grace_too_short(grace_ms: int, min_grace_ms: int, *, unsafe_short_grace: bool) -> bool:
+    """A grace window under the minimum is refused unless the caller opted out (tests only)."""
+    return grace_ms < min_grace_ms and not unsafe_short_grace
