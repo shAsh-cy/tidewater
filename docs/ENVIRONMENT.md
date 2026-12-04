@@ -35,3 +35,10 @@ Chromium needs `libnspr4`, `libnss3` and `libasound2`, which are not installed s
 They were unpacked without root from Ubuntu packages into
 `~/.cache/ms-playwright/syslibs/root` (`apt-get download <package>` then `dpkg -x <deb> <dir>`).
 `make e2e` and `make screenshots` add that directory to `LD_LIBRARY_PATH`.
+
+## Installed during Phase 1
+
+| Tool | Version | How installed |
+|---|---|---|
+| Stock PyIceberg environment | 0.12.0 | `uv venv ~/.local/opt/pyiceberg-venv` then `uv pip install "pyiceberg[pyarrow,pyiceberg-core]==0.12.0"`; created on demand by the PyIceberg engine adapter |
+| iceberg-go CLI | 0.8.0 | `GOBIN=~/.local/bin go install github.com/apache/iceberg-go/cmd/iceberg@v0.8.0` (the build takes several minutes) |

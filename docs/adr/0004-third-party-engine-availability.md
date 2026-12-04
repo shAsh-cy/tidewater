@@ -38,3 +38,8 @@ engine runs as a subprocess in its own environment with a scrubbed environment a
 ## Consequences
 
 The plan text names iceberg-go 0.6; the current release is 0.8.0 and that is what gets tested.
+
+## Update, Phase 1
+
+The iceberg-go 0.8.0 CLI was installed and does expose compaction, snapshot expiry and orphan
+cleanup against a REST catalog. An adapter exists; see ADR 0045. Spark remains not installed.

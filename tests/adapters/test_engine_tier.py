@@ -15,6 +15,7 @@ from tests.adapters.conftest import rows, sorted_rows
 from tests.stack.live import Live, live_stack
 from tidewater.adapters.config import CatalogConfig
 from tidewater.adapters.duck import open_session, qualified_table
+from tidewater.adapters.iceberg_go import IcebergGoEngine, locate_iceberg_go
 from tidewater.adapters.pyiceberg_engine import PyIcebergEngine, default_environment_dir, environment_python
 from tidewater.adapters.readers import DuckDBReader, PyIcebergReader
 from tidewater.adapters.writers import DuckDBWriter, PyIcebergWriter
@@ -24,8 +25,9 @@ from tidewater.core.outcome import Outcome, OutcomeKind
 from tidewater.core.protocols import DeleteMode, MaintenanceEngine, MaintenanceRequest, TableState
 from tidewater.core.types import OpKind, Phase
 from tidewater.meter.prices import load_price_table
-from tidewater.stack.clock import SystemClock
+from tidewater.stack.catalog_proxy import FaultKind
 from tidewater.stack.proxy import under
+from tidewater.store.clock import SystemClock
 
 pytestmark = pytest.mark.engine_tier
 _names = itertools.count()
@@ -297,7 +299,7 @@ def test_definite_commit_failure_is_reported_as_a_conflict_by_zamboni(scenario: 
     scenario.create("ns.t", 2)
     expected = scenario.fragment("ns.t")
     engine = zamboni(scenario, tmp_path / "sandbox")
-    fault = scenario.live.stack.catalog_proxy.arm("engine", "definite-conflict", table="ns.t", count=100)  # type: ignore[arg-type]  # StrEnum value
+    fault = scenario.live.stack.catalog_proxy.arm("engine", FaultKind.DEFINITE_CONFLICT, table="ns.t", count=100)
     outcome = run(engine, "ns.t", OpKind.COMPACT, min_input_files=2)
     assert fault.fired >= 1
     assert outcome.kind is OutcomeKind.CONFLICT, outcome.reason
@@ -333,3 +335,82 @@ def test_pyiceberg_recipe_compaction_and_unsupported_operations(scenario: Scenar
         assert outcome.kind is OutcomeKind.UNSUPPORTED
         assert "PyIceberg 0.12.0 has no" in outcome.reason
     assert "twsecret" not in compacted.reason + expired.reason
+
+
+def iceberg_go(scenario: Scenario, sandbox: Path) -> IcebergGoEngine:
+    try:
+        locate_iceberg_go()
+    except EnvironmentProblemError as exc:
+        pytest.skip(str(exc))
+    return IcebergGoEngine.discover(scenario.engine_config, sandbox, SystemClock(), timeout_s=300)
+
+
+def test_iceberg_go_compacts_expires_and_cleans_and_readers_still_agree(scenario: Scenario, tmp_path: Path) -> None:
+    scenario.create("ns.t", 2)
+    expected = scenario.fragment("ns.t")
+    engine = iceberg_go(scenario, tmp_path / "sandbox")
+    assert engine.name == "iceberg-go"
+    assert re.fullmatch(r"v\d+\.\d+\.\d+\S*", engine.version)
+    proxy = scenario.live.stack.s3_proxy
+    assert proxy.settle()
+    proxy.clear_records()
+
+    plan = run(engine, "ns.t", OpKind.COMPACT, dry_run=True)
+    assert plan.kind is OutcomeKind.NOTHING_TO_DO, plan.reason
+    assert "6 to rewrite" in plan.reason
+    assert scenario.file_kinds("ns.t").count(("DATA", "parquet")) == 6
+
+    compacted = run(engine, "ns.t", OpKind.COMPACT)
+    assert compacted.kind is OutcomeKind.COMMITTED, compacted.reason
+    assert "Rewrote 6" in compacted.reason
+    assert scenario.read("ns.t") == expected
+    assert scenario.file_kinds("ns.t") == [("DATA", "parquet")]
+    assert proxy.settle()
+    engine_apis = {record.api for record in proxy.records(client="engine")}
+    assert {"GetObject", "PutObject"} <= engine_apis
+
+    again = run(engine, "ns.t", OpKind.COMPACT)
+    assert again.kind is OutcomeKind.NOTHING_TO_DO, again.reason
+
+    cutoff = SystemClock().now_ms()
+    preview = run(engine, "ns.t", OpKind.EXPIRE, older_than_ms=cutoff, retain_last=1, allow_delete=False)
+    assert preview.kind is OutcomeKind.NOTHING_TO_DO, preview.reason
+    assert len(scenario.catalog.load_table("ns.t").metadata.snapshots) > 1
+    expired = run(engine, "ns.t", OpKind.EXPIRE, older_than_ms=cutoff, retain_last=1)
+    assert expired.kind is OutcomeKind.COMMITTED, expired.reason
+    assert len(scenario.catalog.load_table("ns.t").metadata.snapshots) == 1
+    assert scenario.read("ns.t") == expected
+
+    orphans = run(engine, "ns.t", OpKind.ORPHANS, grace_ms=0)
+    assert orphans.kind in (OutcomeKind.COMMITTED, OutcomeKind.NOTHING_TO_DO), orphans.reason
+    assert scenario.read("ns.t") == expected
+
+    dangling = run(engine, "ns.t", OpKind.DANGLING)
+    assert dangling.kind is OutcomeKind.UNSUPPORTED
+    missing = run(engine, "ns.absent", OpKind.COMPACT)
+    assert missing.kind is OutcomeKind.FAILED
+    assert "NoSuchTableException" in missing.reason
+    assert "twsecret" not in "".join(o.reason for o in (plan, compacted, again, preview, expired, orphans, missing))
+
+
+def test_iceberg_go_compacts_a_v3_table_and_reports_a_rejected_commit_as_conflict(
+    scenario: Scenario, tmp_path: Path
+) -> None:
+    scenario.create("ns.t3", 3)
+    for start in (0, 10, 20):
+        assert scenario.duckdb_writer.append("ns.t3", rows(start, start + 10)).committed
+    expected = scenario.read("ns.t3")
+    engine = iceberg_go(scenario, tmp_path / "sandbox")
+
+    fault = scenario.live.stack.catalog_proxy.arm("engine", FaultKind.DEFINITE_CONFLICT, table="ns.t3", count=100)
+    rejected = run(engine, "ns.t3", OpKind.COMPACT, rewrite_all=True)
+    assert fault.fired >= 1
+    assert rejected.kind is OutcomeKind.CONFLICT, rejected.reason
+    assert "CommitFailedException" in rejected.reason
+    assert scenario.read("ns.t3") == expected
+    scenario.live.stack.catalog_proxy.clear_faults()
+
+    compacted = run(engine, "ns.t3", OpKind.COMPACT, rewrite_all=True)
+    assert compacted.kind is OutcomeKind.COMMITTED, compacted.reason
+    assert scenario.read("ns.t3") == expected
+    assert scenario.file_kinds("ns.t3").count(("DATA", "parquet")) == 1

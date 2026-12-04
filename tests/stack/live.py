@@ -10,9 +10,9 @@ from pathlib import Path
 import pytest
 
 from tidewater.meter.meter import RequestMeter
-from tidewater.stack.clock import SystemClock
 from tidewater.stack.config import BinariesMissingError, StackConfig, find_binaries
 from tidewater.stack.stack import Stack
+from tidewater.store.clock import SystemClock
 
 
 @dataclass(frozen=True)

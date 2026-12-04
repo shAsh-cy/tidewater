@@ -6,7 +6,7 @@ format_version = 1
 [tables.r2]
 label = "Cloudflare R2 Standard"
 source_url = "https://developers.cloudflare.com/r2/pricing/"
-verified_on = "2026-12-05"
+verified_on = "2026-12-04"
 verify_before_use = false
 class_a_per_million = 4.50
 class_b_per_million = 0.36

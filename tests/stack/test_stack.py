@@ -14,7 +14,6 @@ from tests.stack.fake_upstream import call, fake_upstream
 from tidewater.core.errors import EnvironmentProblemError, UsageError
 from tidewater.core.fakes import ManualClock
 from tidewater.meter.meter import RequestMeter
-from tidewater.stack.clock import SystemClock
 from tidewater.stack.config import (
     CATALOG_CLIENTS,
     S3_CLIENTS,
@@ -28,6 +27,7 @@ from tidewater.stack.config import (
 )
 from tidewater.stack.process import ServiceProcess, ServiceSpec, base_environment, run_to_completion, wait_until
 from tidewater.stack.stack import Stack, http_json
+from tidewater.store.clock import SystemClock
 
 ROLES = ("postgres", "initdb", "createdb", "pg_isready", "lakekeeper", "versitygw")
 

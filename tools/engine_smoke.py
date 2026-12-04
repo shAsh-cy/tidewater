@@ -14,9 +14,9 @@ from pathlib import Path
 from tidewater.adapters.smoke import run_smoke
 from tidewater.core.errors import TidewaterError
 from tidewater.meter.meter import RequestMeter
-from tidewater.stack.clock import SystemClock
 from tidewater.stack.config import BinariesMissingError, StackConfig, find_binaries
 from tidewater.stack.stack import Stack
+from tidewater.store.clock import SystemClock
 
 
 def main() -> int:
