@@ -19,6 +19,7 @@ class Seen:
     headers: dict[str, str]
     body_length: int
     body_sha256: str
+    peer_port: int = 0
 
 
 @dataclass
@@ -53,7 +54,14 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _serve(self) -> None:
         body = self._body()
-        seen = Seen(self.command, self.path, dict(self.headers.items()), len(body), hashlib.sha256(body).hexdigest())
+        seen = Seen(
+            self.command,
+            self.path,
+            dict(self.headers.items()),
+            len(body),
+            hashlib.sha256(body).hexdigest(),
+            self.client_address[1],
+        )
         with self.upstream.lock:
             self.upstream.seen.append(seen)
         path = self.path.split("?", 1)[0]
@@ -61,6 +69,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._reply(int(path.rsplit("/", 1)[1]), b"")
         elif path.startswith("/big/"):
             self._reply(200, b"x" * int(path.rsplit("/", 1)[1]))
+        elif path.startswith("/headers"):
+            self._reply(200, json.dumps({k.lower(): v for k, v in seen.headers.items()}).encode())
+        elif path.startswith("/hangup"):
+            self._reply(200, b"bye", close=True)
         elif path.startswith("/chunked"):
             self._reply_chunked([b"alpha-", b"beta-", b"gamma"])
         elif path.startswith("/unsized"):
@@ -71,9 +83,12 @@ class _Handler(BaseHTTPRequestHandler):
 
     do_GET = do_PUT = do_POST = do_DELETE = do_HEAD = do_OPTIONS = _serve  # noqa: N815 (names fixed by the base class)
 
-    def _reply(self, status: int, body: bytes) -> None:
+    def _reply(self, status: int, body: bytes, *, close: bool = False) -> None:
         self.send_response(status)
         self.send_header("X-Upstream", "fake")
+        if close:
+            self.send_header("Connection", "close")
+            self.close_connection = True
         if status not in (204, 304):
             self.send_header("Content-Length", str(len(body)))
         self.end_headers()

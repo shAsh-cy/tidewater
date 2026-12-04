@@ -14,7 +14,7 @@ from tidewater.core.protocols import Stage, StoreOp
 from tidewater.meter.meter import RequestMeter
 from tidewater.meter.prices import load_price_table
 from tidewater.stack.forward import parse_request
-from tidewater.stack.proxy import S3Proxy, classify, main, split_path, under
+from tidewater.stack.proxy import S3Proxy, classify, main, multi_delete_keys, split_path, under
 
 CASES = [
     ("GET", "/", {}, StoreOp.LIST, "ListBuckets"),
@@ -234,3 +234,20 @@ def test_main_runs_until_stopped_and_exports(
 def test_main_rejects_bad_arguments(argv: list[str]) -> None:
     with pytest.raises(UsageError):
         main(argv, stop=threading.Event())
+
+
+def test_multi_object_delete_keys_and_payload_bytes_are_recorded(proxy: S3Proxy, meter: RequestMeter) -> None:
+    engine = proxy.ports["engine"]
+    body = b"<Delete><Object><Key>wh/data/a.parquet</Key></Object><Object><Key>wh/a&amp;b</Key></Object></Delete>"
+    call(engine, "POST", "/b?delete", body)
+    call(engine, "PUT", "/b/wh/data/x?partNumber=1&uploadId=u-7", b"x" * 60, {"x-amz-decoded-content-length": "50"})
+    call(engine, "POST", "/b/wh/data/x?uploadId=u-7", b"<Complete/>")
+    assert proxy.settle()
+    deleted, part, complete = proxy.records()
+    assert deleted.deleted_keys == ("wh/data/a.parquet", "wh/a&b")
+    assert (deleted.api, deleted.op) == ("DeleteObjects", StoreOp.DELETE)
+    assert (part.api, part.bytes_in, part.payload_bytes, part.upload_id) == ("UploadPart", 60, 50, "u-7")
+    assert (complete.api, complete.upload_id, complete.payload_bytes) == ("CompleteMultipartUpload", "u-7", 11)
+    assert multi_delete_keys(b"") == ()
+    written = [e.nbytes for e in meter.events() if e.op is StoreOp.MULTIPART]
+    assert written == [50, 11]

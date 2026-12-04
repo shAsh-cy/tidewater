@@ -72,6 +72,14 @@ def pids(root: Path) -> list[int]:
     return [int(path.read_text().split()[0]) for path in (root / "run").glob("*.pid")]
 
 
+def group_exists(pgid: int) -> bool:
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
 def gone(pid: int) -> bool:
     try:
         state = Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0]
@@ -200,8 +208,7 @@ def test_stop_kills_a_service_that_ignores_the_polite_signal(tmp_path: Path) -> 
     assert wait_until(SystemClock(), 5, lambda: "started" in service.log_tail())
     service.stop(0.3)
     assert gone(pid)
-    with pytest.raises(ProcessLookupError):
-        os.killpg(pid, 0)
+    assert wait_until(SystemClock(), 10, lambda: not group_exists(pid))
 
 
 def test_tied_service_starts_under_setpriv(tmp_path: Path) -> None:

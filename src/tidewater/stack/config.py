@@ -144,6 +144,8 @@ class StackConfig:
     ``ports`` of ``None`` means: reuse the ports recorded under the state root by an
     earlier ``up``, or pick free ones. The access keys are fixed local test credentials for
     a gateway that listens on localhost only and holds only generated data.
+    ``startup_timeout_s`` bounds the wait for each service to become healthy and
+    ``setup_timeout_s`` each one-shot setup command (initdb, createdb, migrate).
     ``tie_to_parent`` asks the kernel to terminate each service when the process that
     started it exits, which keeps a killed test run from leaving services behind; it must
     only be used when ``up`` is called from a thread that lives as long as the stack.
@@ -155,6 +157,7 @@ class StackConfig:
     secret_access_key: str = field(default="twsecret12345", repr=False)
     region: str = "us-east-1"
     startup_timeout_s: float = 60.0
+    setup_timeout_s: float = 180.0
     shutdown_timeout_s: float = 20.0
     tie_to_parent: bool = False
 

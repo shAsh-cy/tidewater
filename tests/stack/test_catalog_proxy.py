@@ -126,3 +126,16 @@ def test_arm_validates_arguments(proxy: CatalogProxy) -> None:
         proxy.arm("engine", FaultKind.AMBIGUOUS_STATUS, count=0)
     with pytest.raises(UsageError):
         proxy.arm("engine", FaultKind.AMBIGUOUS_STATUS, status=200)
+
+
+def test_endpoint_rewrite_points_each_client_at_its_own_listener(proxy: CatalogProxy) -> None:
+    proxy.set_endpoint_rewrite("engine", "http://127.0.0.1:1111", "http://127.0.0.1:2222")
+    headers = {"X-S3-Endpoint": "http://127.0.0.1:1111", "Accept-Encoding": "gzip"}
+    engine = json.loads(call(proxy.ports["engine"], "GET", "/headers", headers=headers).body)
+    writer = json.loads(call(proxy.ports["writer"], "GET", "/headers", headers=headers).body)
+    assert engine["x-s3-endpoint"] == "http://127.0.0.1:2222"
+    assert writer["x-s3-endpoint"] == "http://127.0.0.1:1111"
+    assert "accept-encoding" not in engine
+    assert call(proxy.ports["engine"], "POST", COMMIT, b"{}").status == 200
+    proxy.arm("engine", FaultKind.DEFINITE_CONFLICT)
+    assert call(proxy.ports["engine"], "POST", COMMIT, b"{}").status == 409

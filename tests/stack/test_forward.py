@@ -4,7 +4,9 @@ import hashlib
 import http.client
 import json
 import socket
+import struct
 import threading
+import time
 from collections.abc import Iterator
 
 import pytest
@@ -234,3 +236,96 @@ def test_stop_closes_idle_keep_alive_connections(upstream: Upstream, hooks: Reco
         connection.getresponse()
     connection.close()
     assert upstream.targets() == ["GET /a"]
+
+
+def test_upstream_connection_is_kept_alive_per_client_connection(upstream: Upstream, port: int) -> None:
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    for index in range(4):
+        connection.request("PUT", f"/bucket/k{index}", body=b"abc")
+        connection.getresponse().read()
+    connection.close()
+    call(port, "GET", "/bucket/other")
+    ports = [seen.peer_port for seen in upstream.seen]
+    assert len(set(ports[:4])) == 1
+    assert ports[4] != ports[0]
+
+
+def test_upstream_that_closes_is_reopened_for_the_next_request(upstream: Upstream, port: int) -> None:
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    bodies = []
+    for target in ("/hangup", "/bucket/a", "/hangup", "/bucket/b"):
+        connection.request("PUT", target, body=b"abc")
+        response = connection.getresponse()
+        bodies.append((response.status, response.read()[:3]))
+    connection.close()
+    assert [status for status, _ in bodies] == [200, 200, 200, 200]
+    assert bodies[0][1] == b"bye"
+    assert len({seen.peer_port for seen in upstream.seen}) == 3
+
+
+def test_bodiless_request_is_repeated_when_a_reused_connection_is_dead(hooks: Recorder) -> None:
+    """The upstream closes its side without saying so; the next GET still succeeds."""
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(8)
+    served: list[bytes] = []
+
+    def upstream_loop() -> None:
+        for _ in range(2):
+            peer, _ = listener.accept()
+            served.append(peer.recv(65536))
+            peer.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+            time.sleep(0.2)
+            peer.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            peer.close()
+
+    thread = threading.Thread(target=upstream_loop, daemon=True)
+    thread.start()
+    server = ForwardingServer(("127.0.0.1", listener.getsockname()[1]), hooks)
+    try:
+        connection = http.client.HTTPConnection("127.0.0.1", server.add_listener("engine"), timeout=10)
+        statuses = []
+        for _ in range(2):
+            connection.request("GET", "/bucket/key")
+            response = connection.getresponse()
+            statuses.append((response.status, response.read()))
+            time.sleep(0.4)
+        connection.close()
+    finally:
+        server.stop()
+        listener.close()
+    assert statuses == [(200, b"ok"), (200, b"ok")]
+    assert len(served) == 2
+
+
+def test_rewrite_response_replaces_the_body_and_its_length(hooks: Recorder, port: int) -> None:
+    hooks.decision = Decision(rewrite_response=lambda body: body.replace(b"fake-value", b"a-much-longer-replacement"))
+    reply = call(port, "GET", "/headers", headers={"X-Probe": "fake-value"})
+    assert json.loads(reply.body)["x-probe"] == "a-much-longer-replacement"
+    assert int(reply.headers["content-length"]) == len(reply.body)
+    assert reply.headers["x-upstream"] == "fake"
+    assert hooks.last().bytes_out == len(reply.body)
+    assert call(port, "HEAD", "/headers").body == b""
+
+
+def test_listed_request_headers_are_not_forwarded(upstream: Upstream, hooks: Recorder) -> None:
+    server = ForwardingServer(("127.0.0.1", upstream.port), hooks, drop_request_headers=frozenset({"accept-encoding"}))
+    try:
+        reply = call(
+            server.add_listener("engine"), "GET", "/headers", headers={"Accept-Encoding": "gzip", "X-Keep": "1"}
+        )
+    finally:
+        server.stop()
+    seen = json.loads(reply.body)
+    assert "accept-encoding" not in seen
+    assert seen["x-keep"] == "1"
+
+
+def test_request_body_prefix_can_be_captured(hooks: Recorder, port: int) -> None:
+    hooks.decision = Decision(capture_request_bytes=10)
+    call(port, "POST", "/bucket?delete", b"0123456789abcdef")
+    exchange = hooks.last()
+    assert (exchange.request_body, exchange.bytes_in) == (b"0123456789", 16)
+    hooks.decision = FORWARD
+    call(port, "POST", "/bucket?delete", b"0123456789abcdef")
+    assert hooks.last().request_body == b""

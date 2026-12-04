@@ -24,6 +24,7 @@ from tidewater.stack.forward import FORWARD, Action, Decision, Exchange, Forward
 _TABLE_COMMIT = re.compile(r"/v1/(?:.+/)?namespaces/(?P<namespace>[^/]+)/tables/(?P<table>[^/]+)$")
 _TRANSACTION_COMMIT = re.compile(r"/v1/(?:.+/)?transactions/commit$")
 _NAMESPACE_SEPARATOR = "\x1f"
+_DROPPED_HEADERS: frozenset[str] = frozenset({"accept-encoding"})
 
 
 class FaultKind(StrEnum):
@@ -124,8 +125,11 @@ class CatalogProxy:
     """Labelled listeners in front of the catalog, request records and commit faults."""
 
     def __init__(self, upstream: tuple[str, int], *, upstream_timeout_s: float = 120.0) -> None:
-        self._server = ForwardingServer(upstream, self, upstream_timeout_s=upstream_timeout_s)
+        self._server = ForwardingServer(
+            upstream, self, upstream_timeout_s=upstream_timeout_s, drop_request_headers=_DROPPED_HEADERS
+        )
         self._lock = threading.Lock()
+        self._rewrites: dict[str, Decision] = {}
         self._faults: list[Fault] = []
         self._records: list[CatalogRecord] = []
         self._in_flight: dict[int, Fault] = {}
@@ -143,6 +147,20 @@ class CatalogProxy:
 
     def stop(self) -> None:
         self._server.stop()
+
+    def set_endpoint_rewrite(self, client: str, advertised: str, replacement: str) -> None:
+        """Replace ``advertised`` with ``replacement`` in every answer sent to ``client``.
+
+        The catalog tells clients which storage endpoint a table lives on. That is the
+        endpoint the warehouse was created with, so without this every client that follows
+        the catalog's advice would send its object-store requests through the catalog's own
+        proxy listener and be counted as the catalog. The rewrite points each client at its
+        own listener instead. Answers are unsigned JSON; ``Accept-Encoding`` is not passed
+        on, so they arrive uncompressed.
+        """
+        old, new = advertised.encode(), replacement.encode()
+        with self._lock:
+            self._rewrites[client] = Decision(rewrite_response=lambda body: body.replace(old, new))
 
     def arm(
         self,
@@ -175,12 +193,13 @@ class CatalogProxy:
 
     def decide(self, request: ProxiedRequest) -> Decision:
         target = commit_target(request)
-        if target is None:
-            return FORWARD
         with self._lock:
+            plain = self._rewrites.get(request.client, FORWARD)
+            if target is None:
+                return plain
             fault = next((f for f in self._faults if f.take(request.client, target)), None)
             if fault is None:
-                return FORWARD
+                return plain
             self._in_flight[id(request)] = fault
         return fault.decision()
 

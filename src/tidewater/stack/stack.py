@@ -182,7 +182,7 @@ class Stack:
             )
 
     def _setup(self, name: str, argv: list[str], env: Mapping[str, str], *, tolerate: str | None = None) -> None:
-        result = run_to_completion(name, argv, env, self.config.state_root, self.config.startup_timeout_s)
+        result = run_to_completion(name, argv, env, self.config.state_root, self.config.setup_timeout_s)
         if result.returncode != 0 and not (tolerate and tolerate in result.stderr):
             raise EnvironmentProblemError(f"{name} failed with status {result.returncode}: {result.stderr[-2000:]}")
 
@@ -218,8 +218,10 @@ class Stack:
         for client in S3_CLIENTS:
             self._s3_proxy.add_listener(client, ports.s3_proxy[client])
         self._catalog_proxy = CatalogProxy((LOCALHOST, ports.lakekeeper))
+        advertised = f"http://{LOCALHOST}:{ports.s3_proxy['catalog']}"
         for client in CATALOG_CLIENTS:
             self._catalog_proxy.add_listener(client, ports.catalog_proxy[client])
+            self._catalog_proxy.set_endpoint_rewrite(client, advertised, f"http://{LOCALHOST}:{ports.s3_proxy[client]}")
 
     def up(self) -> None:
         """Start everything that is not running yet. On failure, stop what was started."""

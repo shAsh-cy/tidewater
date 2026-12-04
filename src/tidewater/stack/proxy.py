@@ -16,7 +16,9 @@ Run standalone with ``python -m tidewater.stack.proxy --upstream HOST:PORT --lis
 from __future__ import annotations
 
 import argparse
+import html
 import json
+import re
 import signal
 import sys
 import threading
@@ -64,6 +66,8 @@ _STAGES: dict[StoreOp, Stage] = {
     StoreOp.DELETE: Stage.DELETE,
 }
 _WRITE_OPS: frozenset[StoreOp] = frozenset({StoreOp.PUT, StoreOp.COPY, StoreOp.MULTIPART})
+_DELETE_KEY = re.compile(r"<Key>([^<]*)</Key>")
+_FORWARD_AND_CAPTURE = Decision(capture_request_bytes=4 * 1024 * 1024)
 
 
 def split_path(path: str) -> tuple[str, str]:
@@ -147,7 +151,14 @@ def classify(request: ProxiedRequest) -> Classified:
 
 @dataclass(frozen=True, slots=True)
 class S3Record:
-    """One forwarded S3 request as the proxy saw it. Kept in memory for the harness."""
+    """One forwarded S3 request as the proxy saw it. Kept in memory for the harness.
+
+    ``bytes_in`` and ``bytes_out`` are body bytes on the wire. ``payload_bytes`` is the object
+    data a write carried: the ``x-amz-decoded-content-length`` header when the client used the
+    ``aws-chunked`` framing, otherwise ``bytes_in``. ``upload_id`` ties the requests of one
+    multipart upload together. ``deleted_keys`` lists the keys a multi-object delete asked to remove (the request is
+    still one request). Whether each key was removed is in the response, which is not parsed.
+    """
 
     seq: int
     client: str
@@ -159,6 +170,14 @@ class S3Record:
     bytes_in: int
     bytes_out: int
     latency_ns: int
+    payload_bytes: int = 0
+    upload_id: str = ""
+    deleted_keys: tuple[str, ...] = ()
+
+
+def multi_delete_keys(body: bytes) -> tuple[str, ...]:
+    """Object keys named in the XML body of a multi-object delete request."""
+    return tuple(html.unescape(key) for key in _DELETE_KEY.findall(body.decode(errors="replace")))
 
 
 class Hold:
@@ -273,6 +292,8 @@ class S3Proxy:
             with self._lock:
                 if hold in self._parked:
                     self._parked.remove(hold)
+        if request.method == "POST" and "delete" in request.query:
+            return _FORWARD_AND_CAPTURE
         return FORWARD
 
     def completed(self, exchange: Exchange) -> None:
@@ -283,6 +304,8 @@ class S3Proxy:
             return
         op, api = classify(request)
         bucket, key = split_path(request.path)
+        decoded = request.headers.get("x-amz-decoded-content-length", "")
+        payload = int(decoded) if decoded.isdigit() else exchange.bytes_in
         with self._lock:
             self._records.append(
                 S3Record(
@@ -296,9 +319,12 @@ class S3Proxy:
                     bytes_in=exchange.bytes_in,
                     bytes_out=exchange.bytes_out,
                     latency_ns=exchange.latency_ns,
+                    payload_bytes=payload,
+                    upload_id=next(iter(request.query.get("uploadId", ())), ""),
+                    deleted_keys=multi_delete_keys(exchange.request_body) if api == "DeleteObjects" else (),
                 )
             )
-        nbytes = exchange.bytes_in if op in _WRITE_OPS else exchange.bytes_out
+        nbytes = payload if op in _WRITE_OPS else exchange.bytes_out
         with self._meter.scope(operation, _STAGES[op]):
             self._meter.record(op, f"{bucket}/{key}", nbytes, exchange.latency_ns)
 

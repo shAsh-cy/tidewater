@@ -1,9 +1,11 @@
 """Streaming HTTP reverse proxy core shared by the S3 proxy and the catalog proxy.
 
-Standard library only: a threaded HTTP server per listener and one ``http.client``
-connection per forwarded request. Request and response bodies are streamed in chunks and
-never held in memory whole. Every header is forwarded as received, including ``Host``, so
-SigV4 signatures computed by the client against the proxy address stay valid upstream.
+Standard library only: a threaded HTTP server per listener, and one ``http.client``
+connection to the upstream per client connection, kept alive between requests. Request and
+response bodies are streamed in chunks and never held in memory whole. Every header is
+forwarded as received, including ``Host``, so SigV4 signatures computed by the client
+against the proxy address stay valid upstream. (A listener can be told to drop named
+request headers; only the unsigned catalog proxy uses that.)
 
 A ``ForwardingHooks`` object decides what happens to each request (forward it, answer it
 locally, or forward it and then withhold the answer) and is told how each one ended.
@@ -14,10 +16,11 @@ from __future__ import annotations
 import contextlib
 import http.client
 import io
+import select
 import socket
 import threading
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -61,12 +64,18 @@ class Decision:
     ``FORWARD_THEN_RESPOND`` lets the upstream handle the request, discards its answer and
     sends ``status`` and ``body`` instead. ``FORWARD_THEN_DROP`` lets the upstream handle
     the request and then closes the client connection without any answer.
+    ``capture_request_bytes`` asks for a copy of the first bytes of the request body in the
+    ``Exchange`` (the body is still streamed; only this prefix is kept).
+    ``rewrite_response`` (with ``FORWARD``) reads the whole upstream response body, passes it
+    through the function and sends the result; meant for small JSON answers only.
     """
 
     action: Action = Action.FORWARD
     status: int = 0
     body: bytes = b""
     content_type: str = "application/json"
+    capture_request_bytes: int = 0
+    rewrite_response: Callable[[bytes], bytes] | None = None
 
 
 FORWARD = Decision()
@@ -87,6 +96,7 @@ class Exchange:
     bytes_in: int
     bytes_out: int
     latency_ns: int
+    request_body: bytes = b""
 
 
 class ForwardingHooks(Protocol):
@@ -127,6 +137,7 @@ class _Context:
     hooks: ForwardingHooks
     upstream_timeout_s: float
     in_flight: _InFlight
+    drop_request_headers: frozenset[str]
     lock: threading.Lock = field(default_factory=threading.Lock)
     connections: set[socket.socket] = field(default_factory=set)
 
@@ -191,6 +202,9 @@ def _read_sized(stream: io.BufferedIOBase, length: int) -> Iterator[bytes]:
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server: _Server
+    _capture_limit = 0
+    _captured: bytearray
+    _upstream: http.client.HTTPConnection | None = None
 
     def setup(self) -> None:
         super().setup()
@@ -199,6 +213,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.server.context.connections.add(self.connection)
 
     def finish(self) -> None:
+        self._drop_upstream()
         with self.server.context.lock:
             self.server.context.connections.discard(self.connection)
         with contextlib.suppress(OSError):
@@ -209,13 +224,21 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _request_body(self) -> Iterator[bytes]:
         if "chunked" in self.headers.get("Transfer-Encoding", "").lower():
-            return _read_chunked(self.rfile)
-        return _read_sized(self.rfile, int(self.headers.get("Content-Length") or 0))
+            chunks = _read_chunked(self.rfile)
+        else:
+            chunks = _read_sized(self.rfile, int(self.headers.get("Content-Length") or 0))
+        for chunk in chunks:
+            wanted = self._capture_limit - len(self._captured)
+            if wanted > 0:
+                self._captured += chunk[:wanted]
+            yield chunk
 
     def _serve(self) -> None:
         context = self.server.context
         request = parse_request(context.client, self.command, self.path, dict(self.headers.items()))
         decision = context.hooks.decide(request)
+        self._capture_limit = decision.capture_request_bytes
+        self._captured = bytearray()
         context.in_flight.enter()
         started = time.perf_counter_ns()
         status = upstream_status = bytes_in = bytes_out = 0
@@ -230,7 +253,9 @@ class _Handler(BaseHTTPRequestHandler):
         finally:
             latency = time.perf_counter_ns() - started
             try:
-                context.hooks.completed(Exchange(request, status, upstream_status, bytes_in, bytes_out, latency))
+                context.hooks.completed(
+                    Exchange(request, status, upstream_status, bytes_in, bytes_out, latency, bytes(self._captured))
+                )
             finally:
                 context.in_flight.leave()
 
@@ -246,15 +271,31 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
         return decision.status, len(decision.body)
 
-    def _open_upstream(self) -> tuple[http.client.HTTPConnection, int]:
+    def _upstream_connection(self) -> http.client.HTTPConnection:
+        """The upstream connection of this client connection, reopened when it went stale."""
         context = self.server.context
-        upstream = http.client.HTTPConnection(*context.upstream, timeout=context.upstream_timeout_s)
-        upstream.connect()
-        upstream.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        if self._upstream is not None and _closed_by_peer(self._upstream.sock):
+            self._drop_upstream()
+        if self._upstream is None:
+            upstream = http.client.HTTPConnection(*context.upstream, timeout=context.upstream_timeout_s)
+            upstream.connect()
+            upstream.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            self._upstream = upstream
+        return self._upstream
+
+    def _drop_upstream(self) -> None:
+        if self._upstream is not None:
+            self._upstream.close()
+            self._upstream = None
+
+    def _send_upstream(self) -> tuple[http.client.HTTPResponse, int]:
+        """Send the request upstream, streaming its body. Returns the response and body bytes sent."""
+        dropped = self.server.context.drop_request_headers
+        upstream = self._upstream_connection()
         upstream.putrequest(self.command, self.path, skip_host=True, skip_accept_encoding=True)
         chunked = "chunked" in self.headers.get("Transfer-Encoding", "").lower()
         for name, value in self.headers.items():
-            if name.lower() not in _HOP_BY_HOP:
+            if name.lower() not in _HOP_BY_HOP and name.lower() not in dropped:
                 upstream.putheader(name, value)
         if chunked:
             upstream.putheader("Transfer-Encoding", "chunked")
@@ -265,28 +306,68 @@ class _Handler(BaseHTTPRequestHandler):
             sent += len(chunk)
         if chunked:
             upstream.send(b"0\r\n\r\n")
-        return upstream, sent
+        return upstream.getresponse(), sent
+
+    def _send_with_retry(self) -> tuple[http.client.HTTPResponse, int]:
+        """Send upstream; repeat once on a fresh connection when a reused one turned out dead.
+
+        Only a request without a body is repeated, because a streamed body cannot be replayed.
+        """
+        reused = self._upstream is not None
+        bodiless = "Transfer-Encoding" not in self.headers and int(self.headers.get("Content-Length") or 0) == 0
+        try:
+            return self._send_upstream()
+        except (BrokenPipeError, ConnectionResetError, http.client.RemoteDisconnected):
+            if not (reused and bodiless):
+                raise
+            self._drop_upstream()
+            return self._send_upstream()
 
     def _forward(self, decision: Decision) -> tuple[int, int, int, int]:
         try:
-            upstream, bytes_in = self._open_upstream()
+            response, bytes_in = self._send_with_retry()
         except ConnectionRefusedError:
             status, bytes_out = self._send_local(Decision(Action.RESPOND, 502, b'{"error":"upstream unreachable"}'))
             return status, 0, 0, bytes_out
-        with contextlib.closing(upstream):
-            response = upstream.getresponse()
-            if decision.action is Action.FORWARD:
-                bytes_out = self._relay(response)
-                return response.status, response.status, bytes_in, bytes_out
-            while response.read(CHUNK_BYTES):
-                pass
-            if decision.action is Action.FORWARD_THEN_RESPOND:
-                status, bytes_out = self._send_local(decision)
-                return status, response.status, bytes_in, bytes_out
-        self.close_connection = True
-        with contextlib.suppress(OSError):
-            self.connection.shutdown(socket.SHUT_RDWR)
-        return 0, response.status, bytes_in, 0
+        except BaseException:
+            self._drop_upstream()
+            raise
+        try:
+            if decision.action is Action.FORWARD and decision.rewrite_response is None:
+                status, bytes_out = response.status, self._relay(response)
+            else:
+                body = response.read()
+                status, bytes_out = self._answer_after_forward(decision, response, body)
+        except BaseException:
+            self._drop_upstream()
+            raise
+        if response.will_close:
+            self._drop_upstream()
+        return status, response.status, bytes_in, bytes_out
+
+    def _answer_after_forward(
+        self, decision: Decision, response: http.client.HTTPResponse, body: bytes
+    ) -> tuple[int, int]:
+        """Answer a request whose upstream response was read whole. Returns (status, bytes sent)."""
+        if decision.action is Action.FORWARD_THEN_RESPOND:
+            return self._send_local(decision)
+        if decision.action is Action.FORWARD_THEN_DROP:
+            self.close_connection = True
+            with contextlib.suppress(OSError):
+                self.connection.shutdown(socket.SHUT_RDWR)
+            return 0, 0
+        if decision.rewrite_response is not None:
+            body = decision.rewrite_response(body)
+        self.send_response_only(response.status, response.reason)
+        for name, value in response.getheaders():
+            if name.lower() not in _HOP_BY_HOP and name.lower() != "content-length":
+                self.send_header(name, value)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+        self.wfile.flush()
+        return response.status, len(body)
 
     def _relay(self, response: http.client.HTTPResponse) -> int:
         """Send the upstream response to the client, streaming the body."""
@@ -304,13 +385,26 @@ class _Handler(BaseHTTPRequestHandler):
             self.close_connection = True
         self.end_headers()
         sent = 0
-        while has_body and (chunk := response.read(CHUNK_BYTES)):
-            self.wfile.write(b"%x\r\n%b\r\n" % (len(chunk), chunk) if rechunk else chunk)
-            sent += len(chunk)
+        while chunk := response.read(CHUNK_BYTES):
+            if has_body:
+                self.wfile.write(b"%x\r\n%b\r\n" % (len(chunk), chunk) if rechunk else chunk)
+                sent += len(chunk)
         if rechunk:
             self.wfile.write(b"0\r\n\r\n")
         self.wfile.flush()
         return sent
+
+
+def _closed_by_peer(sock: socket.socket | None) -> bool:
+    """True when an idle kept-alive connection can no longer be used.
+
+    An idle connection has nothing to read. If it is readable, the peer either closed it
+    or sent unexpected bytes; both make it unusable for the next request.
+    """
+    if sock is None:
+        return True
+    readable, _, _ = select.select([sock], [], [], 0)
+    return bool(readable)
 
 
 @dataclass(slots=True)
@@ -328,10 +422,12 @@ class ForwardingServer:
         hooks: ForwardingHooks,
         *,
         upstream_timeout_s: float = 120.0,
+        drop_request_headers: frozenset[str] = frozenset(),
     ) -> None:
         self._upstream = upstream
         self._hooks = hooks
         self._upstream_timeout_s = upstream_timeout_s
+        self._drop_request_headers = drop_request_headers
         self._listeners: dict[str, _Listener] = {}
         self._lock = threading.Lock()
         self._in_flight = _InFlight()
@@ -341,7 +437,14 @@ class ForwardingServer:
         with self._lock:
             if client in self._listeners:
                 raise UsageError(f"listener {client!r} already exists")
-            context = _Context(client, self._upstream, self._hooks, self._upstream_timeout_s, self._in_flight)
+            context = _Context(
+                client,
+                self._upstream,
+                self._hooks,
+                self._upstream_timeout_s,
+                self._in_flight,
+                self._drop_request_headers,
+            )
             try:
                 server = _Server((LOCALHOST, port), context)
             except OSError as exc:
