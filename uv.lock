@@ -887,6 +887,7 @@ dependencies = [
     { name = "jsonschema" },
     { name = "pyarrow" },
     { name = "pyiceberg", extra = ["pyarrow", "pyiceberg-core", "sql-sqlite"] },
+    { name = "pyroaring" },
 ]
 
 [package.dev-dependencies]
@@ -894,7 +895,6 @@ dev = [
     { name = "hypothesis" },
     { name = "import-linter" },
     { name = "mypy" },
-    { name = "pyroaring" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },
@@ -908,6 +908,7 @@ requires-dist = [
     { name = "jsonschema" },
     { name = "pyarrow", specifier = "==26.0.1" },
     { name = "pyiceberg", extras = ["sql-sqlite", "pyarrow", "pyiceberg-core"], specifier = "==0.12.0" },
+    { name = "pyroaring", specifier = "==1.2.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -915,7 +916,6 @@ dev = [
     { name = "hypothesis", specifier = "==6.170.28" },
     { name = "import-linter", specifier = "==2.17" },
     { name = "mypy" },
-    { name = "pyroaring", specifier = "==1.2.0" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },
