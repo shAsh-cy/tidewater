@@ -1,0 +1,735 @@
+"""One test world: a warehouse, a virtual clock, writers, engines under test, readers, a model.
+
+The world applies recorded operations (``harness.ops``) one at a time and checks every
+invariant after each. Maintenance runs advance one phase per ``step`` operation, so writer
+commits can land between any two phases, and several runs may be in flight at once. Faults
+reach only the maintainers' handles; writers and readers use clean handles on the same
+warehouse.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import pyarrow as pa
+import sqlalchemy
+from pyiceberg.catalog.sql import SqlCatalog
+from pyiceberg.table.update import SetSnapshotRefUpdate
+
+from tidewater.core.errors import StoreError, TidewaterError, UsageError
+from tidewater.core.fakes import ManualClock, NullMeter, SeededIds
+from tidewater.core.invariants import InvariantId
+from tidewater.core.outcome import OutcomeKind
+from tidewater.core.protocols import (
+    Catalog,
+    Clock,
+    DeleteMode,
+    IdSource,
+    MaintenanceEngine,
+    MaintenanceRequest,
+    MaintenanceRun,
+    Meter,
+    ObjectStore,
+    Reader,
+    StoreOp,
+    TableState,
+    WriteResult,
+)
+from tidewater.core.types import OpKind
+from tidewater.harness import workloads as op_kinds
+from tidewater.harness.canonical import KEY, REV
+from tidewater.harness.checker import Checker, by_sequence, head_snapshot_id
+from tidewater.harness.faults import ArmedFault, FaultInjector, FaultKind, FaultyCatalog, SimulatedCrash, SkewedClock
+from tidewater.harness.invariants import (
+    ObservedRun,
+    Violation,
+    find_leaks,
+    i4_orphan_safety,
+    i8_honest_outcome,
+    i9_reclamation,
+    reachable_objects,
+)
+from tidewater.harness.journal import Deletion, JournalStore, RequestTally, StorageJournal
+from tidewater.harness.manifests import ManifestStore
+from tidewater.harness.model import Model
+from tidewater.harness.ops import OP_FINISH, VIA_PYICEBERG, Op
+from tidewater.harness.readers import DuckDBReader, PyIcebergReader, ReferenceReader, ReferenceScan
+from tidewater.harness.rng import derive_seed
+from tidewater.harness.testwriter import REASON_NO_ROWS, HarnessWriter, PreparedWrite, find_op_snapshot
+from tidewater.harness.timeline import (
+    LANE_MAINTAINER,
+    LANE_STORAGE,
+    LANE_WRITER,
+    OUTCOME_COMMITTED,
+    OUTCOME_CRASHED,
+    OUTCOME_FAILED,
+    Effect,
+    FrameBuilder,
+    SnapshotCounts,
+    step_document,
+)
+from tidewater.harness.workloads import (
+    BASE_DAY,
+    MS_PER_DAY,
+    MS_PER_MINUTE,
+    TABLE_PROPERTIES,
+    build_rows,
+    day_ordinals,
+    partition_spec,
+    table_schema,
+)
+from tidewater.iceberg import compat
+from tidewater.iceberg.catalog import PyIcebergCatalog
+from tidewater.store.decorators import CountingStore, FaultyStore, VirtualClockStore
+from tidewater.store.local import LocalStore
+
+TABLE = "db.t"
+WRITER_COUNT = 2
+INTERLOPER = 1
+"""Index of the writer that commits when a conflict fault fires."""
+_FAULT_STEP_OPS: Mapping[FaultKind, str] = {
+    FaultKind.CRASH_AFTER_DATA: "crash",
+    FaultKind.CRASH_AFTER_MANIFESTS: "crash",
+    FaultKind.CRASH_AFTER_COMMIT: "crash",
+    FaultKind.AMBIGUOUS_COMMIT: "ambiguous-commit",
+    FaultKind.AMBIGUOUS_THEN_OUTAGE: "ambiguous-commit",
+    FaultKind.CONFLICT: "conflict",
+    FaultKind.STORE_TRANSIENT: "store-fault",
+    FaultKind.STORE_PERMANENT: "store-fault",
+    FaultKind.CLOCK_SKEW: "store-fault",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class EngineHandles:
+    """Everything an engine under test is built from. All of it may inject faults."""
+
+    catalog: Catalog
+    store: ObjectStore
+    clock: Clock
+    ids: IdSource
+    meter: Meter
+
+
+EngineFactory = Callable[[EngineHandles], MaintenanceEngine]
+
+
+@dataclass(frozen=True, slots=True)
+class WorldConfig:
+    seed: int = 0
+    grace_ms: int = 3 * MS_PER_DAY
+    max_skew_ms: int = 5 * MS_PER_MINUTE
+    record_frames: bool = False
+    full_checks: bool = False
+    """Read every retained snapshot after every step, even when nothing stored changed."""
+    readers: tuple[str, ...] = ("pyiceberg", "duckdb", "reference")
+
+
+@dataclass(frozen=True, slots=True)
+class StepResult:
+    index: int
+    step: Mapping[str, Any]
+    violations: tuple[Violation, ...]
+    skipped: bool
+
+
+@dataclass(slots=True)
+class _Maintainer:
+    label: str
+    factory: EngineFactory
+    handles: EngineHandles
+    injector: FaultInjector
+    clock: SkewedClock
+    tally: RequestTally
+    engine: MaintenanceEngine
+    conflict_appends: list[tuple[int, int]] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class _Run:
+    run_id: int
+    maintainer: _Maintainer
+    request: MaintenanceRequest
+    run: MaintenanceRun
+    started_ms: int
+    reachable_at_start: frozenset[str]
+    created: set[int] = field(default_factory=set)
+    removed: set[int] = field(default_factory=set)
+    deleted: list[Deletion] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class _Staged:
+    prepared: PreparedWrite
+    rows: pa.Table
+    at_ms: int
+
+
+def _relax_sqlite(connection: Any, _record: Any) -> None:
+    """The catalog database lives in a temp directory and needs no durability; fsync per
+    commit is most of the cost of a step otherwise."""
+    cursor = connection.cursor()
+    cursor.execute("PRAGMA synchronous=OFF")
+    cursor.execute("PRAGMA journal_mode=MEMORY")
+    cursor.close()
+
+
+def open_catalog(root: Path, store: ObjectStore) -> SqlCatalog:
+    """A SqlCatalog on SQLite under ``root`` whose table I/O goes through ``store``."""
+    catalog = compat.sql_catalog(
+        "harness",
+        f"sqlite:///{root}/catalog.db",
+        f"file://{root}/warehouse",
+        store,
+        init_catalog_tables="false",
+    )
+    sqlalchemy.event.listen(catalog.engine, "connect", _relax_sqlite)
+    catalog.create_tables()
+    return catalog
+
+
+def _rows_of(args: Mapping[str, Any]) -> pa.Table:
+    first_key, count = int(args["first_key"]), int(args["rows"])
+    offsets = list(args.get("days") or [0])
+    days = [BASE_DAY + int(offsets[index % len(offsets)]) for index in range(count)]
+    return build_rows(list(range(first_key, first_key + count)), [0] * count, days)
+
+
+class TableLostError(TidewaterError):
+    """The current metadata file is missing or unreadable: the table is gone."""
+
+
+class World:
+    """A warehouse under test. Create one per run; call ``close`` when done."""
+
+    def __init__(
+        self,
+        root: Path,
+        engines: Sequence[EngineFactory],
+        config: WorldConfig | None = None,
+        *,
+        duckdb_reader: DuckDBReader | None = None,
+        extra_readers: Sequence[Reader] = (),
+    ) -> None:
+        if not engines:
+            raise UsageError("a world needs at least one engine under test")
+        self.config = config if config is not None else WorldConfig()
+        self.root = root
+        self.clock = ManualClock()
+        self.journal = StorageJournal()
+        self.model = Model()
+        self.steps: list[dict[str, Any]] = []
+        self.frames: list[dict[str, Any]] = []
+        self.ops: list[Op] = []
+        self.violations: list[Violation] = []
+        self._base = VirtualClockStore(LocalStore(), self.clock)
+        self.store: ObjectStore = JournalStore(self._base, self.journal, "harness", self.clock)
+        root.mkdir(parents=True, exist_ok=True)
+        self._raw_catalog = open_catalog(root, self.store)
+        self._raw_catalog.create_namespace("db")
+        self._raw_catalog.create_table(
+            TABLE, table_schema(), partition_spec=partition_spec(), properties=dict(TABLE_PROPERTIES)
+        )
+        self.catalog = PyIcebergCatalog(self._raw_catalog, self.store)
+        self._manifests = ManifestStore(self.store)
+        self._scan = ReferenceScan(self.store)
+        duck = duckdb_reader if duckdb_reader is not None else DuckDBReader()
+        self._owned_duckdb = duck if duckdb_reader is None else None
+        available: Mapping[str, Reader] = {
+            "pyiceberg": PyIcebergReader(self.store),
+            "duckdb": duck,
+            "reference": ReferenceReader(self.store, self._manifests),
+        }
+        unknown = sorted(set(self.config.readers) - set(available))
+        if unknown:
+            raise UsageError(f"unknown readers {unknown}; known: {sorted(available)}")
+        panel = [*(available[name] for name in self.config.readers), *extra_readers]
+        self.checker = Checker(self.store, panel, self.model, self._manifests)
+        self._writers = [self._writer(index) for index in range(WRITER_COUNT)]
+        self._maintainers = [self._maintainer(index, factory) for index, factory in enumerate(engines)]
+        self._runs: dict[int, _Run] = {}
+        self._staged: dict[int, _Staged] = {}
+        self._writer_snapshots: set[int] = set()
+        self._snapshot_order: dict[int, int] = {}
+        self._frames = FrameBuilder()
+        self._checked: tuple[str, int] | None = None
+        self._next_key = 1
+        self._step_index = 0
+        self._notes: list[str] = []
+        self._handlers: Mapping[str, Callable[[Mapping[str, Any]], Effect]] = {
+            op_kinds.OP_APPEND: self._append,
+            op_kinds.OP_STAGE: self._stage,
+            op_kinds.OP_COMMIT_STAGED: self._commit_staged,
+            op_kinds.OP_DELETE: self._delete,
+            op_kinds.OP_UPSERT: self._upsert,
+            op_kinds.OP_START: self._start,
+            op_kinds.OP_STEP: self._step,
+            OP_FINISH: self._finish_run,
+            op_kinds.OP_ADVANCE: self._advance,
+            op_kinds.OP_TAG: self._tag,
+            op_kinds.OP_BRANCH: self._branch,
+            op_kinds.OP_ARM: self._arm,
+            op_kinds.OP_READ: self._read,
+        }
+
+    # --- construction --------------------------------------------------------------------
+
+    def _writer(self, index: int) -> HarnessWriter:
+        ids = SeededIds(derive_seed(self.config.seed, f"writer{index}"))
+        return HarnessWriter(f"w{index}", self.catalog, self.store, self.clock, ids, NullMeter())
+
+    def _maintainer(self, index: int, factory: EngineFactory) -> _Maintainer:
+        label = f"engine{index}"
+        tally = RequestTally()
+        conflict_appends: list[tuple[int, int]] = []
+        injector = FaultInjector(interloper=lambda: self._interlope(conflict_appends))
+        journaled = JournalStore(CountingStore(self._base, tally), self.journal, label, self.clock)
+        clock = SkewedClock(self.clock, self.config.max_skew_ms)
+        handles = EngineHandles(
+            catalog=FaultyCatalog(self.catalog, injector),
+            store=FaultyStore(journaled, injector),
+            clock=clock,
+            ids=SeededIds(derive_seed(self.config.seed, label)),
+            meter=NullMeter(),
+        )
+        return _Maintainer(label, factory, handles, injector, clock, tally, factory(handles), conflict_appends)
+
+    def close(self) -> None:
+        if self._owned_duckdb is not None:
+            self._owned_duckdb.close()
+        self._raw_catalog.close()
+
+    # --- what generators and scenarios may look at ---------------------------------------
+
+    @property
+    def next_key(self) -> int:
+        """The smallest key no append has used yet."""
+        return self._next_key
+
+    @property
+    def engine_count(self) -> int:
+        return len(self._maintainers)
+
+    def engine_name(self, index: int = 0) -> str:
+        return self._maintainers[index % len(self._maintainers)].engine.name
+
+    def engine_version(self, index: int = 0) -> str:
+        return self._maintainers[index % len(self._maintainers)].engine.version
+
+    def runs_in_flight(self) -> list[int]:
+        return sorted(self._runs)
+
+    def staged_ids(self) -> list[int]:
+        return sorted(self._staged)
+
+    def state(self) -> TableState:
+        """The table as the catalog has it now, loaded through the clean handle."""
+        try:
+            return self.catalog.load(TABLE)
+        except (OSError, StoreError, ValueError) as err:
+            raise TableLostError(f"the table can no longer be loaded: {type(err).__name__}: {err}") from err
+
+    def partitions(self) -> list[str]:
+        """Partition paths that hold live data files at the head of main."""
+        snapshot = self.state().metadata.snapshot_by_name("main")
+        if snapshot is None:
+            return []
+        return sorted({entry.partition_path for entry in self._manifests.snapshot(snapshot).data_files})
+
+    def request_totals(self) -> RequestTally:
+        total = RequestTally()
+        for maintainer in self._maintainers:
+            total.class_a += maintainer.tally.class_a
+            total.class_b += maintainer.tally.class_b
+            total.free_ops += maintainer.tally.free_ops
+            total.bytes_read += maintainer.tally.bytes_read
+            total.bytes_written += maintainer.tally.bytes_written
+        return total
+
+    # --- applying operations -------------------------------------------------------------
+
+    def apply(self, op: Op) -> StepResult:
+        """Run one operation, record its step and check every invariant."""
+        index = len(self.steps)
+        self._step_index = index
+        self._notes = []
+        state: TableState | None = None
+        try:
+            effect = self._handlers[op.kind](op.args)
+            violations = [*effect.violations, *self._check(index, force=effect.force_check)]
+            state = self.state()
+            counts = self._counts(state, effect.snapshot_id)
+        except TableLostError as err:
+            effect = Effect(LANE_STORAGE, "read", "harness", outcome=OUTCOME_FAILED, reason=str(err))
+            violations = [Violation(InvariantId.I3.value, index, str(err))]
+            counts = SnapshotCounts()
+        if self._notes:
+            effect.reason = "; ".join(filter(None, [effect.reason, *self._notes]))
+        document = step_document(
+            index,
+            effect,
+            sim_time_ms=self.clock.now_ms(),
+            snapshot_seq=self._snapshot_order.get(effect.snapshot_id) if effect.snapshot_id is not None else None,
+            counts=counts,
+            violation=bool(violations),
+        )
+        self.ops.append(op)
+        self.steps.append(document)
+        self.violations.extend(violations)
+        changed = effect.snapshot_id is not None or effect.deleted_objects or index == 0
+        if self.config.record_frames and state is not None and changed:
+            self.frames.append(self._frame(state, document))
+        return StepResult(index=index, step=document, violations=tuple(violations), skipped=effect.skipped)
+
+    def _check(self, step: int, *, force: bool) -> list[Violation]:
+        state = self.state()
+        for snapshot in by_sequence(state):
+            self._snapshot_order.setdefault(snapshot.snapshot_id, len(self._snapshot_order) + 1)
+        self.checker.adopt(state, step)
+        fingerprint = (state.metadata_location, self.journal.mutations)
+        mutated = self._checked is not None and self._checked[1] != self.journal.mutations
+        reread_all = force or self.config.full_checks or mutated
+        if fingerprint == self._checked and not reread_all:
+            return []
+        violations = self.checker.check(state, step, reread_all=reread_all)
+        self._checked = fingerprint
+        return violations
+
+    def _counts(self, state: TableState, snapshot_id: int | None) -> SnapshotCounts:
+        snapshot = state.metadata.snapshot_by_id(snapshot_id) if snapshot_id is not None else None
+        if snapshot is None or snapshot.summary is None:
+            return SnapshotCounts()
+        summary = snapshot.summary.additional_properties
+        return SnapshotCounts(
+            added_data_files=int(summary.get("added-data-files", 0)),
+            added_delete_files=int(summary.get("added-delete-files", 0)),
+            removed_data_files=int(summary.get("deleted-data-files", 0)),
+            removed_delete_files=int(summary.get("removed-delete-files", 0)),
+        )
+
+    def _frame(self, state: TableState, document: dict[str, Any]) -> dict[str, Any]:
+        snapshot = state.metadata.snapshot_by_name("main")
+        tallies = [maintainer.tally for maintainer in self._maintainers]
+        if snapshot is None:
+            return self._frames.frame(document, None, [], tallies)
+        try:
+            files = self._manifests.snapshot(snapshot)
+            return self._frames.frame(document, files, self._scan.scan(files), tallies)
+        except (TidewaterError, pa.ArrowException, KeyError, ValueError):
+            # The table is broken; the invariant checks report why. The frame shows it empty.
+            return self._frames.frame(document, None, [], tallies)
+
+    # --- writer operations ---------------------------------------------------------------
+
+    def _resolve(self, writer: HarnessWriter, result: WriteResult, effect: Effect) -> int | None:
+        """Whether the operation is in the table is decided by looking for its marker there."""
+        snapshot_id = find_op_snapshot(self.state(), writer.last_op_id)
+        if snapshot_id is None:
+            effect.outcome = result.reason or OUTCOME_FAILED
+            return None
+        self._writer_snapshots.add(snapshot_id)
+        effect.outcome = OUTCOME_COMMITTED
+        effect.snapshot_id = snapshot_id
+        return snapshot_id
+
+    def _append(self, args: Mapping[str, Any]) -> Effect:
+        writer = self._writers[int(args.get("writer", 0)) % WRITER_COUNT]
+        effect = Effect(LANE_WRITER, "append", writer.name)
+        rows = _rows_of(args)
+        if set(rows.column(KEY).to_pylist()) & set(self.model.live_keys()):
+            return effect.skip("keys already live")
+        if args.get("via") == VIA_PYICEBERG:
+            result = writer.append_pyiceberg(TABLE, rows)
+        else:
+            result = writer.append_files(TABLE, rows, int(args.get("files", 1)))
+        self._appended(writer, result, rows, effect)
+        return effect
+
+    def _appended(self, writer: HarnessWriter, result: WriteResult, rows: pa.Table, effect: Effect) -> None:
+        self._next_key = max(self._next_key, rows.column(KEY).to_pylist()[-1] + 1)
+        snapshot_id = self._resolve(writer, result, effect)
+        if snapshot_id is not None:
+            self.model.apply_append(rows, snapshot_id, self._step_index)
+
+    def _stage(self, args: Mapping[str, Any]) -> Effect:
+        writer = self._writers[0]
+        effect = Effect(LANE_WRITER, "append", writer.name, reason="staged: files written, commit pending")
+        staged_id = int(args["id"])
+        rows = _rows_of(args)
+        if staged_id in self._staged or set(rows.column(KEY).to_pylist()) & set(self.model.live_keys()):
+            return effect.skip("already staged or keys already live")
+        prepared = writer.prepare_append(TABLE, rows, int(args.get("files", 1)))
+        self._next_key = max(self._next_key, rows.column(KEY).to_pylist()[-1] + 1)
+        self._staged[staged_id] = _Staged(prepared, rows, self.clock.now_ms())
+        return effect
+
+    def _commit_staged(self, args: Mapping[str, Any]) -> Effect:
+        writer = self._writers[0]
+        effect = Effect(LANE_WRITER, "append", writer.name)
+        staged = self._staged.pop(int(args["id"]), None)
+        if staged is None:
+            return effect.skip("nothing staged under this id")
+        self._appended(writer, writer.commit_prepared(TABLE, staged.prepared), staged.rows, effect)
+        return effect
+
+    def _live(self, args: Mapping[str, Any]) -> list[int]:
+        live = set(self.model.live_keys())
+        return sorted(key for key in {int(key) for key in args["keys"]} if key in live)
+
+    def _delete(self, args: Mapping[str, Any]) -> Effect:
+        writer = self._writers[int(args.get("writer", 0)) % WRITER_COUNT]
+        effect = Effect(LANE_WRITER, "delete", writer.name)
+        keys = self._live(args)
+        if not keys:
+            return effect.skip("no live key to delete")
+        result = writer.delete(TABLE, keys, DeleteMode(args.get("mode", DeleteMode.POSITION.value)))
+        if result.reason == REASON_NO_ROWS:
+            # The model holds the keys and the table does not: the content check reports it.
+            effect.outcome = REASON_NO_ROWS
+            return effect
+        snapshot_id = self._resolve(writer, result, effect)
+        if snapshot_id is not None:
+            self.model.apply_delete(keys, snapshot_id, self._step_index)
+        return effect
+
+    def _upsert(self, args: Mapping[str, Any]) -> Effect:
+        writer = self._writers[int(args.get("writer", 0)) % WRITER_COUNT]
+        effect = Effect(LANE_WRITER, "upsert", writer.name)
+        keys = self._live(args)
+        if not keys:
+            return effect.skip("no live key to upsert")
+        current = self.model.rows_for(keys)
+        revs = [rev + 1 for rev in current.column(REV).to_pylist()]
+        rows = build_rows(current.column(KEY).to_pylist(), revs, day_ordinals(current).to_pylist())
+        result = writer.upsert(TABLE, rows, DeleteMode(args.get("mode", DeleteMode.POSITION.value)))
+        snapshot_id = self._resolve(writer, result, effect)
+        if snapshot_id is not None:
+            self.model.apply_upsert(rows, snapshot_id, self._step_index)
+        return effect
+
+    def _interlope(self, conflict_appends: list[tuple[int, int]]) -> None:
+        """Another writer commits first: called by the injector inside the maintainer's commit."""
+        if not conflict_appends:
+            return
+        first_key, count = conflict_appends.pop(0)
+        writer = self._writers[INTERLOPER]
+        rows = _rows_of({"first_key": first_key, "rows": count})
+        if set(rows.column(KEY).to_pylist()) & set(self.model.live_keys()):
+            return
+        effect = Effect(LANE_WRITER, "append", writer.name)
+        self._appended(writer, writer.append_files(TABLE, rows, 1), rows, effect)
+        self._notes.append(f"conflict injected: {writer.name} committed snapshot {effect.snapshot_id} first")
+
+    # --- refs, clock, faults, reads ------------------------------------------------------
+
+    def _advance(self, args: Mapping[str, Any]) -> Effect:
+        amount = int(args["ms"])
+        effect = Effect(LANE_STORAGE, "advance-clock", "harness", amount_ms=amount)
+        started = [run.started_ms for run in self._runs.values()] + [staged.at_ms for staged in self._staged.values()]
+        if started and self.clock.now_ms() + amount - min(started) > self.config.grace_ms // 2:
+            effect.amount_ms = 0
+            return effect.skip("work in flight would outlive half the grace window")
+        self.clock.advance(amount)
+        return effect
+
+    def _ref(self, args: Mapping[str, Any], kind: str) -> Effect:
+        effect = Effect(LANE_WRITER, kind, "harness")
+        state = self.state()
+        name = str(args["name"])
+        snapshot = state.metadata.snapshot_by_name("main")
+        if snapshot is None or name in state.metadata.refs:
+            return effect.skip("no snapshot to point at, or the name is taken")
+        for _ in range(int(args.get("back", 0))):
+            parent = (
+                state.metadata.snapshot_by_id(snapshot.parent_snapshot_id)
+                if snapshot.parent_snapshot_id is not None
+                else None
+            )
+            if parent is None:
+                break
+            snapshot = parent
+        update = SetSnapshotRefUpdate.model_validate(
+            {"ref-name": name, "type": kind, "snapshot-id": snapshot.snapshot_id}
+        )
+        self.catalog.commit(TABLE, (), (update,))
+        effect.snapshot_id = snapshot.snapshot_id
+        effect.reason = name
+        return effect
+
+    def _tag(self, args: Mapping[str, Any]) -> Effect:
+        return self._ref(args, "tag")
+
+    def _branch(self, args: Mapping[str, Any]) -> Effect:
+        return self._ref(args, "branch")
+
+    def _arm(self, args: Mapping[str, Any]) -> Effect:
+        kind = FaultKind(args["fault"])
+        maintainer = self._maintainers[int(args.get("engine", 0)) % len(self._maintainers)]
+        effect = Effect(LANE_STORAGE, _FAULT_STEP_OPS[kind], maintainer.engine.name, reason=f"armed: {kind.value}")
+        if kind is FaultKind.CLOCK_SKEW:
+            bound = self.config.max_skew_ms
+            maintainer.clock.set_skew(max(-bound, min(bound, int(args.get("skew_ms", 0)))))
+            effect.reason = f"clock skew set to {maintainer.clock.skew_ms} ms"
+            return effect
+        if kind is FaultKind.CONFLICT:
+            maintainer.conflict_appends.append((int(args["first_key"]), int(args.get("rows", 1))))
+            self._next_key = max(self._next_key, int(args["first_key"]) + int(args.get("rows", 1)))
+        store_op = StoreOp(args["store_op"]) if args.get("store_op") else None
+        maintainer.injector.arm(ArmedFault(kind, int(args.get("count", 1)), store_op, str(args.get("path_part", ""))))
+        return effect
+
+    def _read(self, args: Mapping[str, Any]) -> Effect:
+        del args
+        return Effect(LANE_STORAGE, "read", "harness", force_check=True)
+
+    # --- maintenance ---------------------------------------------------------------------
+
+    def _start(self, args: Mapping[str, Any]) -> Effect:
+        maintainer = self._maintainers[int(args.get("engine", 0)) % len(self._maintainers)]
+        kind = OpKind(args["op"])
+        effect = Effect(LANE_MAINTAINER, kind.value, maintainer.engine.name, reason="started")
+        run_id = int(args["run"])
+        if run_id in self._runs:
+            return effect.skip("a run with this id is in flight")
+        if kind not in maintainer.engine.capabilities():
+            effect.outcome = OutcomeKind.UNSUPPORTED.value
+            effect.reason = f"{maintainer.engine.name} does not offer {kind.value}"
+            return effect
+        options = dict(args.get("options") or {})
+        if "older_than_age_ms" in options:
+            options["older_than_ms"] = self.clock.now_ms() - int(options.pop("older_than_age_ms"))
+        partitions = args.get("partitions")
+        request = MaintenanceRequest(
+            table=TABLE, op=kind, partitions=tuple(partitions) if partitions is not None else None, options=options
+        )
+        try:
+            run = maintainer.engine.start(request)
+        except Exception as err:  # noqa: BLE001 - the engine under test may raise anything; it is recorded
+            effect.outcome = OUTCOME_FAILED
+            effect.reason = f"start raised {type(err).__name__}: {err}"
+            return effect
+        self._runs[run_id] = _Run(
+            run_id,
+            maintainer,
+            request,
+            run,
+            self.clock.now_ms(),
+            self._reachable_now() if kind is OpKind.ORPHANS else frozenset(),
+        )
+        return effect
+
+    def _reachable_now(self) -> frozenset[str]:
+        state = self.state()
+        files, _violations = self.checker.files(state, self._step_index)
+        return frozenset(reachable_objects(state, files.values()))
+
+    def _step(self, args: Mapping[str, Any]) -> Effect:
+        return self._drive(args, to_end=False)
+
+    def _finish_run(self, args: Mapping[str, Any]) -> Effect:
+        return self._drive(args, to_end=True)
+
+    def _drive(self, args: Mapping[str, Any], *, to_end: bool) -> Effect:
+        run = self._runs.get(int(args["run"]))
+        if run is None:
+            return Effect(LANE_MAINTAINER, "read", "harness").skip("no such run in flight")
+        effect = Effect(LANE_MAINTAINER, run.request.op.value, run.maintainer.engine.name)
+        while not self._one_phase(run, effect) and to_end:
+            pass
+        return effect
+
+    def _one_phase(self, run: _Run, effect: Effect) -> bool:
+        """Run one phase. True when the run is over (finished, crashed or failed)."""
+        before = {snapshot.snapshot_id for snapshot in self.state().metadata.snapshots}
+        mark = len(self.journal.deletions)
+        try:
+            phase = run.run.step()
+            outcome = run.run.outcome() if phase is None else None
+        except SimulatedCrash as crash:
+            self._observe(run, before, mark, effect)
+            self._abandon(run, effect, OUTCOME_CRASHED, str(crash))
+            return True
+        except Exception as err:  # noqa: BLE001 - the engine under test may raise anything; it is recorded
+            self._observe(run, before, mark, effect)
+            self._abandon(run, effect, OUTCOME_FAILED, f"{type(err).__name__}: {err}")
+            return True
+        finally:
+            run.maintainer.injector.end_outage()
+        self._observe(run, before, mark, effect)
+        if phase is not None:
+            effect.phase = phase.value
+            return False
+        if outcome is not None:
+            self._finished(run, outcome, effect)
+        return True
+
+    def _observe(self, run: _Run, before: set[int], mark: int, effect: Effect) -> None:
+        """Attribute new snapshots, removed snapshots and deletes of this phase to the run."""
+        now = {snapshot.snapshot_id for snapshot in self.state().metadata.snapshots}
+        created = now - before - self._writer_snapshots
+        run.created |= created
+        run.removed |= before - now
+        mine = [d for d in self.journal.deletions[mark:] if d.by == run.maintainer.label]
+        run.deleted.extend(mine)
+        effect.deleted_objects += sum(1 for d in mine if d.created_ms is not None)
+        if created:
+            effect.snapshot_id = max(created, key=self._sequence_of)
+        in_flight = {path: staged.at_ms for staged in self._staged.values() for path in staged.prepared.paths}
+        effect.violations.extend(
+            i4_orphan_safety(
+                self._step_index,
+                mine,
+                orphan_run=run.request.op is OpKind.ORPHANS,
+                grace_ms=self._grace(run) - self.config.max_skew_ms,
+                in_flight=in_flight,
+            )
+        )
+
+    def _sequence_of(self, snapshot_id: int) -> int:
+        snapshot = self.state().metadata.snapshot_by_id(snapshot_id)
+        return (snapshot.sequence_number or 0) if snapshot is not None else 0
+
+    def _grace(self, run: _Run) -> int:
+        return int(run.request.options.get("grace_ms", self.config.grace_ms))
+
+    def _abandon(self, run: _Run, effect: Effect, outcome: str, reason: str) -> None:
+        """The process is gone: forget the run and start a fresh engine, as a restart would."""
+        effect.outcome = outcome
+        effect.reason = reason
+        self._runs.pop(run.run_id, None)
+        maintainer = run.maintainer
+        maintainer.engine = maintainer.factory(maintainer.handles)
+
+    def _finished(self, run: _Run, outcome: Any, effect: Effect) -> None:
+        self._runs.pop(run.run_id, None)
+        effect.outcome = outcome.kind.value
+        effect.reason = outcome.reason
+        observed = ObservedRun(
+            op=run.request.op,
+            created_snapshots=frozenset(run.created),
+            removed_snapshots=frozenset(run.removed),
+            deleted_paths=frozenset(d.path for d in run.deleted),
+            still_present=frozenset(path for path in outcome.files_deleted if self.store.exists(path)),
+        )
+        effect.violations.extend(i8_honest_outcome(self._step_index, outcome, observed))
+        cleaned = outcome.kind in (OutcomeKind.COMMITTED, OutcomeKind.NOTHING_TO_DO)
+        if run.request.op is OpKind.ORPHANS and cleaned and run.request.options.get("allow_delete", True):
+            effect.violations.extend(self._reclamation(run))
+
+    def _reclamation(self, run: _Run) -> list[Violation]:
+        """I9: nothing unreachable and old enough at the start of the cleanup is left behind."""
+        state = self.state()
+        cutoff = run.started_ms - self._grace(run) - self.config.max_skew_ms
+        location = state.metadata.location.rstrip("/") + "/"
+        reachable = self._reachable_now() | run.reachable_at_start
+        in_flight = frozenset(path for staged in self._staged.values() for path in staged.prepared.paths)
+        leaks = find_leaks(self.store.list(location), reachable, cutoff, in_flight)
+        return i9_reclamation(self._step_index, leaks)
+
+
+def head_of(world: World) -> int | None:
+    """The snapshot id at the head of main, or None for an empty table."""
+    return head_snapshot_id(world.state())

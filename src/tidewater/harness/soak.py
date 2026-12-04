@@ -1,0 +1,182 @@
+"""The soak: seeded runs across all workloads with faults on, bounded by steps and by time.
+
+Progress is appended to a JSONL file, one line per finished seed. A soak started again with
+the same file skips the seeds already there and adds to their totals, so an interrupted run
+can be resumed. Elapsed time is measured with ``time.perf_counter_ns``.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from tidewater.core.errors import UsageError
+from tidewater.harness import documents
+from tidewater.harness.readers import DuckDBReader
+from tidewater.harness.retention import Retention
+from tidewater.harness.run import invariants_of
+from tidewater.harness.scheduler import SchedulerConfig, run_seed
+from tidewater.harness.workloads import PROFILES
+from tidewater.harness.world import EngineFactory, WorldConfig
+
+STOPPED_BY_STEPS = "steps"
+STOPPED_BY_TIME = "time"
+STOPPED_BY_VIOLATION = "interrupted"
+
+
+@dataclass(frozen=True, slots=True)
+class SoakConfig:
+    max_steps: int = 2_000
+    max_seconds: float = 60.0
+    steps_per_seed: int = 60
+    first_seed: int = 1
+    workloads: tuple[str, ...] = tuple(sorted(PROFILES))
+    faults: bool = True
+    pyiceberg_append_percent: int = 10
+    stop_at_violation: bool = False
+    readers: tuple[str, ...] = WorldConfig().readers
+    cores: int = 1
+
+
+@dataclass(frozen=True, slots=True)
+class SeedRecord:
+    seed: int
+    workload: str
+    steps: int
+    seconds: float
+    invariants: tuple[str, ...]
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "seed": self.seed,
+            "workload": self.workload,
+            "steps": self.steps,
+            "seconds": self.seconds,
+            "invariants": list(self.invariants),
+        }
+
+    @staticmethod
+    def from_json(raw: dict[str, Any]) -> SeedRecord:
+        return SeedRecord(
+            seed=int(raw["seed"]),
+            workload=str(raw["workload"]),
+            steps=int(raw["steps"]),
+            seconds=float(raw["seconds"]),
+            invariants=tuple(raw["invariants"]),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class SoakResult:
+    records: tuple[SeedRecord, ...]
+    stopped_by: str
+    workloads: tuple[str, ...]
+    cores: int
+
+    @property
+    def steps(self) -> int:
+        return sum(record.steps for record in self.records)
+
+    @property
+    def seconds(self) -> float:
+        return sum(record.seconds for record in self.records)
+
+    @property
+    def violations(self) -> int:
+        return sum(1 for record in self.records if record.invariants)
+
+    def document(self, generated_at: str | None = None) -> dict[str, Any]:
+        return documents.soak_document(
+            steps=self.steps,
+            seeds=len(self.records),
+            violations=self.violations,
+            seconds=self.seconds,
+            cores=self.cores,
+            workloads=self.workloads,
+            stopped_by=self.stopped_by,
+            generated_at=generated_at,
+        )
+
+
+def read_progress(path: Path) -> list[SeedRecord]:
+    """Records of seeds already finished. A torn last line (an interrupted write) is ignored."""
+    if not path.is_file():
+        return []
+    records: list[SeedRecord] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            records.append(SeedRecord.from_json(json.loads(line)))
+        except (ValueError, KeyError):
+            continue
+    return records
+
+
+def _stop_reason(records: Sequence[SeedRecord], config: SoakConfig) -> str | None:
+    if config.stop_at_violation and any(record.invariants for record in records):
+        return STOPPED_BY_VIOLATION
+    if sum(record.steps for record in records) >= config.max_steps:
+        return STOPPED_BY_STEPS
+    if sum(record.seconds for record in records) >= config.max_seconds:
+        return STOPPED_BY_TIME
+    return None
+
+
+def run_soak(
+    engines: Sequence[EngineFactory],
+    config: SoakConfig,
+    work_dir: Path,
+    progress_path: Path,
+    *,
+    failures_dir: Path | None = None,
+) -> SoakResult:
+    """Run seeds until a bound is reached. Failing warehouses are kept, passing ones removed."""
+    if not config.workloads:
+        raise UsageError("a soak needs at least one workload")
+    records = read_progress(progress_path)
+    done = {record.seed for record in records}
+    retention = Retention(failures_dir if failures_dir is not None else work_dir / "failures")
+    progress_path.parent.mkdir(parents=True, exist_ok=True)
+    duckdb_reader = DuckDBReader()
+    seed = config.first_seed
+    try:
+        while (stopped_by := _stop_reason(records, config)) is None:
+            if seed not in done:
+                records.append(_one_seed(engines, config, seed, work_dir, retention, duckdb_reader))
+                with progress_path.open("a", encoding="utf-8") as handle:
+                    handle.write(json.dumps(records[-1].to_json(), sort_keys=True) + "\n")
+            seed += 1
+    finally:
+        duckdb_reader.close()
+    return SoakResult(tuple(records), stopped_by, config.workloads, config.cores)
+
+
+def _one_seed(
+    engines: Sequence[EngineFactory],
+    config: SoakConfig,
+    seed: int,
+    work_dir: Path,
+    retention: Retention,
+    duckdb_reader: DuckDBReader,
+) -> SeedRecord:
+    workload = config.workloads[seed % len(config.workloads)]
+    schedule = SchedulerConfig(
+        profile=workload,
+        steps=config.steps_per_seed,
+        faults=config.faults,
+        pyiceberg_append_percent=config.pyiceberg_append_percent,
+    )
+    root = work_dir / f"seed-{seed}"
+    shutil.rmtree(root, ignore_errors=True)
+    started = time.perf_counter_ns()
+    result = run_seed(root, engines, seed, schedule, WorldConfig(readers=config.readers), duckdb_reader=duckdb_reader)
+    seconds = round((time.perf_counter_ns() - started) / 1e9, 4)
+    if result.passed:
+        retention.passed(root)
+    else:
+        retention.failed(root, f"soak-seed-{seed}-{workload}")
+    return SeedRecord(seed, workload, len(result.steps), seconds, tuple(invariants_of(result.violations)))
