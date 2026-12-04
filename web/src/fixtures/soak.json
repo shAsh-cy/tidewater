@@ -1,0 +1,1 @@
+{"schema_version":"1.0","kind":"soak","generated_at":"2026-12-01T00:00:00Z","steps":1200000,"seeds":3000,"violations":0,"seconds":1800,"steps_per_second":666.7,"scenarios_per_second_per_core":0.28,"workloads":["microbatch","merge-heavy","branching"],"stopped_by":"steps"}

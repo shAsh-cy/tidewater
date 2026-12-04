@@ -1,11 +1,148 @@
-import { useStore } from "./state/store";
+// The page shell: header, evidence strip, view tabs and the selected view.
+import { lazy, Suspense } from "react";
+import { useController } from "./app/controller";
+import { Button, panelId, StatePanel, tabId, Tabs, Toggle, type TabItem } from "./design/components";
+import { Icon } from "./design/icons";
+import { HeroView } from "./hero/HeroView";
+import { EvidenceStrip } from "./shell/EvidenceStrip";
+import { useStore, type ViewId } from "./state/store";
 
-export function App() {
-  const view = useStore((s) => s.view);
+// The hero ships in the first script; the other views load when first opened.
+const MatrixView = lazy(() => import("./matrix/MatrixView"));
+const CostView = lazy(() => import("./cost/CostView"));
+const TeethView = lazy(() => import("./teeth/TeethView"));
+
+const VIEWS: readonly TabItem<ViewId>[] = [
+  { id: "timelapse", label: "Time-lapse" },
+  { id: "matrix", label: "Matrix" },
+  { id: "cost", label: "Cost" },
+  { id: "teeth", label: "Teeth" },
+];
+
+function FilePicker() {
+  const controller = useController();
   return (
-    <main>
-      <h1>Tidewater</h1>
-      <p data-testid="view">View: {view}</p>
-    </main>
+    <label className="tw-button tw-button--default app__file">
+      <Icon name="file" />
+      <span>Open a report file</span>
+      <input
+        type="file"
+        accept=".json,application/json"
+        className="tw-visually-hidden"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          if (file) void controller.openFile(file);
+          event.currentTarget.value = "";
+        }}
+      />
+    </label>
+  );
+}
+
+function UserBanner() {
+  const controller = useController();
+  const fileName = useStore((s) => s.user?.fileName ?? null);
+  if (fileName === null) return null;
+  return (
+    <div className="app__user" role="status">
+      <p>
+        <strong>Showing your report:</strong> <code>{fileName}</code>. Every view below reads this file
+        instead of the published evidence. It stays in your browser and is not sent anywhere.
+      </p>
+      <Button
+        icon="back"
+        onClick={() => {
+          controller.backToEvidence();
+        }}
+      >
+        Back to published evidence
+      </Button>
+    </div>
+  );
+}
+
+function DropError() {
+  const controller = useController();
+  const error = useStore((s) => s.dropError);
+  if (!error) return null;
+  return (
+    <StatePanel kind="error" title="This report file cannot be shown">
+      <p>
+        <code>{error.fileName}</code>: {error.reason}
+      </p>
+      <p>The page accepts a Tidewater report document or bundle, as JSON, up to 20 MB.</p>
+      <Button
+        icon="back"
+        onClick={() => {
+          controller.backToEvidence();
+        }}
+      >
+        Back to published evidence
+      </Button>
+    </StatePanel>
+  );
+}
+
+function CurrentView({ view }: { view: ViewId }) {
+  if (view === "timelapse") return <HeroView />;
+  return (
+    <Suspense fallback={<StatePanel kind="loading" title="Loading the view" />}>
+      {view === "matrix" ? <MatrixView /> : view === "cost" ? <CostView /> : <TeethView />}
+    </Suspense>
+  );
+}
+
+export function App({ evidenceUrl }: { evidenceUrl: string }) {
+  const controller = useController();
+  const view = useStore((s) => s.view);
+  const theme = useStore((s) => s.theme);
+  const failed = useStore((s) => s.dropError !== null);
+  return (
+    <div className="app">
+      <header className="app__header">
+        <div className="app__brand">
+          <h1>Tidewater</h1>
+          <p>Conformance and cost evidence for Apache Iceberg table maintenance</p>
+        </div>
+        <div className="app__actions">
+          <FilePicker />
+          <Toggle
+            label="Dark theme"
+            icon={theme === "dark" ? "moon" : "sun"}
+            checked={theme === "dark"}
+            onChange={() => {
+              controller.toggleTheme();
+            }}
+          />
+        </div>
+      </header>
+      <UserBanner />
+      <EvidenceStrip evidenceUrl={evidenceUrl} />
+      <nav className="app__nav" aria-label="Views">
+        <Tabs
+          label="Views"
+          idPrefix="view"
+          tabs={VIEWS}
+          selected={view}
+          onSelect={(id) => {
+            controller.navigate(id);
+          }}
+        />
+      </nav>
+      <main
+        role="tabpanel"
+        id={panelId("view", view)}
+        aria-labelledby={tabId("view", view)}
+        className="app__main"
+      >
+        {failed ? <DropError /> : <CurrentView view={view} />}
+      </main>
+      <footer className="app__footer">
+        <p>
+          Static page. It reads generated files under <code>evidence/</code> or a report you open here, and
+          has no backend. You can also drop a report file anywhere on the page.
+        </p>
+      </footer>
+    </div>
   );
 }

@@ -1,0 +1,79 @@
+// The one module for number formatting. Every number shown in the UI goes through here.
+
+const integer = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+const oneDecimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+const twoDecimals = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const significant = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 2 });
+
+export const NOT_AVAILABLE = "n/a";
+
+export function formatCount(value: number): string {
+  return integer.format(value);
+}
+
+export function formatDecimal(value: number): string {
+  return Math.abs(value) >= 100 ? integer.format(value) : twoDecimals.format(value);
+}
+
+const BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB"] as const;
+
+/** Binary units, since Iceberg target sizes are powers of two. */
+export function formatBytes(bytes: number): string {
+  let value = bytes;
+  let unit = 0;
+  while (Math.abs(value) >= 1024 && unit < BYTE_UNITS.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const text = unit === 0 || Math.abs(value) >= 100 ? integer.format(value) : oneDecimal.format(value);
+  return `${text} ${BYTE_UNITS[unit] ?? "B"}`;
+}
+
+/** Dollars with two significant digits below one dollar, so request costs do not round to zero. */
+export function formatDollars(dollars: number): string {
+  if (dollars === 0) return "$0";
+  const sign = dollars < 0 ? "-" : "";
+  const abs = Math.abs(dollars);
+  if (abs >= 1) return `${sign}$${twoDecimals.format(abs)}`;
+  if (abs < 0.000001) return `${sign}$${abs.toExponential(1)}`;
+  return `${sign}$${significant.format(abs).replace(/,/g, "")}`;
+}
+
+const DURATION_UNITS: readonly (readonly [string, number])[] = [
+  ["d", 86_400_000],
+  ["h", 3_600_000],
+  ["min", 60_000],
+  ["s", 1000],
+];
+
+/** Durations as at most two units, for example "2 d 1 h" or "30 s". */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${integer.format(ms)} ms`;
+  const parts: string[] = [];
+  let rest = ms;
+  for (const [unit, size] of DURATION_UNITS) {
+    const n = Math.floor(rest / size);
+    if (n > 0 && parts.length < 2) parts.push(`${n} ${unit}`);
+    rest -= n * size;
+  }
+  return parts.join(" ");
+}
+
+export function formatPercent(fraction: number): string {
+  return `${oneDecimal.format(fraction * 100)}%`;
+}
+
+/** Signed relative difference of measured against predicted, or n/a when predicted is zero. */
+export function formatDelta(predicted: number, measured: number): string {
+  if (predicted === 0) return measured === 0 ? "0%" : NOT_AVAILABLE;
+  const pct = ((measured - predicted) / predicted) * 100;
+  return `${pct > 0 ? "+" : ""}${oneDecimal.format(pct)}%`;
+}
+
+export function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${formatCount(count)} ${count === 1 ? singular : pluralForm}`;
+}
+
+export function orNotAvailable(value: number | null | undefined, format: (v: number) => string): string {
+  return value === null || value === undefined ? NOT_AVAILABLE : format(value);
+}

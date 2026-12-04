@@ -6,3 +6,4 @@ playwright-report
 test-results
 report
 package-lock.json
+src/fixtures

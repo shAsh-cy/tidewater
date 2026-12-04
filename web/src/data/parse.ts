@@ -1,0 +1,81 @@
+// Parses and validates report text. Used for fetched evidence and for dropped files alike.
+import type { TidewaterDocument } from "../generated/report";
+
+export interface ValidationIssue {
+  instancePath: string;
+  message?: string;
+}
+
+export interface KindValidator {
+  (data: unknown): boolean;
+  errors?: ValidationIssue[] | null;
+}
+
+export type DocumentKind = TidewaterDocument["kind"];
+
+export type Validators = Readonly<Record<DocumentKind, KindValidator>>;
+
+export type ParseResult =
+  { readonly ok: true; readonly doc: TidewaterDocument } | { readonly ok: false; readonly reason: string };
+
+export const SUPPORTED_SCHEMA_VERSION = "1.0";
+export const MAX_REPORT_BYTES = 20 * 1024 * 1024;
+
+function fail(reason: string): ParseResult {
+  return { ok: false, reason };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isKind(kind: unknown, validators: Validators): kind is DocumentKind {
+  return typeof kind === "string" && Object.hasOwn(validators, kind);
+}
+
+function schemaFailure(kind: DocumentKind, validator: KindValidator): ParseResult {
+  const issue = validator.errors?.[0];
+  const where = issue?.instancePath ? `at ${issue.instancePath}` : "at the top level";
+  return fail(
+    `The ${kind} document does not match the report schema ${where}: ${issue?.message ?? "invalid"}.`,
+  );
+}
+
+export function parseDocument(text: string, validators: Validators): ParseResult {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (error) {
+    return fail(`The file is not valid JSON (${error instanceof Error ? error.message : "parse error"}).`);
+  }
+  if (!isRecord(value)) return fail("The file is JSON but not a report document (expected an object).");
+  if (value.schema_version !== SUPPORTED_SCHEMA_VERSION) {
+    return fail(
+      `Unsupported report schema version ${JSON.stringify(value.schema_version ?? null)}; this page reads version ${SUPPORTED_SCHEMA_VERSION}.`,
+    );
+  }
+  const kind = value.kind;
+  if (!isKind(kind, validators)) {
+    return fail(`Unknown document kind ${JSON.stringify(kind ?? null)}.`);
+  }
+  const validator = validators[kind];
+  if (!validator(value)) return schemaFailure(kind, validator);
+  // The validator for this kind accepted the value, so it has the generated type.
+  return { ok: true, doc: value as unknown as TidewaterDocument };
+}
+
+/** Minimal view of a File, so tests need no browser File. */
+export interface ReportFile {
+  readonly name: string;
+  readonly size: number;
+  text: () => Promise<string>;
+}
+
+/** Reads a dropped file with the size cap applied before any content is read. */
+export async function parseReportFile(file: ReportFile, validators: Validators): Promise<ParseResult> {
+  if (file.size > MAX_REPORT_BYTES) {
+    const mb = (file.size / (1024 * 1024)).toFixed(1);
+    return fail(`The file is ${mb} MB; the limit is 20 MB.`);
+  }
+  return parseDocument(await file.text(), validators);
+}
