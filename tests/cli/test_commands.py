@@ -387,6 +387,9 @@ def test_commands_are_listed_in_one_tuple() -> None:
         "plan",
         "explain",
         "apply",
+        "bench",
+        "stack",
+        "report",
     ]
     assert all(callable(command.register) and callable(command.run) for command in COMMANDS)
 

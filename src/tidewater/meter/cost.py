@@ -280,16 +280,18 @@ def predict_expire(shape: ExpireShape, prices: Sequence[PriceTable], model: Cost
 
     Terms: ``manifest_list_gets`` and ``manifest_gets`` (Class B), one GET each, for the
     manifest lists and manifests of both the expired and the retained snapshots, read to
-    prove which files are no longer reachable; ``deletes`` (free), one per removed object.
+    prove which files are no longer reachable; ``proof_heads`` (Class B), one HEAD per object
+    about to be deleted, issued by the deletion proof; ``deletes`` (free), one per removed object.
     No Class A request: the only write is the catalog's ``metadata.json``, which is excluded.
     """
     terms: dict[str, float] = {
         "manifest_list_gets": shape.manifest_lists_read,
         "manifest_gets": shape.manifests_read,
+        "proof_heads": shape.files_deleted,
         "deletes": shape.files_deleted,
     }
     gets = shape.manifest_lists_read + shape.manifests_read
-    counts = {StoreOp.GET: gets, StoreOp.DELETE: shape.files_deleted}
+    counts = {StoreOp.GET: gets, StoreOp.HEAD: shape.files_deleted, StoreOp.DELETE: shape.files_deleted}
     return _estimate(counts, gets * model.metadata_object_bytes, 0, terms, prices)
 
 
@@ -307,17 +309,19 @@ def predict_orphans(
     Terms: ``list_pages`` (Class A), ``max(1, ceil(objects_listed / list_page_size))`` list
     requests over the table location; ``manifest_list_gets`` and ``manifest_gets`` (Class B)
     for the reachable set of every retained snapshot; ``deletes`` (free), one per orphan.
-    Object creation times come from the listing, so no HEAD requests are predicted.
+    ``proof_heads`` (Class B): the deletion proof looks every candidate up with HEAD just
+    before deleting it, so one HEAD per deleted object is predicted.
     """
     pages = list_requests(objects_listed, model)
     terms: dict[str, float] = {
         "list_pages": pages,
         "manifest_list_gets": manifest_lists_read,
         "manifest_gets": manifests_read,
+        "proof_heads": files_deleted,
         "deletes": files_deleted,
     }
     gets = manifest_lists_read + manifests_read
-    counts = {StoreOp.LIST: pages, StoreOp.GET: gets, StoreOp.DELETE: files_deleted}
+    counts = {StoreOp.LIST: pages, StoreOp.GET: gets, StoreOp.HEAD: files_deleted, StoreOp.DELETE: files_deleted}
     return _estimate(counts, gets * model.metadata_object_bytes, 0, terms, prices)
 
 

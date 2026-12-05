@@ -11,13 +11,13 @@ import sys
 from collections.abc import Sequence
 
 from tidewater import __version__
-from tidewater.cli import apply, doctor, explain, inspect_table, plan
+from tidewater.cli import apply, bench, doctor, explain, inspect_table, plan, report, stack
 from tidewater.core.errors import TidewaterError, UsageError
 from tidewater.core.outcome import EXIT_OK, EXIT_USAGE
 from tidewater.core.types import OpKind
 from tidewater.engine.outcomes import failed_outcome
 
-COMMANDS = (doctor, inspect_table, plan, explain, apply)
+COMMANDS = (doctor, inspect_table, plan, explain, apply, bench, stack, report)
 
 
 def build_parser() -> argparse.ArgumentParser:

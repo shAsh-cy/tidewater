@@ -126,16 +126,22 @@ def test_payback_is_none_when_nothing_is_saved() -> None:
 
 def test_predict_expire() -> None:
     estimate = predict_expire(ExpireShape(manifest_lists_read=5, manifests_read=12, files_deleted=40), PRICES, MODEL)
-    assert (estimate.class_a, estimate.class_b, estimate.free_ops) == (0, 17, 40)
-    assert estimate.terms == {"manifest_list_gets": 5, "manifest_gets": 12, "deletes": 40}
+    assert (estimate.class_a, estimate.class_b, estimate.free_ops) == (0, 57, 40)
+    assert estimate.terms == {"manifest_list_gets": 5, "manifest_gets": 12, "proof_heads": 40, "deletes": 40}
     assert estimate.bytes_read == 17 * 8192
 
 
 def test_predict_orphans_counts_list_pages_as_class_a() -> None:
     estimate = predict_orphans(2500, 7, 30, PRICES, MODEL)
-    assert estimate.terms == {"list_pages": 3, "manifest_list_gets": 1, "manifest_gets": 7, "deletes": 30}
-    assert (estimate.class_a, estimate.class_b, estimate.free_ops) == (3, 8, 30)
-    assert estimate.dollars["r2"] == pytest.approx(3 * 4.5e-6 + 8 * 0.36e-6)
+    assert estimate.terms == {
+        "list_pages": 3,
+        "manifest_list_gets": 1,
+        "manifest_gets": 7,
+        "proof_heads": 30,
+        "deletes": 30,
+    }
+    assert (estimate.class_a, estimate.class_b, estimate.free_ops) == (3, 38, 30)
+    assert estimate.dollars["r2"] == pytest.approx(3 * 4.5e-6 + 38 * 0.36e-6)
     assert predict_orphans(0, 0, 0, PRICES, MODEL, manifest_lists_read=0).class_a == 1
 
 

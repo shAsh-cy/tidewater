@@ -28,7 +28,7 @@ def test_compaction_estimate_carries_dollars_for_every_table() -> None:
 def test_metadata_operations_are_priced() -> None:
     predictor = PricedCostPredictor()
     expire = predictor.expire(MetadataShape(manifests_read=5, files_read=2, deleted_objects=7))
-    assert (expire.class_a, expire.class_b, expire.free_ops) == (0, 7, 7)
+    assert (expire.class_a, expire.class_b, expire.free_ops) == (0, 14, 7)
     orphans = predictor.orphans(MetadataShape(manifests_read=5, listed_objects=2500, deleted_objects=4))
     assert orphans.class_a == 3
     assert orphans.free_ops == 4
