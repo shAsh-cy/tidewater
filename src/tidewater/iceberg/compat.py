@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import itertools
 import zlib
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -338,9 +339,23 @@ def manifest_content(manifest: ManifestFile) -> str:
     return MANIFEST_CONTENT_DELETES if manifest.content == ManifestContent.DELETES else MANIFEST_CONTENT_DATA
 
 
-def parse_manifest_list(location: str, data: bytes) -> list[ManifestFile]:
+def counted[T](items: Iterable[T], limit: int | None, what: str) -> list[T]:
+    """Collect ``items``, stopping with UntrustedMetadataError once more than ``limit`` came.
+
+    The count is taken while iterating, so a file with more entries than allowed is never
+    held in memory whole.
+    """
+    if limit is None:
+        return list(items)
+    collected = list(itertools.islice(items, limit + 1))
+    if len(collected) > limit:
+        raise UntrustedMetadataError(f"{what} holds more than {limit} entries, which is the limit")
+    return collected
+
+
+def parse_manifest_list(location: str, data: bytes, max_manifests: int | None = None) -> list[ManifestFile]:
     """Parse manifest list bytes. No cache is involved, unlike ``Snapshot.manifests``."""
-    return list(read_manifest_list(BytesInputFile(location, data)))
+    return counted(read_manifest_list(BytesInputFile(location, data)), max_manifests, f"manifest list {location}")
 
 
 def _inherit(entry: ManifestEntry, manifest: ManifestFile) -> ManifestEntry:
@@ -356,7 +371,7 @@ def _inherit(entry: ManifestEntry, manifest: ManifestFile) -> ManifestEntry:
     return entry
 
 
-def parse_manifest(manifest: ManifestFile, data: bytes) -> list[ManifestEntry]:
+def parse_manifest(manifest: ManifestFile, data: bytes, max_entries: int | None = None) -> list[ManifestEntry]:
     """Parse manifest bytes into entries of every status, with inherited fields filled in."""
     with AvroFile[ManifestEntry](
         BytesInputFile(manifest.manifest_path, data),
@@ -364,7 +379,8 @@ def parse_manifest(manifest: ManifestFile, data: bytes) -> list[ManifestEntry]:
         read_types=_ENTRY_READ_TYPES,
         read_enums=_ENTRY_READ_ENUMS,
     ) as reader:
-        return [_inherit(entry, manifest) for entry in reader]
+        entries = counted(reader, max_entries, f"manifest {manifest.manifest_path}")
+    return [_inherit(entry, manifest) for entry in entries]
 
 
 def is_live(entry: ManifestEntry) -> bool:

@@ -9,7 +9,7 @@ from pyiceberg.types import DoubleType, LongType, NestedField, StringType
 
 from tests.iceberg.support import DAY1, SCHEMA, arrow_rows, keys_of, rows_on
 from tests.iceberg.v3_support import write_puffin
-from tidewater.core.errors import RefusedError, UntrustedMetadataError
+from tidewater.core.errors import ObjectNotFoundError, RefusedError, UntrustedMetadataError
 from tidewater.core.fakes import InMemoryStore
 from tidewater.core.types import FileContent, FileRef
 from tidewater.iceberg.datafile import (
@@ -17,6 +17,7 @@ from tidewater.iceberg.datafile import (
     write_equality_delete_file,
     write_position_delete_file,
 )
+from tidewater.iceberg.delete_index import position_delete_targets, read_delete_parquet
 from tidewater.iceberg.scan import (
     DeleteCounts,
     DeleteFileCache,
@@ -270,3 +271,72 @@ def test_fully_deleted_file_yields_no_batches() -> None:
     delete = write_position_delete_file(store, "mem://t/data/pd.parquet", {DATA: [0, 1]})
     assert list(read_data_file(store, SCHEMA, data_file, [delete])) == []
     assert keys_of(pa.Table.from_batches([], schema=pa.schema([pa.field("k", pa.int64())]))) == []
+
+
+# --- limits on delete files (security review M2) -------------------------------------------
+
+
+def test_a_delete_file_larger_than_the_limit_is_refused_before_it_is_read() -> None:
+    store = InMemoryStore()
+    data_file = stored_data(store, list(range(4)))
+    delete = write_position_delete_file(store, "mem://t/data/pd.parquet", {DATA: [0]})
+    eq = write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, [1], pa.table({"k": [1]}))
+    assert read_keys(store, data_file, [delete, eq]) == [2, 3]
+    # The size the manifest entry states.
+    declared = DeleteFileCache(store, max_delete_file_bytes=delete.size_bytes - 1)
+    with pytest.raises(UntrustedMetadataError, match="the limit is"):
+        read_keys(store, data_file, [delete], cache=declared)
+    # The size the file's own footer states, when the manifest entry understates it.
+    for understated in (replace(delete, size_bytes=1), replace(eq, size_bytes=1)):
+        with pytest.raises(UntrustedMetadataError, match=r"decodes to \d+ bytes; the limit is 10"):
+            read_keys(store, data_file, [understated], cache=DeleteFileCache(store, max_delete_file_bytes=10))
+    with pytest.raises(UntrustedMetadataError, match="decodes to"):
+        read_delete_parquet(store, replace(delete, size_bytes=1), None, 10)
+
+
+def test_a_delete_file_arrow_cannot_read_is_untrusted_metadata() -> None:
+    store = InMemoryStore()
+    data_file = stored_data(store, list(range(4)))
+    delete = write_position_delete_file(store, "mem://t/data/pd.parquet", {DATA: [0]})
+    eq = write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, [1], pa.table({"k": [1]}))
+    wrong_columns = replace(eq, content=FileContent.POSITION_DELETES)
+    with pytest.raises(UntrustedMetadataError, match=r"cannot read delete file mem://t/data/eq\.parquet"):
+        read_keys(store, data_file, [wrong_columns])
+    store.put(delete.path, b"PAR1 this is not a parquet file PAR1")
+    store.put(eq.path, b"neither is this")
+    for broken in (delete, eq):
+        with pytest.raises(UntrustedMetadataError, match="cannot read delete file"):
+            read_keys(store, data_file, [broken])
+    with pytest.raises(UntrustedMetadataError, match="cannot read delete file"):
+        position_delete_targets(store, delete)
+
+
+def test_a_missing_delete_file_stays_a_store_error() -> None:
+    store = InMemoryStore()
+    data_file = stored_data(store, list(range(4)))
+    delete = write_position_delete_file(store, "mem://t/data/pd.parquet", {DATA: [0]})
+    store.delete(delete.path)
+    with pytest.raises(ObjectNotFoundError):
+        read_keys(store, data_file, [delete])
+
+
+def test_a_deletion_vector_larger_than_the_limit_is_refused_before_it_is_fetched() -> None:
+    store = InMemoryStore()
+    vector = FileRef(
+        "mem://t/data/dv.puffin",
+        FileContent.DELETION_VECTOR,
+        0,
+        (),
+        "",
+        1,
+        100,
+        1,
+        referenced_data_file=DATA,
+        content_offset=4,
+        content_size_bytes=2**40,
+        file_format="PUFFIN",
+    )
+    with pytest.raises(UntrustedMetadataError, match=r"dv\.puffin is 1099511627776 bytes"):
+        DeleteFileCache(store).positions(vector, DATA)
+    with pytest.raises(UntrustedMetadataError, match="the limit is 8"):
+        DeleteFileCache(store, max_deletion_vector_bytes=8).positions(replace(vector, content_size_bytes=9), DATA)

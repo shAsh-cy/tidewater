@@ -32,13 +32,24 @@ def parse_ops(text: str) -> tuple[OpKind, ...]:
     return tuple(known[name] for name in names)
 
 
-def parse_settings(pairs: Sequence[str]) -> dict[str, Any]:
-    """``key=value`` pairs for EngineConfig; values are JSON (``true``, ``3``, ``0.5``)."""
+NOT_SETTABLE = ("unsafe_short_grace",)
+"""Engine options the command line refuses: they exist for tests and are set in code only."""
+
+
+def parse_settings(pairs: Sequence[str], *, only: Sequence[str] | None = None) -> dict[str, Any]:
+    """``key=value`` pairs for EngineConfig; values are JSON (``true``, ``3``, ``0.5``).
+
+    ``only`` restricts the keys that are accepted.
+    """
     settings: dict[str, Any] = {}
     for pair in pairs:
         key, separator, raw = pair.partition("=")
         if not separator or not key:
             raise UsageError(f"--set takes key=value, got {pair!r}")
+        if key in NOT_SETTABLE:
+            raise UsageError(f"--set {key}: this option cannot be set from the command line")
+        if only is not None and key not in only:
+            raise UsageError(f"--set {key}: only {', '.join(only)} can be set here")
         try:
             settings[key] = json.loads(raw)
         except ValueError as err:

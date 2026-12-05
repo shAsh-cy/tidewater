@@ -6,18 +6,21 @@ Each rule is one small function so that it can be read, tested and mutated on it
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
+import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
+from tidewater.core.errors import UntrustedMetadataError
 from tidewater.core.protocols import ObjectStore
 from tidewater.core.types import FileContent, FileRef, TableView
 from tidewater.store.fileio import open_input
 
 POSITION_DELETE_PATH_COLUMN = "file_path"
 POSITION_DELETE_POS_COLUMN = "pos"
+DEFAULT_MAX_DELETE_FILE_BYTES = 1024 * 1024 * 1024
 
 PositionTargets = Callable[[FileRef], frozenset[str]]
 """Returns the data file paths a position delete file holds rows for."""
@@ -49,10 +52,44 @@ def is_global_delete(delete_file: FileRef) -> bool:
     return delete_file.unpartitioned_spec or len(delete_file.partition) == 0
 
 
+_ARROW_ERRORS = (pa.ArrowException, ValueError, KeyError)
+"""What Arrow raises for a Parquet file it cannot read. Store errors are not among them."""
+
+
+def read_delete_parquet(
+    store: ObjectStore, delete_file: FileRef, columns: Sequence[str] | None, max_bytes: int
+) -> pa.Table:
+    """Read a Parquet delete file whole, after checking the size it will take.
+
+    The size in the manifest entry and the uncompressed size in the file's own footer must
+    both be within ``max_bytes``. A file Arrow cannot read is untrusted metadata.
+    """
+    if delete_file.size_bytes > max_bytes:
+        raise UntrustedMetadataError(
+            f"delete file {delete_file.path} is {delete_file.size_bytes} bytes; the limit is {max_bytes}"
+        )
+    try:
+        with open_input(store, delete_file.path) as source:
+            parquet = pq.ParquetFile(source)
+            footer = parquet.metadata
+            decoded = sum(footer.row_group(number).total_byte_size for number in range(footer.num_row_groups))
+            if decoded > max_bytes:
+                raise UntrustedMetadataError(
+                    f"delete file {delete_file.path} decodes to {decoded} bytes; the limit is {max_bytes}"
+                )
+            absent = [name for name in columns or () if name not in parquet.schema_arrow.names]
+            if absent:
+                raise KeyError(f"no column {absent[0]}")
+            return parquet.read(columns=list(columns) if columns is not None else None)
+    except _ARROW_ERRORS as err:
+        raise UntrustedMetadataError(
+            f"cannot read delete file {delete_file.path}: {type(err).__name__}: {err}"
+        ) from err
+
+
 def position_delete_targets(store: ObjectStore, delete_file: FileRef) -> frozenset[str]:
     """The distinct ``file_path`` values in a position delete file, read with pyarrow."""
-    with open_input(store, delete_file.path) as source:
-        table = pq.ParquetFile(source).read(columns=[POSITION_DELETE_PATH_COLUMN])
+    table = read_delete_parquet(store, delete_file, [POSITION_DELETE_PATH_COLUMN], DEFAULT_MAX_DELETE_FILE_BYTES)
     return frozenset(pc.unique(table.column(POSITION_DELETE_PATH_COLUMN)).to_pylist())
 
 

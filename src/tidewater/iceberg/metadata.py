@@ -1,8 +1,8 @@
 """Reading table contents from metadata: snapshot views and per-snapshot deltas.
 
 Every manifest list and manifest is fetched with one bounded GET through the ObjectStore.
-Metadata is untrusted input: sizes and counts are limited, and anything malformed raises
-UntrustedMetadataError.
+Metadata is untrusted input: sizes and counts are limited, anything malformed raises
+UntrustedMetadataError, and nothing outside the table location is read.
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ from tidewater.core.errors import UntrustedMetadataError, UsageError, Validation
 from tidewater.core.protocols import ObjectStore, TableState
 from tidewater.core.types import FileRef, ManifestRef, TableView
 from tidewater.iceberg import compat
+from tidewater.iceberg.avro_limits import check_container
+from tidewater.iceberg.paths import PathGuard
 
 _PARSE_ERRORS = (ValueError, KeyError, IndexError, TypeError, EOFError, AttributeError, struct.error, zlib.error)
 MAIN_BRANCH = "main"
@@ -27,12 +29,18 @@ MAIN_BRANCH = "main"
 
 @dataclass(frozen=True, slots=True)
 class MetadataLimits:
-    """Upper bounds on what one metadata read may fetch or hold."""
+    """Upper bounds on what one metadata read may fetch or hold.
+
+    The byte limits bound what is fetched. The count limits and the decoded block limit are
+    checked from the Avro block headers before anything is decoded, and bound what is held
+    in memory: an entry costs a few kilobytes once parsed, whatever it costs on disk.
+    """
 
     max_manifest_list_bytes: int = 64 * 1024 * 1024
     max_manifests_per_list: int = 100_000
     max_manifest_bytes: int = 256 * 1024 * 1024
-    max_entries_per_manifest: int = 2_000_000
+    max_entries_per_manifest: int = 500_000
+    max_decoded_block_bytes: int = 256 * 1024 * 1024
 
 
 DEFAULT_LIMITS = MetadataLimits()
@@ -55,25 +63,35 @@ class MetadataReader:
 
     Parsed manifests are kept for the lifetime of the reader, so a manifest shared by many
     snapshots is fetched once. Create one reader per operation.
+
+    Reads are confined to the table location: a manifest list or manifest is fetched, and a
+    data or delete file is handed out as a ``FileRef``, only when its location passes the
+    path guard. Metadata that points anywhere else raises PathSafetyError.
     """
 
     metadata: TableMetadata
     store: ObjectStore
     limits: MetadataLimits = DEFAULT_LIMITS
     _entries: dict[str, list[ManifestEntry]] = field(default_factory=dict)
+    _guard: PathGuard = field(init=False)
+
+    def __post_init__(self) -> None:
+        self._guard = PathGuard(self.metadata.location)
 
     def manifest_list(self, snapshot: Snapshot) -> list[ManifestFile]:
         location = snapshot.manifest_list
         if not location:
             raise UntrustedMetadataError(f"snapshot {snapshot.snapshot_id} has no manifest list")
         data = self._fetch(location, self.limits.max_manifest_list_bytes, "manifest list")
-        manifests = _parsed(location, lambda: compat.parse_manifest_list(location, data))
-        if len(manifests) > self.limits.max_manifests_per_list:
-            raise UntrustedMetadataError(
-                f"manifest list {location} names {len(manifests)} manifests; "
-                f"the limit is {self.limits.max_manifests_per_list}"
-            )
-        return manifests
+        limit = self.limits.max_manifests_per_list
+        check_container(
+            location,
+            data,
+            kind="manifest list",
+            max_records=limit,
+            max_block_bytes=self.limits.max_decoded_block_bytes,
+        )
+        return _parsed(location, lambda: compat.parse_manifest_list(location, data, limit))
 
     def entries(self, manifest: ManifestFile) -> list[ManifestEntry]:
         """Entries of every status, with inherited sequence numbers and snapshot ids."""
@@ -82,11 +100,11 @@ class MetadataReader:
         if cached is not None:
             return cached
         data = self._fetch(location, self.limits.max_manifest_bytes, "manifest")
-        entries = _parsed(location, lambda: compat.parse_manifest(manifest, data))
-        if len(entries) > self.limits.max_entries_per_manifest:
-            raise UntrustedMetadataError(
-                f"manifest {location} holds {len(entries)} entries; the limit is {self.limits.max_entries_per_manifest}"
-            )
+        limit = self.limits.max_entries_per_manifest
+        check_container(
+            location, data, kind="manifest", max_records=limit, max_block_bytes=self.limits.max_decoded_block_bytes
+        )
+        entries = _parsed(location, lambda: compat.parse_manifest(manifest, data, limit))
         self._entries[location] = entries
         return entries
 
@@ -96,9 +114,11 @@ class MetadataReader:
         if spec is None:
             raise UntrustedMetadataError(f"manifest entry {entry.data_file.file_path} uses unknown spec {spec_id}")
         location = entry.data_file.file_path
+        self._guard.check(location)
         return _parsed(location, lambda: compat.file_ref_from_entry(entry, spec, self.metadata.schema()))
 
     def _fetch(self, location: str, limit: int, kind: str) -> bytes:
+        self._guard.check(location)
         data = self.store.get_range(location, 0, limit + 1)
         if len(data) > limit:
             raise UntrustedMetadataError(f"{kind} {location} is larger than the limit of {limit} bytes")
@@ -108,6 +128,8 @@ class MetadataReader:
 def _parsed[T](location: str, parse: Callable[[], T]) -> T:
     try:
         result = parse()
+    except UntrustedMetadataError:
+        raise
     except _PARSE_ERRORS as err:
         raise UntrustedMetadataError(f"cannot read {location}: {type(err).__name__}: {err}") from err
     return result

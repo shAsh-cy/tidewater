@@ -18,22 +18,26 @@ from tidewater.core.errors import (
     ValidationConflictError,
 )
 from tidewater.core.outcome import OutcomeKind
+from tidewater.core.plan import canonical_json
 from tidewater.core.types import OpKind
 from tidewater.engine.audit import (
     GENESIS,
     AuditRecord,
     FileAuditLog,
+    Head,
     MemoryAuditLog,
     active_file,
     chained_line,
     file_stem,
+    head,
+    head_after,
     line_hash,
     needs_rollover,
     segment_files,
     tables_in,
     verify,
 )
-from tidewater.engine.config import DAY_MS, MIB, EngineConfig, grace_too_short
+from tidewater.engine.config import DAY_MS, MIB, MIN_GRACE_MS, EngineConfig, grace_too_short
 from tidewater.engine.cost import (
     CompactionShape,
     MetadataShape,
@@ -60,7 +64,7 @@ def test_config_defaults() -> None:
     assert config.delete_ratio_threshold == 0.1
     assert config.retain_last == 1
     assert config.grace_ms == 3 * DAY_MS
-    assert config.min_grace_ms == DAY_MS
+    assert MIN_GRACE_MS == DAY_MS
     assert config.max_delete_fraction == 0.2
     assert config.plan_max_age_ms == DAY_MS
     assert config.allow_delete is False
@@ -112,6 +116,8 @@ def test_from_options_rejects_unknown_keys_and_wrong_types(options: dict[str, ob
         {"max_group_bytes": 0},
         {"older_than_ms": -1},
         {"grace_ms": DAY_MS - 1},
+        {"grace_ms": 0, "min_grace_ms": 0},
+        {"min_grace_ms": 0},
     ],
 )
 def test_config_values_are_validated(options: dict[str, object]) -> None:
@@ -215,11 +221,15 @@ def test_every_line_holds_the_hash_of_the_line_before(tmp_path: Path) -> None:
     lines = active_file(tmp_path, "db.t").read_text().splitlines()
     parsed = [json.loads(line) for line in lines]
     assert [entry["prev"] for entry in parsed] == [GENESIS, line_hash(lines[0]), line_hash(lines[1])]
+    assert [entry["seq"] for entry in parsed] == [1, 2, 3]
+    assert log.head("db.t") == Head(3, line_hash(lines[2])) == head(tmp_path, "db.t")
+    assert log.head("db.other") == Head(0, GENESIS)
     assert parsed[0] == {
         "action": "delete-object",
         "detail": {},
         "prev": GENESIS,
         "run_id": "run-1",
+        "seq": 1,
         "table": "db.t",
         "target": "file:///t/data/1.parquet",
         "ts_ms": 1001,
@@ -258,16 +268,131 @@ def test_verify_finds_a_changed_a_removed_and_a_broken_line(tmp_path: Path) -> N
     assert verify(tmp_path, "db.t") == ["db.t.jsonl:3: prev does not match the hash of the line before"]
 
     path.write_text("\n".join([original[0], *original[2:]]) + "\n")
-    assert verify(tmp_path, "db.t") == ["db.t.jsonl:2: prev does not match the hash of the line before"]
+    assert verify(tmp_path, "db.t") == [
+        "db.t.jsonl:2: prev does not match the hash of the line before",
+        "db.t.jsonl:2: seq 3 does not follow: expected 2",
+    ]
 
     path.write_text("\n".join(original[1:]) + "\n")
-    assert verify(tmp_path, "db.t") == ["db.t.jsonl:1: prev does not match the hash of the line before"]
+    assert verify(tmp_path, "db.t") == [
+        "db.t.jsonl:1: prev does not match the hash of the line before",
+        "db.t.jsonl:1: seq 2 does not follow: expected 1",
+    ]
 
     path.write_text(original[0] + "\nnot json\n" + '{"no":"prev"}\n' + '{"prev": "x"}\n')
     problems = verify(tmp_path, "db.t")
     assert problems[0] == "db.t.jsonl:2: not valid JSON"
     assert problems[1] == "db.t.jsonl:3: no prev field"
     assert problems[2] == "db.t.jsonl:4: not in canonical form"
+
+
+def rechained(lines: list[str], table: str | None = None) -> list[str]:
+    """What an editor without any key can do: recompute every ``prev`` (and ``seq``) after a change."""
+    out: list[str] = []
+    previous = GENESIS
+    for number, line in enumerate(lines, start=1):
+        entry = {**json.loads(line), "prev": previous, "seq": number}
+        if table is not None:
+            entry["table"] = table
+        out.append(canonical_json(entry))
+        previous = line_hash(out[-1])
+    return out
+
+
+def test_what_the_chain_does_and_does_not_detect(tmp_path: Path) -> None:
+    """Security review M5. The chain has no key: the cases marked "verifies" are the ones the
+    threat model lists as not detected, and the head printed at the end of a run is what
+    shows them."""
+    log = FileAuditLog(tmp_path)
+    log.append("db.t", [record(n) for n in range(1, 7)])
+    path = active_file(tmp_path, "db.t")
+    original = path.read_text().splitlines()
+    printed = log.head("db.t")
+    assert printed.seq == 6
+
+    # A record dropped and everything after it chained again: verifies, the head differs.
+    path.write_text("\n".join(rechained([original[0], *original[2:]])) + "\n")
+    assert verify(tmp_path, "db.t") == []
+    assert head(tmp_path, "db.t") != printed
+    assert head(tmp_path, "db.t").seq == 5
+
+    # The newest lines cut off: verifies, the head differs.
+    path.write_text("\n".join(original[:3]) + "\n")
+    assert verify(tmp_path, "db.t") == []
+    assert head(tmp_path, "db.t") == Head(3, line_hash(original[2]))
+
+    # The log removed: nothing to verify, the head is the empty one.
+    path.unlink()
+    assert tables_in(tmp_path) == []
+    assert head(tmp_path, "db.t") == Head()
+
+    # The oldest lines removed and the rest renamed to a later segment: verifies (the first
+    # line of a later segment is taken on trust), and the head is unchanged.
+    (tmp_path / "db.t.000002.jsonl").write_text("\n".join(original[3:]) + "\n")
+    assert verify(tmp_path, "db.t") == []
+    assert head(tmp_path, "db.t") == printed
+    (tmp_path / "db.t.000002.jsonl").unlink()
+
+    # A dropped record without renumbering: the counter shows the gap even when prev is fixed.
+    gap = [original[0]]
+    previous = line_hash(original[0])
+    for line in original[2:]:
+        gap.append(canonical_json({**json.loads(line), "prev": previous}))
+        previous = line_hash(gap[-1])
+    path.write_text("\n".join(gap) + "\n")
+    assert verify(tmp_path, "db.t") == ["db.t.jsonl:2: seq 3 does not follow: expected 2"]
+
+
+def test_a_log_copied_under_another_tables_name_is_found(tmp_path: Path) -> None:
+    FileAuditLog(tmp_path).append("db.t", [record(1), record(2)])
+    source = active_file(tmp_path, "db.t")
+    active_file(tmp_path, "db.other").write_text(source.read_text())
+    assert verify(tmp_path, "db.t") == []
+    assert verify(tmp_path, "db.other") == [
+        "db.other.jsonl:1: the line belongs to the log of table 'db.t'",
+        "db.other.jsonl:2: the line belongs to the log of table 'db.t'",
+    ]
+    # With the table field rewritten and the chain recomputed it verifies: no key.
+    lines = rechained(source.read_text().splitlines(), table="db.other")
+    active_file(tmp_path, "db.other").write_text("\n".join(lines) + "\n")
+    assert verify(tmp_path, "db.other") == []
+
+
+def test_a_table_named_like_a_segment_does_not_break_another_tables_chain(tmp_path: Path) -> None:
+    log = FileAuditLog(tmp_path)
+    log.append("db.t", [record(1)])
+    log.append("db.t.000001", [record(2)])
+    assert file_stem("db.t.000001") != "db.t.000001"
+    assert segment_files(tmp_path, "db.t") == []
+    assert verify(tmp_path, "db.t") == []
+    assert verify(tmp_path, "db.t.000001") == []
+    assert sorted(tables_in(tmp_path)) == sorted(["db.t", file_stem("db.t.000001")])
+    assert all(verify(tmp_path, stem) == [] for stem in tables_in(tmp_path))
+
+
+def test_lines_from_before_the_counter_existed_still_verify(tmp_path: Path) -> None:
+    def old_line(previous: str, number: int) -> str:
+        entry = json.loads(chained_line(previous, "db.t", record(number)))
+        del entry["seq"]
+        return canonical_json(entry)
+
+    first = old_line(GENESIS, 1)
+    second = old_line(line_hash(first), 2)
+    path = active_file(tmp_path, "db.t")
+    path.write_text(first + "\n" + second + "\n")
+    assert verify(tmp_path, "db.t") == []
+    assert head(tmp_path, "db.t") == Head(0, line_hash(second))
+    FileAuditLog(tmp_path).append("db.t", [record(3), record(4)])
+    assert verify(tmp_path, "db.t") == []
+    assert head(tmp_path, "db.t").seq == 2
+    lines = path.read_text().splitlines()
+    path.write_text("\n".join([*lines, old_line(line_hash(lines[-1]), 5)]) + "\n")
+    assert verify(tmp_path, "db.t") == ["db.t.jsonl:5: no seq field after a line that has one"]
+    bad = canonical_json({**json.loads(lines[2]), "seq": "3"})
+    path.write_text("\n".join([*lines[:2], bad]) + "\n")
+    assert verify(tmp_path, "db.t") == ["db.t.jsonl:3: seq is not a number"]
+    assert head_after("not json") == Head(0, line_hash("not json"))
+    assert head_after("[1]") == Head(0, line_hash("[1]"))
 
 
 def test_the_log_rolls_over_at_the_size_cap_and_the_chain_spans_files(tmp_path: Path) -> None:
@@ -291,7 +416,9 @@ def test_the_log_rolls_over_at_the_size_cap_and_the_chain_spans_files(tmp_path: 
     segment_files(tmp_path, "db.t")[1].unlink()
     problems = verify(tmp_path, "db.t")
     assert problems[0] == "db.t: segment 000003 is missing"
-    assert len(problems) == 2
+    assert problems[1].endswith("prev does not match the hash of the line before")
+    assert problems[2].endswith("seq 7 does not follow: expected 5")
+    assert len(problems) == 3
 
 
 def test_the_chain_continues_from_a_segment_when_the_active_file_is_gone(tmp_path: Path) -> None:

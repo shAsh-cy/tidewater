@@ -19,13 +19,16 @@ from tidewater.core.protocols import ObjectStore, TableState
 from tidewater.core.types import FileContent, FileRef, TableView
 from tidewater.iceberg import compat
 from tidewater.iceberg.delete_index import (
+    DEFAULT_MAX_DELETE_FILE_BYTES,
     POSITION_DELETE_PATH_COLUMN,
     POSITION_DELETE_POS_COLUMN,
     DeleteIndex,
+    read_delete_parquet,
 )
 from tidewater.store.fileio import open_input
 
 DEFAULT_BATCH_SIZE = 65_536
+DEFAULT_MAX_DELETION_VECTOR_BYTES = 64 * 1024 * 1024
 FIELD_ID_KEY = b"PARQUET:field_id"
 _ROW_COLUMN = "__tidewater_row"
 
@@ -60,8 +63,16 @@ def field_ids(schema: pa.Schema) -> dict[int, str]:
 class DeleteFileCache:
     """Decoded delete files, kept so one delete file is read once for many data files."""
 
-    def __init__(self, store: ObjectStore) -> None:
+    def __init__(
+        self,
+        store: ObjectStore,
+        *,
+        max_delete_file_bytes: int = DEFAULT_MAX_DELETE_FILE_BYTES,
+        max_deletion_vector_bytes: int = DEFAULT_MAX_DELETION_VECTOR_BYTES,
+    ) -> None:
         self._store = store
+        self._max_delete_file_bytes = max_delete_file_bytes
+        self._max_deletion_vector_bytes = max_deletion_vector_bytes
         self._position_tables: dict[str, pa.Table] = {}
         self._vectors: dict[tuple[str, int], pa.Array] = {}
         self._equality_tables: dict[str, pa.Table] = {}
@@ -72,8 +83,8 @@ class DeleteFileCache:
             return self._vector(delete_file)
         table = self._position_tables.get(delete_file.path)
         if table is None:
-            with open_input(self._store, delete_file.path) as source:
-                table = pq.ParquetFile(source).read(columns=[POSITION_DELETE_PATH_COLUMN, POSITION_DELETE_POS_COLUMN])
+            columns = [POSITION_DELETE_PATH_COLUMN, POSITION_DELETE_POS_COLUMN]
+            table = read_delete_parquet(self._store, delete_file, columns, self._max_delete_file_bytes)
             self._position_tables[delete_file.path] = table
         mine = pc.equal(table.column(POSITION_DELETE_PATH_COLUMN), pa.scalar(data_path))
         return table.column(POSITION_DELETE_POS_COLUMN).filter(mine).combine_chunks().cast(pa.int64())
@@ -82,8 +93,7 @@ class DeleteFileCache:
         """The delete columns of an equality delete file, named by field id."""
         table = self._equality_tables.get(delete_file.path)
         if table is None:
-            with open_input(self._store, delete_file.path) as source:
-                raw = pq.ParquetFile(source).read()
+            raw = read_delete_parquet(self._store, delete_file, None, self._max_delete_file_bytes)
             names = field_ids(raw.schema)
             missing = [field_id for field_id in delete_file.equality_ids if field_id not in names]
             if missing or not delete_file.equality_ids:
@@ -97,6 +107,11 @@ class DeleteFileCache:
     def _vector(self, delete_file: FileRef) -> pa.Array:
         if delete_file.content_offset is None or delete_file.content_size_bytes is None:
             raise UntrustedMetadataError(f"deletion vector {delete_file.path} has no content offset and size")
+        if delete_file.content_size_bytes > self._max_deletion_vector_bytes:
+            raise UntrustedMetadataError(
+                f"deletion vector in {delete_file.path} is {delete_file.content_size_bytes} bytes; "
+                f"the limit is {self._max_deletion_vector_bytes}"
+            )
         key = (delete_file.path, delete_file.content_offset)
         positions = self._vectors.get(key)
         if positions is None:

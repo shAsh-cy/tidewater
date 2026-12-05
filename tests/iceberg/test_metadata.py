@@ -121,9 +121,10 @@ def test_limits_reject_oversized_or_overlong_metadata(env: Env) -> None:
     assert len(load_view(state, env.store, limits=generous).data_files) == 2
     cases = [
         (replace(generous, max_manifest_list_bytes=100), "manifest list"),
-        (replace(generous, max_manifests_per_list=1), "names 2 manifests"),
+        (replace(generous, max_manifests_per_list=1), "manifest list .* holds more than 1 entries"),
         (replace(generous, max_manifest_bytes=100), "manifest "),
-        (replace(generous, max_entries_per_manifest=0), "holds 1 entries"),
+        (replace(generous, max_entries_per_manifest=0), "manifest .* holds more than 0 entries"),
+        (replace(generous, max_decoded_block_bytes=10), "decodes to more than 10 bytes"),
     ]
     for limits, message in cases:
         with pytest.raises(UntrustedMetadataError, match=message):

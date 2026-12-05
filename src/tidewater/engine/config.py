@@ -13,6 +13,11 @@ from tidewater.iceberg.committer import RetryPolicy
 MIB = 1024 * 1024
 HOUR_MS = 3_600_000
 DAY_MS = 24 * HOUR_MS
+MIN_GRACE_MS = DAY_MS
+"""The shortest orphan grace window. A constant: no option, plan file or flag changes it."""
+SAFETY_LIMIT_KEYS = ("grace_ms", "max_delete_fraction", "unsafe_short_grace")
+"""Options that bound what may be deleted. ``apply`` takes them from its caller, never from a plan."""
+_NOT_FROM_A_PLAN = (*SAFETY_LIMIT_KEYS, "allow_delete", "plan_max_age_ms", "min_grace_ms")
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,6 +29,8 @@ class EngineConfig:
     ``history.expire.max-snapshot-age-ms`` or, without it, five days.
     ``max_group_bytes`` is the input size of one rewrite group (one commit); None means the
     target file size.
+    ``grace_ms`` may not be under ``MIN_GRACE_MS`` unless ``unsafe_short_grace`` is set, which
+    only code can do (tests and the harness); the command line refuses it.
     """
 
     target_file_size_bytes: int = 128 * MIB
@@ -34,7 +41,6 @@ class EngineConfig:
     older_than_ms: int | None = None
     retain_last: int = 1
     grace_ms: int = 3 * DAY_MS
-    min_grace_ms: int = DAY_MS
     unsafe_short_grace: bool = False
     max_delete_fraction: float = 0.2
     plan_max_age_ms: int = DAY_MS
@@ -77,6 +83,39 @@ class EngineConfig:
                 raise UsageError(f"engine option {name} has the wrong type: {value!r}")
         return dataclasses.replace(start, **dict(options))
 
+    def safety_limits(self) -> dict[str, Any]:
+        return {name: getattr(self, name) for name in SAFETY_LIMIT_KEYS}
+
+    def for_plan(self, recorded: Mapping[str, Any], *, allow_delete: bool) -> EngineConfig:
+        """The config a plan is applied with: its work settings, this config's safety limits.
+
+        What bounds deletion (``SAFETY_LIMIT_KEYS``, ``allow_delete``, the plan age) never
+        comes from the plan file, which anybody who can edit a file can change.
+        """
+        work = {name: value for name, value in recorded.items() if name not in _NOT_FROM_A_PLAN}
+        return EngineConfig.from_options({**work, **self.safety_limits(), "allow_delete": allow_delete})
+
+
+def weaker_limits(recorded: Mapping[str, Any], own: EngineConfig) -> list[str]:
+    """How the safety limits recorded in a plan are weaker than ``own``, one text per limit.
+
+    A value of the wrong type counts as weaker: a plan file is untrusted input.
+    """
+    found: list[str] = []
+    grace = recorded.get("grace_ms", own.grace_ms)
+    if not _is_number(grace) or grace < own.grace_ms:
+        found.append(f"grace_ms {grace!r} is under {own.grace_ms}")
+    fraction = recorded.get("max_delete_fraction", own.max_delete_fraction)
+    if not _is_number(fraction) or fraction > own.max_delete_fraction:
+        found.append(f"max_delete_fraction {fraction!r} is over {own.max_delete_fraction}")
+    if recorded.get("unsafe_short_grace", False) is not False and not own.unsafe_short_grace:
+        found.append("unsafe_short_grace is set")
+    return found
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
 
 def _type_ok(default: object, value: object) -> bool:
     """The option value has the type of the field, judged by the field's default."""
@@ -97,15 +136,15 @@ def _problems(config: EngineConfig) -> list[str]:
     problems.extend(f"{name} must be at least 1" for name in positive if getattr(config, name) < 1)
     fractions = ("small_file_fraction", "delete_ratio_threshold", "max_delete_fraction")
     problems.extend(f"{name} must be between 0 and 1" for name in fractions if not 0 <= getattr(config, name) <= 1)
-    not_negative = ("grace_ms", "min_grace_ms", "retry_max_retries", "retry_min_wait_ms", "retry_max_wait_ms")
+    not_negative = ("grace_ms", "retry_max_retries", "retry_min_wait_ms", "retry_max_wait_ms")
     problems.extend(f"{name} must not be negative" for name in not_negative if getattr(config, name) < 0)
     if config.max_group_bytes is not None and config.max_group_bytes < 1:
         problems.append("max_group_bytes must be at least 1")
     if config.older_than_ms is not None and config.older_than_ms < 0:
         problems.append("older_than_ms must not be negative")
-    if grace_too_short(config.grace_ms, config.min_grace_ms, unsafe_short_grace=config.unsafe_short_grace):
+    if grace_too_short(config.grace_ms, MIN_GRACE_MS, unsafe_short_grace=config.unsafe_short_grace):
         problems.append(
-            f"grace_ms {config.grace_ms} is below the minimum of {config.min_grace_ms}; "
+            f"grace_ms {config.grace_ms} is below the minimum of {MIN_GRACE_MS}; "
             "a shorter grace window can delete files of writers that have not committed yet"
         )
     return problems

@@ -1,10 +1,17 @@
 """Hash-chained audit log of destructive actions (plan section 12).
 
 One JSON object per line. Every line holds, under ``prev``, the SHA-256 of the line before
-it, so a changed, removed or reordered line breaks the chain from that point on. The first
-line of a table's log holds ``GENESIS``. When the active file passes the size cap it is
-renamed to a numbered segment; the next line starts a new file and, like every line, holds
-the hash of the line before it, which is the last line of the segment.
+it and, under ``seq``, its position in the table's chain, counted from 1. A changed, removed
+or reordered line breaks the chain from that point on. The first line of a table's log holds
+``GENESIS``. When the active file passes the size cap it is renamed to a numbered segment;
+the next line starts a new file and, like every line, holds the hash of the line before it,
+which is the last line of the segment.
+
+The chain has no key. It shows accidental damage and edits made without recomputing the
+hashes. Somebody who can write the file can recompute them, cut the newest lines or remove
+the file. What makes that visible is the head (the last line's ``seq`` and hash) kept
+somewhere else: ``tidewater apply`` prints it at the end of a run, and ``tidewater doctor
+--verify-audit`` prints it again for comparison. docs/THREAT_MODEL.md has the full list.
 """
 
 from __future__ import annotations
@@ -30,6 +37,7 @@ ACTION_REMOVE_ENTRY = "remove-manifest-entry"
 
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]")
 _SEGMENT = re.compile(r"\.(\d{6})\.jsonl$")
+_SEGMENT_END = re.compile(r"\.\d{6}$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,11 +61,29 @@ def line_hash(line: str) -> str:
     return hashlib.sha256(line.encode()).hexdigest()
 
 
-def chained_line(previous_hash: str, table: str, record: AuditRecord) -> str:
+@dataclass(frozen=True, slots=True)
+class Head:
+    """The newest line of a chain: how many lines the chain has had, and that line's hash."""
+
+    seq: int = 0
+    sha256: str = GENESIS
+
+
+def head_after(line: str) -> Head:
+    """The head once ``line`` is the newest line. A line from before ``seq`` existed counts as 0."""
+    try:
+        seq = json.loads(line).get("seq", 0)
+    except (ValueError, AttributeError):
+        seq = 0
+    return Head(seq if isinstance(seq, int) and not isinstance(seq, bool) else 0, line_hash(line))
+
+
+def chained_line(previous_hash: str, table: str, record: AuditRecord, seq: int = 1) -> str:
     """The canonical JSON line for ``record`` that follows a line with ``previous_hash``."""
     return canonical_json(
         {
             "prev": previous_hash,
+            "seq": seq,
             "table": table,
             "ts_ms": record.ts_ms,
             "run_id": record.run_id,
@@ -68,12 +94,13 @@ def chained_line(previous_hash: str, table: str, record: AuditRecord) -> str:
     )
 
 
-def chain(previous_hash: str, table: str, records: Sequence[AuditRecord]) -> list[str]:
+def chain(head: Head, table: str, records: Sequence[AuditRecord]) -> list[str]:
+    """The lines for ``records`` that continue a chain whose newest line is ``head``."""
     lines: list[str] = []
     for record in records:
-        line = chained_line(previous_hash, table, record)
+        line = chained_line(head.sha256, table, record, head.seq + 1)
         lines.append(line)
-        previous_hash = line_hash(line)
+        head = Head(head.seq + 1, line_hash(line))
     return lines
 
 
@@ -85,15 +112,23 @@ class MemoryAuditLog:
 
     def append(self, table: str, records: Sequence[AuditRecord]) -> None:
         lines = self._lines.setdefault(table, [])
-        lines.extend(chain(line_hash(lines[-1]) if lines else GENESIS, table, records))
+        lines.extend(chain(self.head(table), table, records))
+
+    def head(self, table: str) -> Head:
+        lines = self._lines.get(table, [])
+        return head_after(lines[-1]) if lines else Head()
 
     def lines(self, table: str) -> list[str]:
         return list(self._lines.get(table, []))
 
 
 def file_stem(table: str) -> str:
-    """A file name for the table: its identifier when that is safe, else a cleaned form plus a hash."""
-    if table and not _SAFE_NAME.search(table) and not table.startswith("."):
+    """A file name for the table: its identifier when that is safe, else a cleaned form plus a hash.
+
+    An identifier that ends like a segment number (``db.t.000001``) is not safe: its file
+    would be read as a rolled-over segment of ``db.t``.
+    """
+    if table and not _SAFE_NAME.search(table) and not table.startswith(".") and not _SEGMENT_END.search(table):
         return table
     return f"{_SAFE_NAME.sub('_', table).lstrip('.')}-{hashlib.sha256(table.encode()).hexdigest()[:12]}"
 
@@ -137,7 +172,7 @@ class FileAuditLog:
             return
         self._directory.mkdir(parents=True, exist_ok=True)
         active = active_file(self._directory, table)
-        for line in chain(self._head_hash(table), table, records):
+        for line in chain(self.head(table), table, records):
             if needs_rollover(active.stat().st_size if active.is_file() else 0, len(line) + 1, self._max_bytes):
                 self._roll(table, active)
             with active.open("a", encoding="utf-8") as handle:
@@ -145,18 +180,23 @@ class FileAuditLog:
                 handle.flush()
                 os.fsync(handle.fileno())
 
-    def _head_hash(self, table: str) -> str:
-        """Hash of the newest line of the table's log, wherever it is."""
-        for path in (active_file(self._directory, table), *reversed(segment_files(self._directory, table))):
-            last = _last_line(path)
-            if last is not None:
-                return line_hash(last)
-        return GENESIS
+    def head(self, table: str) -> Head:
+        """The newest line of the table's log, wherever it is."""
+        return head(self._directory, table)
 
     def _roll(self, table: str, active: Path) -> None:
         segments = segment_files(self._directory, table)
         number = _segment_number(segments[-1]) + 1 if segments else 1
         active.rename(self._directory / f"{file_stem(table)}.{number:06d}.jsonl")
+
+
+def head(directory: Path, table: str) -> Head:
+    """The newest line of the table's log under ``directory``; ``Head()`` for a log without lines."""
+    for path in (active_file(directory, table), *reversed(segment_files(directory, table))):
+        last = _last_line(path)
+        if last is not None:
+            return head_after(last)
+    return Head()
 
 
 def needs_rollover(current_bytes: int, incoming_bytes: int, max_bytes: int) -> bool:
@@ -172,12 +212,28 @@ def tables_in(directory: Path) -> list[str]:
     return sorted(stems)
 
 
+@dataclass(slots=True)
+class _Expected:
+    """What the next line of a chain must hold. None means: taken as found."""
+
+    prev: str | None
+    seq: int | None
+    stem: str
+    seq_seen: bool = False
+
+
 def verify(directory: Path, table: str) -> list[str]:
     """Problems in the table's chain, in file and line order. Empty when the chain is intact.
 
-    The oldest file present may be a later segment when earlier ones were archived away; its
-    first line is then taken on trust. Segment 1, or the active file alone, must start at
-    GENESIS.
+    Checked per line: valid canonical JSON, ``prev`` equal to the hash of the line before,
+    ``seq`` one more than the line before, and ``table`` naming this log. The oldest file
+    present may be a later segment when earlier ones were archived away; its first line is
+    then taken on trust. Segment 1, or the active file alone, must start at GENESIS with
+    ``seq`` 1. Lines written before ``seq`` existed carry none and are accepted until the
+    first line that has one.
+
+    Not detected here: a chain rewritten with recomputed hashes, removed newest lines, a
+    removed log. Compare ``head`` with the head printed when the run ended.
     """
     segments = segment_files(directory, table)
     files = [*segments, active_file(directory, table)]
@@ -188,27 +244,47 @@ def verify(directory: Path, table: str) -> list[str]:
         for previous, current in itertools.pairwise(numbers)
         for missing in range(previous + 1, current)
     )
-    expected: str | None = GENESIS if not segments or numbers[0] == 1 else None
+    from_start = not segments or numbers[0] == 1
+    expected = _Expected(GENESIS if from_start else None, 1 if from_start else None, file_stem(table))
     for path in files:
         if not path.is_file():
             continue
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-            problem = _line_problem(line, expected)
-            if problem is not None:
-                problems.append(f"{path.name}:{number}: {problem}")
-            expected = line_hash(line)
+            problems.extend(f"{path.name}:{number}: {problem}" for problem in _line_problems(line, expected))
+            expected.prev = line_hash(line)
     return problems
 
 
-def _line_problem(line: str, expected_previous: str | None) -> str | None:
+def _line_problems(line: str, expected: _Expected) -> list[str]:
+    """Problems of one line. Moves ``expected.seq`` on to what the next line must hold."""
     try:
         record = json.loads(line)
     except ValueError:
-        return "not valid JSON"
+        return ["not valid JSON"]
     if not isinstance(record, dict) or "prev" not in record:
-        return "no prev field"
+        return ["no prev field"]
+    problems: list[str] = []
     if canonical_json(record) != line:
-        return "not in canonical form"
-    if expected_previous is not None and record["prev"] != expected_previous:
-        return "prev does not match the hash of the line before"
-    return None
+        problems.append("not in canonical form")
+    if expected.prev is not None and record["prev"] != expected.prev:
+        problems.append("prev does not match the hash of the line before")
+    if file_stem(str(record.get("table", ""))) != expected.stem:
+        problems.append(f"the line belongs to the log of table {record.get('table')!r}")
+    problems.extend(_seq_problems(record, expected))
+    return problems
+
+
+def _seq_problems(record: dict[str, Any], expected: _Expected) -> list[str]:
+    seq = record.get("seq")
+    wanted = expected.seq
+    if seq is None:
+        expected.seq = None
+        return ["no seq field after a line that has one"] if expected.seq_seen else []
+    expected.seq_seen = True
+    if not isinstance(seq, int) or isinstance(seq, bool):
+        expected.seq = None
+        return ["seq is not a number"]
+    expected.seq = seq + 1
+    if wanted is not None and seq != wanted:
+        return [f"seq {seq} does not follow: expected {wanted}"]
+    return []
