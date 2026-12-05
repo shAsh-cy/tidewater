@@ -129,19 +129,30 @@ class ScriptedCatalog:
 
     A callable runs first (a concurrent writer) and the commit then goes through;
     ``"conflict"`` rejects; ``"ambiguous-landed"`` commits and then reports an unknown
-    outcome; ``"ambiguous-lost"`` reports an unknown outcome without committing. With
+    outcome; ``"ambiguous-lost"`` reports an unknown outcome without committing;
+    ``"ambiguous-held"`` reports an unknown outcome and keeps the request in flight until
+    ``deliver`` applies it. With
     ``fail_loads_after_commit`` every load after the first commit call fails, so an unknown
-    outcome cannot be resolved.
+    outcome cannot be resolved. ``after_commit`` actions run once each, one per load that
+    follows a commit call (a concurrent change between two attempts).
     """
 
     inner: Catalog
     script: list[Script] = field(default_factory=list)
     fail_loads_after_commit: bool = False
     commit_calls: int = 0
+    held: list[Callable[[], object]] = field(default_factory=list)
+    after_commit: list[Callable[[], None]] = field(default_factory=list)
+
+    def deliver(self) -> None:
+        """The catalog now applies the request it was holding."""
+        self.held.pop(0)()
 
     def load(self, identifier: str) -> TableState:
         if self.fail_loads_after_commit and self.commit_calls > 0:
             raise ConnectionError("scripted: catalog unreachable")
+        if self.after_commit and self.commit_calls > 0:
+            self.after_commit.pop(0)()
         return self.inner.load(identifier)
 
     def commit(
@@ -158,6 +169,9 @@ class ScriptedCatalog:
             raise AmbiguousCommitError("scripted timeout after the commit landed")
         elif action == "ambiguous-lost":
             raise AmbiguousCommitError("scripted timeout, commit lost")
+        elif action == "ambiguous-held":
+            self.held.append(lambda: self.inner.commit(identifier, requirements, updates))
+            raise AmbiguousCommitError("scripted timeout, request still in flight")
         return self.inner.commit(identifier, requirements, updates)
 
     def table_locations(self) -> Mapping[str, str]:

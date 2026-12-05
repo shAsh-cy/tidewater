@@ -7,6 +7,12 @@ Three outcomes of the catalog call are kept apart:
   reloads, validates again and rebuilds;
 - ambiguous: the commit may have landed, so nothing written for the attempt is ever deleted.
   The table is reloaded and searched for the attempt id.
+
+Once one attempt of a call ended ambiguously and has not been found, the call can only end
+in success or in AmbiguousCommitError: whatever stops a later attempt (a store error, a
+refusal, a validation conflict, an exhausted budget) is raised as AmbiguousCommitError with
+the real error as its cause, because the earlier request may still be applied
+(docs/adr/0070).
 """
 
 from __future__ import annotations
@@ -126,6 +132,20 @@ class _RetryBudget:
         raise RetriesExhaustedError(f"{identifier}: {reason}; last error: {cause}") from cause
 
 
+@dataclass(slots=True)
+class _AmbiguitySeen:
+    """Whether an attempt of a metadata-only commit ended with an unknown outcome."""
+
+    ambiguous: bool = False
+
+
+def still_ambiguous(identifier: str, cause: Exception) -> AmbiguousCommitError:
+    """The error for a call that stops while an ambiguous attempt of it may still land."""
+    return AmbiguousCommitError(
+        f"{identifier}: {type(cause).__name__}: {cause}; an earlier attempt ended ambiguously and may still land"
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class _Attempt:
     attempt_id: str
@@ -216,11 +236,25 @@ class Committer:
 
         Raises ValidationConflictError (never retried), RetriesExhaustedError,
         AmbiguousCommitError (outcome unknown), RefusedError (format other than v2),
-        PathSafetyError (a path outside the table) or UsageError.
+        PathSafetyError (a path outside the table) or UsageError. After an attempt of this
+        call ended ambiguously, every error is raised as AmbiguousCommitError.
         """
+        unresolved: dict[str, _Attempt] = {}
+        try:
+            return self._commit_loop(identifier, change, run_id, plan_sha256, unresolved)
+        except AmbiguousCommitError:
+            raise
+        except Exception as err:
+            if not unresolved:
+                raise
+            raise still_ambiguous(identifier, err) from err
+
+    def _commit_loop(
+        self, identifier: str, change: SnapshotChange, run_id: str, plan_sha256: str, unresolved: dict[str, _Attempt]
+    ) -> CommitResult:
+        """The retry loop. ``unresolved`` collects the attempts whose outcome is unknown."""
         operation = change.summary.get(OPERATION_PROPERTY, change.operation)
         budget = _RetryBudget(self._retry, self._clock, self._ids)
-        unresolved: dict[str, _Attempt] = {}
         while True:
             attempt_number = budget.start_attempt()
             with self._meter.scope(operation, Stage.MANIFEST):
@@ -253,28 +287,43 @@ class Committer:
         None when there is nothing left to do. After a definite conflict the state is
         reloaded and ``build`` is called again. After an ambiguous outcome nothing can be
         searched for, so the state is reloaded and ``build`` decides: None means the change
-        is in place. If the reload fails, AmbiguousCommitError is raised.
+        is in place. If the reload fails, or anything else goes wrong after an ambiguous
+        attempt, AmbiguousCommitError is raised.
         """
+        seen = _AmbiguitySeen()
+        try:
+            return self._metadata_loop(identifier, build, operation, seen)
+        except AmbiguousCommitError:
+            raise
+        except Exception as err:
+            if not seen.ambiguous:
+                raise
+            raise still_ambiguous(identifier, err) from err
+
+    def _metadata_loop(
+        self, identifier: str, build: MetadataChangeBuilder, operation: str, seen: _AmbiguitySeen
+    ) -> MetadataCommitResult:
         budget = _RetryBudget(self._retry, self._clock, self._ids)
-        ambiguous = False
         while True:
             attempts = budget.start_attempt()
             with self._meter.scope(operation, Stage.MANIFEST):
-                state = self._load(identifier, after_ambiguity=ambiguous)
+                state = self._load(identifier, after_ambiguity=seen.ambiguous)
                 planned = build(state)
             if planned is None:
-                return MetadataCommitResult(state, attempts, committed=ambiguous, resolved_ambiguity=ambiguous)
+                return MetadataCommitResult(
+                    state, attempts, committed=seen.ambiguous, resolved_ambiguity=seen.ambiguous
+                )
             try:
                 with self._meter.scope(operation, Stage.COMMIT):
                     committed = self._catalog.commit(identifier, planned[0], planned[1])
             except AmbiguousCommitError as err:
-                ambiguous = True
+                seen.ambiguous = True
                 reloaded = self._load(identifier, after_ambiguity=True)
                 if build(reloaded) is None:
                     return MetadataCommitResult(reloaded, attempts, committed=True, resolved_ambiguity=True)
                 budget.wait_or_raise(identifier, err, unresolved=True)
             except CommitConflictError as err:
-                budget.wait_or_raise(identifier, err, unresolved=ambiguous)
+                budget.wait_or_raise(identifier, err, unresolved=seen.ambiguous)
             else:
                 return MetadataCommitResult(committed, attempts, committed=True)
 

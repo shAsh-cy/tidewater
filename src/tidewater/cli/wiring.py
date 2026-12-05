@@ -48,9 +48,10 @@ def is_local_warehouse(warehouse: str) -> bool:
 
 
 def build_store(properties: Mapping[str, str]) -> ObjectStore:
-    """A LocalStore for ``file:`` warehouses, else an S3Store from the ``s3.*`` properties."""
-    if is_local_warehouse(properties.get("warehouse", "")):
-        return LocalStore()
+    """A LocalStore confined to a ``file:`` warehouse, else an S3Store from the ``s3.*`` properties."""
+    warehouse = properties.get("warehouse", "")
+    if is_local_warehouse(warehouse):
+        return LocalStore(warehouse)
     missing = [key for key in _S3_REQUIRED if not properties.get(key)]
     if missing:
         raise EnvironmentProblemError(f"catalog configuration lacks {', '.join(missing)} for an S3 warehouse")

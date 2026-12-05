@@ -168,9 +168,17 @@ class _StoreOutputStream(io.BytesIO):
         self.close()
 
     def close(self) -> None:
-        if not self.closed and not self._abandoned:
+        """Store the object once. If the put fails the stream is closed all the same, so a
+        later ``close`` (for example from the finalizer) cannot store the object after the
+        caller has already cleaned up."""
+        if self.closed or self._abandoned:
+            super().close()
+            return
+        self._abandoned = True
+        try:
             self._store.put(self._location, self.getvalue())
-        super().close()
+        finally:
+            super().close()
 
 
 class StoreOutputFile(OutputFile):

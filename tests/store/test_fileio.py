@@ -1,3 +1,4 @@
+import gc
 import io
 from pathlib import Path
 
@@ -6,11 +7,11 @@ import pyarrow.parquet as pq
 import pytest
 from pyiceberg.io import FileIO
 
-from tests.store.recording import RecordingMeter
-from tidewater.core.errors import ObjectNotFoundError
+from tests.store.recording import RecordingMeter, ScriptedFaults
+from tidewater.core.errors import ObjectNotFoundError, TransientStoreError
 from tidewater.core.fakes import InMemoryStore
 from tidewater.core.protocols import StoreOp
-from tidewater.store.decorators import CountingStore
+from tidewater.store.decorators import CountingStore, FaultyStore
 from tidewater.store.fileio import BytesInputFile, RangeReader, StoreFileIO, open_input
 from tidewater.store.local import LocalStore
 
@@ -150,6 +151,25 @@ def test_output_stream_close_is_idempotent() -> None:
     stream.close()
     assert meter.count(StoreOp.PUT) == 1
     assert store.get("mem://t/a") == b"abc"
+
+
+def test_a_failed_put_is_not_repeated_by_a_later_close() -> None:
+    """Spec review L2: the put failed, the caller cleaned up, and the finalizer's second
+    ``close`` stored the object again."""
+    inner = InMemoryStore()
+    faults = ScriptedFaults()
+    stream = StoreFileIO(FaultyStore(inner, faults)).new_output("mem://t/snap").create()
+    stream.write(b"abc")
+    faults.fail_next(StoreOp.PUT, "snap", TransientStoreError("injected"))
+    with pytest.raises(TransientStoreError):
+        stream.close()
+    assert isinstance(stream, io.BytesIO)
+    assert stream.closed
+    stream.close()
+    del stream
+    gc.collect()
+    assert not inner.exists("mem://t/snap")
+    assert [op for op, _path in faults.seen] == [StoreOp.HEAD, StoreOp.PUT]
 
 
 def test_missing_input_raises_file_not_found_for_pyiceberg() -> None:

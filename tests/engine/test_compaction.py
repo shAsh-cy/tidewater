@@ -393,6 +393,52 @@ def test_an_ambiguous_commit_that_did_not_land_is_retried(env: Env) -> None:
     env.check_readers(identifier, keys)
 
 
+def assert_nothing_lost_after_late_landing(
+    env: Env, identifier: str, catalog: ScriptedCatalog, keys: list[int]
+) -> None:
+    """The held request lands after the run ended: every file it references must still exist."""
+    written = replacement_files(env, identifier)
+    assert len(written) == 1
+    catalog.deliver()
+    live = {file.path for file in env.view(identifier).data_files}
+    assert live == written
+    assert live <= env.stored(identifier)
+    env.check_readers(identifier, keys)
+
+
+def test_a_store_error_after_an_ambiguous_commit_deletes_nothing(env: Env) -> None:
+    """Security review H1, spec review H2: one network blip times the commit out and fails
+    the next manifest write. The first request is still in flight and lands afterwards."""
+    identifier, keys = fragmented(env, days=(DAY1,))
+    catalog = ScriptedCatalog(env.catalog, ["ambiguous-held"])
+    faulty = FaultyStore(env.store, FailNth(StoreOp.PUT, "-m0.avro", TransientStoreError("reset"), nth=2))
+    outcome = env.run(identifier, OpKind.COMPACT, env.ctx(catalog=catalog, store=faulty))
+
+    assert outcome.kind is OutcomeKind.FAILED
+    assert "commit outcome unknown" in outcome.reason
+    assert "TransientStoreError" in outcome.reason
+    assert outcome.files_deleted == ()
+    assert_nothing_lost_after_late_landing(env, identifier, catalog, keys)
+
+
+def test_a_refusal_after_an_ambiguous_commit_deletes_nothing(env: Env) -> None:
+    """The retry is refused by a safety check (the metadata directory now lies outside the
+    table) while the first request is still in flight."""
+    identifier, keys = fragmented(env, days=(DAY1,))
+    elsewhere = {"write.metadata.path": f"file://{env.root}/elsewhere"}
+    catalog = ScriptedCatalog(
+        env.catalog, ["ambiguous-held"], after_commit=[lambda: env.set_properties(identifier, elsewhere)]
+    )
+    outcome = env.run(identifier, OpKind.COMPACT, env.ctx(catalog=catalog))
+
+    assert catalog.commit_calls == 1
+    assert outcome.kind is OutcomeKind.FAILED
+    assert "commit outcome unknown" in outcome.reason
+    assert "PathSafetyError" in outcome.reason
+    assert outcome.files_deleted == ()
+    assert_nothing_lost_after_late_landing(env, identifier, catalog, keys)
+
+
 # --- crashes and store failures ----------------------------------------------------------
 
 

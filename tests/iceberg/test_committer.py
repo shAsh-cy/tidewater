@@ -62,7 +62,9 @@ class ScriptedCatalog:
     Actions: a callable runs first (a concurrent writer), then the commit goes through;
     ``"conflict"`` rejects; ``"ambiguous-landed"`` commits and then reports an unknown
     outcome; ``"ambiguous-lost"`` reports an unknown outcome without committing;
-    ``"ambiguous-late"`` does the same but applies the commit just before the load after next.
+    ``"ambiguous-late"`` does the same but applies the commit just before the load after next;
+    ``"ambiguous-held"`` reports an unknown outcome and keeps the request in flight until
+    ``deliver`` applies it.
     """
 
     inner: Catalog
@@ -71,6 +73,11 @@ class ScriptedCatalog:
     commit_calls: int = 0
     load_calls: int = 0
     _late: list[tuple[int, Callable[[], object]]] = field(default_factory=list)
+    _held: list[Callable[[], object]] = field(default_factory=list)
+
+    def deliver(self) -> None:
+        """The catalog now applies the request it was holding."""
+        self._held.pop(0)()
 
     def load(self, identifier: str) -> TableState:
         self.load_calls += 1
@@ -101,6 +108,9 @@ class ScriptedCatalog:
         elif action == "ambiguous-late":
             self._late.append((self.load_calls + 2, lambda: self.inner.commit(identifier, requirements, updates)))
             raise AmbiguousCommitError("scripted timeout, commit lands later")
+        elif action == "ambiguous-held":
+            self._held.append(lambda: self.inner.commit(identifier, requirements, updates))
+            raise AmbiguousCommitError("scripted timeout, request still in flight")
         return self.inner.commit(identifier, requirements, updates)
 
     def table_locations(self) -> Mapping[str, str]:
@@ -607,6 +617,97 @@ def test_unresolved_ambiguity_at_the_end_of_the_budget_stays_ambiguous(env: Env)
     assert catalog.commit_calls == 5
     assert env.meter.count(StoreOp.DELETE) == 0
     assert len(metadata_files(env, identifier)) == 10
+
+
+def held_then(env: Env, store: FaultyStore | None = None) -> tuple[ScriptedCatalog, Committer]:
+    catalog = ScriptedCatalog(env.catalog, ["ambiguous-held"])
+    return catalog, env.new_committer(catalog, store=store)
+
+
+@dataclass
+class FailSecondManifestPut:
+    """A fault policy: the first attempt's manifest is stored, the next attempt's is not."""
+
+    puts: int = 0
+
+    def before(self, op: StoreOp, path: str) -> None:
+        if op is StoreOp.PUT and path.endswith("-m0.avro"):
+            self.puts += 1
+            if self.puts == 2:
+                raise TransientStoreError("reset")
+
+
+def test_a_store_error_after_an_ambiguous_attempt_is_ambiguous_and_the_late_commit_reads(env: Env) -> None:
+    identifier = env.create_table()
+    env.append(identifier, rows_on(DAY1, range(3)), day_target(DAY1))
+    catalog, committer = held_then(env, FaultyStore(env.store, FailSecondManifestPut()))
+    ref = env.data_file(identifier, rows_on(DAY1, range(3, 6)), day_target(DAY1))
+    before = metadata_files(env, identifier)
+    with pytest.raises(AmbiguousCommitError, match="may still land") as raised:
+        committer.commit(identifier, SnapshotChange(operation="append", add=(ref,)), run_id="r")
+    assert isinstance(raised.value.__cause__, TransientStoreError)
+    first_attempt = metadata_files(env, identifier) - before
+    assert len(first_attempt) == 2
+    catalog.deliver()
+    assert all(env.store.exists(path) for path in first_attempt)
+    assert all_readers(env, identifier) == [0, 1, 2, 3, 4, 5]
+
+
+def test_a_refusal_after_an_ambiguous_attempt_is_ambiguous(env: Env) -> None:
+    identifier = env.create_table()
+    env.append(identifier, rows_on(DAY1, range(3)), day_target(DAY1))
+    catalog, committer = held_then(env)
+    ref = env.data_file(identifier, rows_on(DAY1, range(3, 6)), day_target(DAY1))
+    before = metadata_files(env, identifier)
+    elsewhere = SetPropertiesUpdate(updates={"write.metadata.path": f"file://{env.root}/elsewhere"})
+    catalog.script.append(lambda: None)
+    catalog._late.append((3, lambda: env.catalog.commit(identifier, (), (elsewhere,))))
+    with pytest.raises(AmbiguousCommitError, match="PathSafetyError") as raised:
+        committer.commit(identifier, SnapshotChange(operation="append", add=(ref,)), run_id="r")
+    assert isinstance(raised.value.__cause__, PathSafetyError)
+    assert catalog.commit_calls == 1
+    first_attempt = metadata_files(env, identifier) - before
+    assert len(first_attempt) == 2
+    catalog.deliver()
+    assert all_readers(env, identifier) == [0, 1, 2, 3, 4, 5]
+
+
+def test_a_format_refusal_after_an_ambiguous_attempt_is_ambiguous(env: Env) -> None:
+    identifier = env.create_table()
+    catalog, committer = held_then(env)
+    ref = env.data_file(identifier, rows_on(DAY1, range(3)), day_target(DAY1))
+    v3 = empty_v3_state(env.location(identifier))
+
+    @dataclass
+    class BecomesV3:
+        inner: ScriptedCatalog
+
+        def load(self, name: str) -> TableState:
+            state = self.inner.load(name)
+            return state if self.inner.load_calls < 3 else replace(v3, identifier=name)
+
+        def commit(
+            self, name: str, requirements: Sequence[TableRequirement], updates: Sequence[TableUpdate]
+        ) -> TableState:
+            return self.inner.commit(name, requirements, updates)
+
+        def table_locations(self) -> Mapping[str, str]:
+            return self.inner.table_locations()
+
+    committer = env.new_committer(BecomesV3(catalog))
+    with pytest.raises(AmbiguousCommitError, match="RefusedError") as raised:
+        committer.commit(identifier, SnapshotChange(operation="append", add=(ref,)), run_id="r")
+    assert isinstance(raised.value.__cause__, RefusedError)
+
+
+def test_errors_without_an_ambiguous_attempt_keep_their_type(env: Env) -> None:
+    identifier = env.create_table()
+    catalog, committer = scripted(env, "conflict")
+    elsewhere = SetPropertiesUpdate(updates={"write.metadata.path": f"file://{env.root}/elsewhere"})
+    catalog._late.append((2, lambda: env.catalog.commit(identifier, (), (elsewhere,))))
+    ref = env.data_file(identifier, rows_on(DAY1, range(3)), day_target(DAY1))
+    with pytest.raises(PathSafetyError):
+        committer.commit(identifier, SnapshotChange(operation="append", add=(ref,)), run_id="r")
 
 
 def test_find_attempt_searches_every_snapshot(env: Env) -> None:
@@ -1139,3 +1240,25 @@ def test_commit_metadata_stays_ambiguous_when_it_cannot_tell(env: Env) -> None:
     catalog.load_faults = [None, TransientStoreError("down")]
     with pytest.raises(AmbiguousCommitError, match="cannot reload"):
         committer.commit_metadata(identifier, expire(oldest))
+
+
+def test_commit_metadata_error_after_an_ambiguous_attempt_is_ambiguous(env: Env) -> None:
+    identifier, oldest = two_snapshots(env)
+    calls: list[str] = []
+
+    def build(state: TableState) -> MetadataChange | None:
+        calls.append(state.metadata_location)
+        if len(calls) == 3:
+            raise UsageError("the builder cannot go on")
+        return expire(oldest)(state)
+
+    _catalog, committer = scripted(env, "ambiguous-held")
+    with pytest.raises(AmbiguousCommitError, match="may still land") as raised:
+        committer.commit_metadata(identifier, build)
+    assert isinstance(raised.value.__cause__, UsageError)
+
+    def failing(_state: TableState) -> MetadataChange | None:
+        raise UsageError("no ambiguity was seen")
+
+    with pytest.raises(UsageError):
+        env.committer.commit_metadata(identifier, failing)

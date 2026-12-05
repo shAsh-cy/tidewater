@@ -74,3 +74,9 @@ Outcome kinds come from one table, `engine.outcomes.failure_kind`; no failure ma
   run level by the proof, which is the intent of having it.
 - Files that fall out of the metadata log during an expiry commit are not deleted by expiry;
   orphan cleanup removes them later.
+
+## Update (review fix pass)
+
+"Definite failure of a compaction group" excludes every failure that follows an ambiguous
+attempt in the same commit call. The committer reports those as `AmbiguousCommitError`
+(ADR 0070), so the rule in `engine.outcomes.may_delete_written_files` did not change.

@@ -3,7 +3,8 @@
 A path survives only if it is (1) inside the table location, (2) in the plan or in the
 run's own candidate list, (3) unreachable from the table metadata as re-read now, and
 (4) for orphans, older than the grace window against the clock now. A plan, a listing or an
-earlier phase never authorizes a delete by itself.
+earlier phase never authorizes a delete by itself. The object the store reports for the
+path must be the one these conditions were checked for.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ REASON_OUTSIDE = "outside the table location"
 REASON_NOT_AUTHORIZED = "not in the plan or the run's candidate list"
 REASON_REACHABLE = "reachable from the current table metadata"
 REASON_TOO_YOUNG = "younger than the grace window"
+REASON_OTHER_OBJECT = "the store answered for another object than the location names"
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +84,16 @@ def still_unreachable(normalized: str, reach: Reach) -> bool:
 def older_than_grace(created_ms: int, now_ms: int, grace_ms: int) -> bool:
     """True when the object was created more than ``grace_ms`` before ``now_ms``."""
     return created_ms < now_ms - grace_ms
+
+
+def same_object(guard: PathGuard, normalized: str | None, info: ObjectInfo) -> bool:
+    """The object the store looked up is the one the proof reasoned about.
+
+    Reachability compares location strings; the store applies its own mapping from strings
+    to objects. The proof holds only when both agree, so the location the store reports for
+    what it found must normalize to the location that was proven unreachable.
+    """
+    return normalized is not None and normalized_or_none(guard, info.path) == normalized
 
 
 def _normalized_set(paths: Collection[str]) -> frozenset[str]:
@@ -147,6 +159,8 @@ def prove(
                 missing.append(path)
                 continue
         reason = _rejection(normalized, allowed, reach, info, age)
+        if reason is None and info is not None and not same_object(guard, normalized, info):
+            reason = REASON_OTHER_OBJECT
         if reason is not None:
             rejected.append(Rejection(path, reason))
         elif info is not None:

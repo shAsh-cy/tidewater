@@ -12,22 +12,17 @@ from typing import Protocol
 
 from tidewater.core.protocols import Clock, Meter, ObjectStore, StoreOp
 from tidewater.core.types import ObjectInfo
+from tidewater.store.location import same_object_key
 
 LIST_PAGE_SIZE = 1000
-
-
-def _clock_key(path: str) -> str:
-    """One key for ``file:///x``, ``file:/x`` and ``/x`` so local forms share a creation time."""
-    if path.startswith("file:"):
-        return "/" + path[len("file:") :].lstrip("/")
-    return path
 
 
 class VirtualClockStore:
     """Reports creation times from an injected clock instead of the inner store's.
 
     Every ``put`` records ``clock.now_ms()``. Objects this store did not see written keep the
-    inner store's time.
+    inner store's time. Times are kept per object, whatever spelling of its location is used
+    (``tidewater.store.location``).
     """
 
     def __init__(self, inner: ObjectStore, clock: Clock) -> None:
@@ -36,11 +31,11 @@ class VirtualClockStore:
         self._created: dict[str, int] = {}
 
     def set_created(self, path: str, created_ms: int) -> None:
-        self._created[_clock_key(path)] = created_ms
+        self._created[same_object_key(path)] = created_ms
 
     def put(self, path: str, data: bytes) -> None:
         self._inner.put(path, data)
-        self._created[_clock_key(path)] = self._clock.now_ms()
+        self._created[same_object_key(path)] = self._clock.now_ms()
 
     def get(self, path: str) -> bytes:
         return self._inner.get(path)
@@ -60,10 +55,10 @@ class VirtualClockStore:
 
     def delete(self, path: str) -> None:
         self._inner.delete(path)
-        self._created.pop(_clock_key(path), None)
+        self._created.pop(same_object_key(path), None)
 
     def _with_virtual_time(self, info: ObjectInfo) -> ObjectInfo:
-        created = self._created.get(_clock_key(info.path))
+        created = self._created.get(same_object_key(info.path))
         return info if created is None else replace(info, created_ms=created)
 
 

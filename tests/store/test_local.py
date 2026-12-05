@@ -5,7 +5,7 @@ import pytest
 
 from tidewater.core.errors import ObjectNotFoundError, PermanentStoreError
 from tidewater.core.protocols import ObjectStore
-from tidewater.store.local import LocalStore, local_fs_path
+from tidewater.store.local import LocalStore, local_fs_path, resolves_in_place
 
 
 def test_local_fs_path_accepts_the_three_local_forms() -> None:
@@ -13,6 +13,8 @@ def test_local_fs_path_accepts_the_three_local_forms() -> None:
     assert local_fs_path("file:/a/b") == "/a/b"
     assert local_fs_path("file:///a/b") == "/a/b"
     assert local_fs_path("file://localhost/a/b") == "/a/b"
+    assert local_fs_path("file:///a//b") == "/a/b"
+    assert local_fs_path("/a///b/") == "/a/b/"
 
 
 @pytest.mark.parametrize("bad", ["relative/x", "file://otherhost/a", "file:relative", "s3://b/k"])
@@ -132,3 +134,56 @@ def test_unreadable_directory_fails_the_listing(tmp_path: Path) -> None:
             store.head(f"{tmp_path}/t/locked/a")
     finally:
         locked.chmod(0o755)
+
+
+def test_list_with_an_unusual_prefix_spelling_yields_file_uris(tmp_path: Path) -> None:
+    store = LocalStore()
+    store.put(f"{tmp_path}/t/a.bin", b"x")
+    assert [info.path for info in store.list(f"file://localhost{tmp_path}//t/")] == [f"file://{tmp_path}/t/a.bin"]
+
+
+def test_delete_through_a_linked_directory_is_refused(tmp_path: Path) -> None:
+    """Security review L2: a link planted inside a table must not redirect a delete."""
+    store = LocalStore()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "precious.txt").write_text("keep")
+    store.put(f"{tmp_path}/w/t/data/a.bin", b"x")
+    (tmp_path / "w" / "t" / "data" / "link").symlink_to(outside)
+    with pytest.raises(PermanentStoreError, match="reached through a link"):
+        store.delete(f"file://{tmp_path}/w/t/data/link/precious.txt")
+    assert (outside / "precious.txt").read_text() == "keep"
+    store.delete(f"{tmp_path}/w/t/data/a.bin")
+    assert not store.exists(f"{tmp_path}/w/t/data/a.bin")
+
+
+def test_deleting_a_linked_file_removes_only_the_link(tmp_path: Path) -> None:
+    store = LocalStore()
+    target = tmp_path / "precious.txt"
+    target.write_text("keep")
+    store.put(f"{tmp_path}/t/a.bin", b"x")
+    (tmp_path / "t" / "filelink").symlink_to(target)
+    store.delete(f"{tmp_path}/t/filelink")
+    assert target.read_text() == "keep"
+    assert not (tmp_path / "t" / "filelink").is_symlink()
+
+
+def test_a_store_root_reached_through_a_link_still_allows_deletes_below_it(tmp_path: Path) -> None:
+    real = tmp_path / "disk"
+    (real / "t").mkdir(parents=True)
+    (tmp_path / "warehouse").symlink_to(real)
+    root = f"file://{tmp_path}/warehouse"
+    confined = LocalStore(root)
+    confined.put(f"{root}/t/a.bin", b"x")
+    confined.delete(f"{root}/t/a.bin")
+    assert not (real / "t" / "a.bin").exists()
+    confined.put(f"{root}/t/b.bin", b"x")
+    with pytest.raises(PermanentStoreError, match="reached through a link"):
+        LocalStore().delete(f"{root}/t/b.bin")
+    # Outside the root the strict rule applies: no linked directory anywhere on the way.
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "c.bin").write_bytes(b"x")
+    confined.delete(f"{tmp_path}/elsewhere/c.bin")
+    assert not (tmp_path / "elsewhere" / "c.bin").exists()
+    assert resolves_in_place(f"{real}/t/b.bin", str(real))
+    assert not resolves_in_place(f"{tmp_path}/other/b.bin", str(real))

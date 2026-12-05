@@ -3,7 +3,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from tidewater.core.errors import PathSafetyError, SafetyAbortError
-from tidewater.iceberg.paths import PathGuard, is_inside, nested_tables, normalize_location
+from tidewater.iceberg.paths import PathGuard, is_inside, nested_tables, normalize_location, unsafe_spelling
 
 
 @pytest.mark.parametrize(
@@ -62,6 +62,15 @@ def test_guard_accepts_locations_inside_the_table() -> None:
         "s3://b/a.parquet",
         "file:///b/t/a.parquet",
         "not-a-location",
+        "s3://b/t/data/a.parquet/",
+        "s3://b/t/data/a.parquet//",
+        "s3://b/t/%2e%2e/other/a",
+        "s3://b/t/%2E%2E/other/a",
+        "s3://b/t/a%2fb",
+        "s3://b/t/a%5Cb",
+        "s3://b/t/a\x00b",
+        "s3://b/t/a\nb",
+        "s3://b/t/a\x7f",
     ],
 )
 def test_guard_refuses_unsafe_locations(bad: str) -> None:
@@ -69,6 +78,16 @@ def test_guard_refuses_unsafe_locations(bad: str) -> None:
     with pytest.raises(PathSafetyError) as raised:
         guard.check(bad)
     assert isinstance(raised.value, SafetyAbortError)
+
+
+def test_unsafe_spelling_names_the_reason() -> None:
+    assert unsafe_spelling("s3://b/t/a.parquet") is None
+    assert unsafe_spelling("s3://b/t/a b%20c.parquet") is None
+    assert unsafe_spelling("s3://b/t/a/") == "ends with a slash, so it names no file"
+    assert unsafe_spelling("s3://b/t/%2e") == "contains a percent-encoded dot or slash"
+    assert unsafe_spelling("s3://b/t/a\tb") == "contains a control character"
+    with pytest.raises(PathSafetyError, match="ends with a slash"):
+        PathGuard("/w/t").check("file:///w/t/data/x.parquet/")
 
 
 def test_prefix_match_is_on_a_segment_boundary() -> None:

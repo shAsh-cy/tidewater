@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import dataclasses
+from typing import cast
+
 from tests.engine.support import DAY1, DAY_MS, Env, rows_on
-from tidewater.core.protocols import StoreOp
-from tidewater.core.types import FileRef
+from tidewater.core.protocols import ObjectStore, StoreOp
+from tidewater.core.types import FileRef, ObjectInfo
 from tidewater.engine.deleter import Deleter, delete_permitted
 from tidewater.engine.proof import (
     REASON_NOT_AUTHORIZED,
+    REASON_OTHER_OBJECT,
     REASON_OUTSIDE,
     REASON_REACHABLE,
     REASON_TOO_YOUNG,
@@ -166,3 +170,41 @@ def test_deleter_needs_allow_delete_except_for_the_runs_own_writes(env: Env) -> 
     own = deleter.delete([orphan], authorized=[orphan], why="uncommitted replacement file", own_writes=True)
     assert own.deleted == (orphan,)
     assert orphan not in env.stored(identifier)
+
+
+def test_a_trailing_slash_alias_of_a_live_file_is_rejected(env: Env) -> None:
+    """Security review H3: the alias normalized to a string no snapshot references, and the
+    local store resolved it to the live file."""
+    identifier, live, _orphan = table(env)
+    for alias in (live.path + "/", live.path + "//", live.path.replace("/data/", "/data/./")):
+        proof = prove(env.ctx(), identifier, [alias], authorized=[alias])
+        assert proof.survivors == ()
+        assert [(r.path, r.reason) for r in proof.rejected] == [(alias, REASON_OUTSIDE)]
+    report = Deleter(env.ctx(allow_delete=True), identifier, "run").delete(
+        [live.path + "/"], authorized=[live.path + "/"], why="test"
+    )
+    assert report.deleted == ()
+    assert env.store.exists(live.path)
+
+
+class AnswersForAnotherObject:
+    """A store that canonicalizes: asked for one location, it reports the object it resolved it to."""
+
+    def __init__(self, inner: ObjectStore, resolved: dict[str, str]) -> None:
+        self._inner = inner
+        self._resolved = resolved
+
+    def head(self, path: str) -> ObjectInfo:
+        return self._inner.head(self._resolved.get(path, path))
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._inner, name)
+
+
+def test_the_object_the_store_reports_must_be_the_one_that_was_proven(env: Env) -> None:
+    identifier, live, orphan = table(env)
+    store = AnswersForAnotherObject(env.store, {orphan: live.path})
+    ctx = dataclasses.replace(env.ctx(), store=cast("ObjectStore", store))
+    proof = prove(ctx, identifier, [orphan], authorized=[orphan])
+    assert proof.survivors == ()
+    assert [(r.path, r.reason) for r in proof.rejected] == [(orphan, REASON_OTHER_OBJECT)]

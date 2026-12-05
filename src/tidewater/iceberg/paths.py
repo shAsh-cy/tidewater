@@ -1,7 +1,9 @@
 """Location normalization and the path safety guard (plan section 3.1).
 
 Locations are compared as strings after normalization. Nothing here touches storage, and
-nothing resolves ``..``: a location that contains it is refused instead.
+nothing resolves ``..``: a location that contains it is refused instead. Parsing is done by
+``tidewater.store.location``, the same parser the stores use, so the guard and the stores
+agree on which strings name the same object (docs/adr/0071).
 """
 
 from __future__ import annotations
@@ -10,12 +12,12 @@ import re
 from collections.abc import Mapping
 
 from tidewater.core.errors import PathSafetyError
+from tidewater.store.location import EQUAL_SCHEMES, parse_location
 
-EQUAL_SCHEMES: Mapping[str, str] = {"s3": "s3", "s3a": "s3", "s3n": "s3"}
-"""Schemes that name the same storage. Each maps to the form used for comparison."""
+__all__ = ["EQUAL_SCHEMES", "PathGuard", "is_inside", "nested_tables", "normalize_location", "unsafe_spelling"]
 
-_SCHEME = re.compile(r"^([A-Za-z][A-Za-z0-9+.\-]*):(.*)$", re.DOTALL)
-_LOCAL_AUTHORITIES = ("", "localhost")
+_ENCODED_SEPARATOR = re.compile(r"%(2e|2f|5c)", re.IGNORECASE)
+_RELATIVE_SEGMENTS = ("..", ".")
 
 
 def normalize_location(path: str) -> str:
@@ -25,36 +27,24 @@ def normalize_location(path: str) -> str:
     become ``s3://b/k``. Other schemes are lowercased and kept. A location that is neither an
     absolute local path nor a URI with a scheme raises PathSafetyError.
     """
-    match = _SCHEME.match(path)
-    if match is None:
-        if not path.startswith("/"):
-            raise PathSafetyError(f"location is not absolute: {path!r}")
-        return "file://" + _collapse_slashes(path)
-    scheme = match.group(1).lower()
-    rest = match.group(2)
-    if scheme == "file":
-        return "file://" + _local_path(path, rest)
-    if not rest.startswith("//"):
-        raise PathSafetyError(f"location has no authority: {path!r}")
-    authority, slash, key = rest[2:].partition("/")
-    if not authority:
-        raise PathSafetyError(f"location has an empty authority: {path!r}")
-    return f"{EQUAL_SCHEMES.get(scheme, scheme)}://{authority}{slash}{key}"
+    return parse_location(path).normalized
 
 
-def _local_path(original: str, rest: str) -> str:
-    if rest.startswith("//"):
-        authority, slash, tail = rest[2:].partition("/")
-        if authority not in _LOCAL_AUTHORITIES:
-            raise PathSafetyError(f"file location with a remote authority: {original!r}")
-        rest = slash + tail
-    if not rest.startswith("/"):
-        raise PathSafetyError(f"file location is not absolute: {original!r}")
-    return _collapse_slashes(rest)
+def unsafe_spelling(path: str) -> str | None:
+    """Why the spelling of a file location cannot be trusted, or None.
 
-
-def _collapse_slashes(path: str) -> str:
-    return re.sub(r"/{2,}", "/", path)
+    A store, a gateway or a filesystem may map such a spelling to another object than the
+    string says: a trailing slash (``x.parquet/`` opens ``x.parquet`` on a filesystem), a
+    control character, or a percent-encoded dot, slash or backslash that a decoding gateway
+    turns into a path separator or a ``..`` segment.
+    """
+    if any(ord(character) < 32 or ord(character) == 127 for character in path):
+        return "contains a control character"
+    if _ENCODED_SEPARATOR.search(path) is not None:
+        return "contains a percent-encoded dot or slash"
+    if path.endswith("/"):
+        return "ends with a slash, so it names no file"
+    return None
 
 
 def _split(normalized: str) -> tuple[str, list[str]]:
@@ -76,7 +66,7 @@ class PathGuard:
     def __init__(self, table_location: str) -> None:
         self._root = normalize_location(table_location).rstrip("/")
         self._origin, root_segments = _split(self._root)
-        if any(segment in ("..", ".") for segment in root_segments):
+        if any(segment in _RELATIVE_SEGMENTS for segment in root_segments):
             raise PathSafetyError(f"table location contains a relative segment: {table_location!r}")
         if not any(root_segments):
             raise PathSafetyError(f"table location is a storage root: {table_location!r}")
@@ -89,8 +79,11 @@ class PathGuard:
         """Return the normalized location, or raise PathSafetyError."""
         normalized = normalize_location(path)
         origin, segments = _split(normalized)
-        if any(segment in ("..", ".") for segment in segments):
+        if any(segment in _RELATIVE_SEGMENTS for segment in segments):
             raise PathSafetyError(f"location contains a relative segment: {path!r}")
+        problem = unsafe_spelling(path)
+        if problem is not None:
+            raise PathSafetyError(f"location {path!r} {problem}")
         if origin != self._origin:
             raise PathSafetyError(f"location {path!r} is on a different authority than the table ({self._origin})")
         if not is_inside(normalized, self._root):
