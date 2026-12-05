@@ -1,0 +1,341 @@
+{
+ "engines": [
+  {
+   "bytes_rewritten": 0.0,
+   "class_a": 0.0,
+   "class_b": 0.0,
+   "data_files_after": 196,
+   "data_files_before": 196,
+   "delete_files_after": 196,
+   "delete_files_before": 196,
+   "dollars_r2": 0.0,
+   "engine": "none",
+   "manifests_after": 2,
+   "query_ms_after": {
+    "max": 117.364628,
+    "median": 85.815945,
+    "min": 82.390466
+   },
+   "query_ms_before": {
+    "max": 117.364628,
+    "median": 85.815945,
+    "min": 82.390466
+   },
+   "status": "ran",
+   "wall_s": {
+    "max": 0.0,
+    "median": 0.0,
+    "min": 0.0
+   }
+  },
+  {
+   "bytes_rewritten": 5406823.0,
+   "class_a": 24.0,
+   "class_b": 1194.0,
+   "data_files_after": 4,
+   "data_files_before": 196,
+   "delete_files_after": 196,
+   "delete_files_before": 196,
+   "dollars_r2": 0.0005378399999999999,
+   "engine": "pyiceberg",
+   "manifests_after": 2,
+   "query_ms_after": {
+    "max": 57.157044,
+    "median": 37.979648,
+    "min": 33.331565
+   },
+   "query_ms_before": {
+    "max": 104.52297899999999,
+    "median": 84.698418,
+    "min": 74.429335
+   },
+   "status": "ran",
+   "wall_s": {
+    "max": 3.95251514,
+    "median": 3.136108338,
+    "min": 3.096789325
+   }
+  },
+  {
+   "bytes_rewritten": 4902967.0,
+   "class_a": 20.0,
+   "class_b": 467.0,
+   "data_files_after": 4,
+   "data_files_before": 196,
+   "delete_files_after": 0,
+   "delete_files_before": 196,
+   "dollars_r2": 0.00025812000000000003,
+   "engine": "tidewater",
+   "manifests_after": 6,
+   "query_ms_after": {
+    "max": 47.05354,
+    "median": 37.475533999999996,
+    "min": 33.503817
+   },
+   "query_ms_before": {
+    "max": 119.58592800000001,
+    "median": 84.624035,
+    "min": 72.38291600000001
+   },
+   "status": "ran",
+   "wall_s": {
+    "max": 4.167891441,
+    "median": 3.327168855,
+    "min": 3.187667235
+   }
+  },
+  {
+   "bytes_rewritten": 5404693.0,
+   "class_a": 21.0,
+   "class_b": 2382.0,
+   "data_files_after": 4,
+   "data_files_before": 196,
+   "delete_files_after": 196,
+   "delete_files_before": 196,
+   "dollars_r2": 0.0009520199999999999,
+   "engine": "zamboni",
+   "manifests_after": 3,
+   "query_ms_after": {
+    "max": 43.548084,
+    "median": 37.277668,
+    "min": 35.041385
+   },
+   "query_ms_before": {
+    "max": 299.006732,
+    "median": 88.462104,
+    "min": 77.686685
+   },
+   "status": "ran",
+   "wall_s": {
+    "max": 16.539444084,
+    "median": 9.231986524,
+    "min": 8.705251946
+   }
+  },
+  {
+   "bytes_rewritten": 3813348.0,
+   "class_a": 8.0,
+   "class_b": 2559.0,
+   "data_files_after": 4,
+   "data_files_before": 196,
+   "delete_files_after": 0,
+   "delete_files_before": 196,
+   "dollars_r2": 0.00095724,
+   "engine": "iceberg-go",
+   "manifests_after": 3,
+   "query_ms_after": {
+    "max": 45.677797999999996,
+    "median": 35.870844,
+    "min": 32.975632000000004
+   },
+   "query_ms_before": {
+    "max": 130.005016,
+    "median": 84.185197,
+    "min": 75.923065
+   },
+   "status": "ran",
+   "wall_s": {
+    "max": 5.928630304,
+    "median": 4.675677265,
+    "min": 4.470157874
+   }
+  },
+  {
+   "engine": "spark",
+   "reason": "Spark is not installed on this machine",
+   "status": "not_run"
+  }
+ ],
+ "generated_at": "2026-12-04T23:46:18Z",
+ "kind": "benchmarks",
+ "machine": {
+  "cores": 6,
+  "cpu": "AMD Ryzen 7 7840HS w/ Radeon 780M Graphics",
+  "disk": "ext4 on /dev/sdd (mounted at /), 910 GiB free",
+  "memory_gb": 11.68,
+  "os": "Linux 6.6.87.2-microsoft-standard-WSL2"
+ },
+ "results": [
+  {
+   "floor": {
+    "max": 1.318076757,
+    "median": 0.818141431,
+    "min": 0.728657192
+   },
+   "id": "rewrite.no_deletes",
+   "label": "Rewrite time per group, no deletes (decode, delete application and encode run in one streaming loop and are one stage)",
+   "met": false,
+   "ratio_to_floor": 1.4861049152759507,
+   "stages": {
+    "cleanup": 2.7099e-05,
+    "commit": 0.058835398,
+    "decode_delete_encode": 1.09775183,
+    "manifest_write": 0.022058046999999997,
+    "plan": 0.00943209,
+    "read": 0.029777965,
+    "upload": 0.068548714,
+    "validate": 0.002387334
+   },
+   "stat": {
+    "max": 1.579798155,
+    "median": 1.215844002,
+    "min": 1.128701924
+   },
+   "suite": "rewrite",
+   "target_ratio": 1.3,
+   "unit": "s"
+  },
+  {
+   "floor": {
+    "max": 53.0,
+    "median": 53.0,
+    "min": 53.0
+   },
+   "id": "rewrite.requests_no_deletes",
+   "label": "Class A plus Class B requests per compaction, no deletes; the floor is the computed minimum",
+   "met": true,
+   "ratio_to_floor": 1.0943396226415094,
+   "stat": {
+    "max": 58.0,
+    "median": 58.0,
+    "min": 58.0
+   },
+   "suite": "rewrite",
+   "target_ratio": 1.5,
+   "unit": "requests"
+  },
+  {
+   "floor": {
+    "max": 0.923483894,
+    "median": 0.75273807,
+    "min": 0.660377837
+   },
+   "id": "rewrite.with_deletes",
+   "label": "Rewrite time per group, every tenth row deleted; the floor copies the same files without deletes (decode, delete application and encode run in one streaming loop and are one stage)",
+   "met": null,
+   "ratio_to_floor": 2.0135345300125445,
+   "stages": {
+    "cleanup": 3.0147e-05,
+    "commit": 0.06579444100000001,
+    "decode_delete_encode": 1.4102562039999997,
+    "manifest_write": 0.02576798,
+    "plan": 0.012176871,
+    "read": 0.036544028,
+    "upload": 0.071503649,
+    "validate": 0.002424939
+   },
+   "stat": {
+    "max": 1.73592492,
+    "median": 1.5156640959999998,
+    "min": 1.449820873
+   },
+   "suite": "rewrite",
+   "target_ratio": null,
+   "unit": "s"
+  },
+  {
+   "floor": {
+    "max": 54.0,
+    "median": 54.0,
+    "min": 54.0
+   },
+   "id": "rewrite.requests_with_deletes",
+   "label": "Class A plus Class B requests per compaction, every tenth row deleted; the floor copies the same files without deletes; the floor is the computed minimum",
+   "met": true,
+   "ratio_to_floor": 1.1851851851851851,
+   "stat": {
+    "max": 64.0,
+    "median": 64.0,
+    "min": 64.0
+   },
+   "suite": "rewrite",
+   "target_ratio": 1.5,
+   "unit": "requests"
+  },
+  {
+   "floor": {
+    "max": 0.340306372,
+    "median": 0.226593919,
+    "min": 0.206706635
+   },
+   "id": "plan.time",
+   "label": "Plan time for compaction over 2000 data files in 88 manifests; the floor reads and decodes every manifest and does nothing else",
+   "met": false,
+   "ratio_to_floor": 1.7993402461961037,
+   "stat": {
+    "max": 0.495049551,
+    "median": 0.407719558,
+    "min": 0.386363166
+   },
+   "suite": "plan",
+   "target_ratio": 1.5,
+   "unit": "s"
+  },
+  {
+   "floor": {
+    "max": 0.5954503,
+    "median": 0.459064165,
+    "min": 0.43603197
+   },
+   "id": "orphans.scan",
+   "label": "Orphan scan over 2373 listed objects (100 orphans found); the floor lists the prefix and reads the reachable set",
+   "met": true,
+   "ratio_to_floor": 1.0721164894236517,
+   "stat": {
+    "max": 0.522686667,
+    "median": 0.492170261,
+    "min": 0.475641046
+   },
+   "suite": "orphans",
+   "target_ratio": 1.3,
+   "unit": "s"
+  },
+  {
+   "floor": null,
+   "id": "memory.rewrite_over_baseline",
+   "label": "Rewrite peak RSS minus baseline peak RSS, in units of the target file size (32 MiB)",
+   "met": false,
+   "ratio_to_floor": null,
+   "stat": {
+    "max": 5.361328125,
+    "median": 5.0675048828125,
+    "min": 4.926513671875
+   },
+   "suite": "memory",
+   "target_ratio": 3.0,
+   "unit": "x target file size"
+  },
+  {
+   "floor": null,
+   "id": "memory.baseline_rss",
+   "label": "Peak RSS of a process that imports and opens the table",
+   "met": null,
+   "ratio_to_floor": null,
+   "stat": {
+    "max": 160.2578125,
+    "median": 160.05859375,
+    "min": 159.69140625
+   },
+   "suite": "memory",
+   "target_ratio": null,
+   "unit": "MiB"
+  },
+  {
+   "floor": null,
+   "id": "memory.rewrite_rss",
+   "label": "Peak RSS of a process that rewrites into 32 MiB files",
+   "met": null,
+   "ratio_to_floor": null,
+   "stat": {
+    "max": 331.7109375,
+    "median": 321.8515625,
+    "min": 317.90625
+   },
+   "suite": "memory",
+   "target_ratio": null,
+   "unit": "MiB"
+  }
+ ],
+ "runs": 5,
+ "schema_version": "1.0"
+}

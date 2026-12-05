@@ -66,16 +66,47 @@ Engine tier: the Tidewater compaction of the engine comparison, with requests co
 the S3 proxy.
 
 <!-- generated:cost-operations -->
-Not generated: `evidence/cost.json` does not exist.
+| Id | Operation | Tier | Class A: predicted / measured / minimum | Class B: predicted / measured / minimum | Free: predicted / measured | Bytes written: predicted / measured | Measured over minimum | Payback (full reads) |
+|---|---|---|---|---|---|---|---|---|
+| `model.compact` | Compaction of every partition | model | 20 / 32 / 12 | 260 / 323 / 172 | 0 / 0 | 8,172,599 / 8,156,308 | 1.93x | 3.19 |
+| `model.dangling` | Dangling-delete removal | model | 3 / 2 / 2 | 12 / 14 / 11 | 0 / 0 | 24,576 / 6,838 | 1.23x | n/a |
+| `model.expire` | Snapshot expiry with file cleanup | model | 0 / 0 / 0 | 27 / 318 / 76 | 0 / 238 | 0 / 0 | 4.18x | n/a |
+| `model.orphans` | Orphan cleanup | model | 1 / 1 / 1 | 7 / 11 / 6 | 5 / 5 | 0 / 0 | 1.71x | n/a |
+| `engine.compact` | Compaction of every partition through the counting S3 proxy | engine | 20 / 20 / 12 | 408 / 467 / 400 | 0 / 0 | 4,815,183 / 4,902,967 | 1.18x | 1.70 |
 <!-- /generated:cost-operations -->
 
 "Measured over minimum" compares Class A plus Class B requests. Byte predictions for
 metadata use an assumed size per manifest, so they differ from measured bytes by design.
 
+Where the requests above the minimum go, from the meter's events by stage for the same
+scenario:
+
+- Compaction: the table has several partitions and each one is a group with its own
+  commit. Every commit reads the manifest list and the manifests again to validate, and
+  sends HEAD requests before its metadata PUTs. The minimum counts one manifest list and one
+  manifest per group.
+- Snapshot expiry: the engine sends one HEAD before every delete, and reads the manifests
+  of the expired snapshots to prove what is unreachable. The minimum counts the manifest
+  reads only. The planner's estimate does not include the HEAD requests, which is why its
+  Class B prediction is far below the measurement.
+- Orphan cleanup: one HEAD before every delete, as for expiry.
+
 ## Coefficients and prediction error
 
 <!-- generated:cost-coefficients -->
-Not generated: `evidence/cost.json` does not exist.
+| Coefficient | Value |
+|---|---|
+| Time to open one data file (ms) | 0.247 |
+| Time to scan one MiB (ms) | 4.82 |
+| R squared of the fit | 0.984 |
+| Class B requests per data file read | 1 |
+| Class A requests per file written | 1 |
+| Average stored bytes per row | 30.9 |
+| Median absolute prediction error, Class A (percent) | 0 |
+| Median absolute prediction error, Class B (percent) | 19.5 |
+| Median absolute prediction error, bytes written (percent) | 0.2 |
+
+Note recorded with the fit: least squares over 15 layouts on local disk, DuckDB full-scan aggregate on one thread, median of 11 scans per layout; fixed term 9.194 ms per query is not part of the two coefficients; local disk understates object-store per-request latency
 <!-- /generated:cost-coefficients -->
 
 The prediction error is the median over the operations above of the absolute percent
@@ -114,7 +145,10 @@ the engine suite has not run, both keep the model's defaults.
 ## Prices
 
 <!-- generated:price-tables -->
-Not generated: `evidence/cost.json` does not exist.
+| Price table | Class A per million (USD) | Class B per million (USD) | Storage per GB-month (USD) | Verified on | Verify before use | Source |
+|---|---|---|---|---|---|---|
+| Cloudflare R2 Standard | 4.50 | 0.36 | 0.015 | 2026-12-04 | no | https://developers.cloudflare.com/r2/pricing/ |
+| Amazon S3 Standard (us-east-1) | 5 | 0.4 | 0.023 | unverified | yes | https://aws.amazon.com/s3/pricing/ |
 <!-- /generated:price-tables -->
 
 Dollar figures on the benchmark pages price fractions of a billing unit and apply no free

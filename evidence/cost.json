@@ -1,0 +1,194 @@
+{
+ "coefficients": {
+  "avg_row_bytes": 30.908330705882353,
+  "fit_r2": 0.9841160175761735,
+  "note": "least squares over 15 layouts on local disk, DuckDB full-scan aggregate on one thread, median of 11 scans per layout; fixed term 9.194 ms per query is not part of the two coefficients; local disk understates object-store per-request latency",
+  "per_file_open_ms": 0.24737505405568708,
+  "per_mb_scan_ms": 4.821624949744661,
+  "requests_per_file_read": 1.0,
+  "requests_per_file_write": 1.0
+ },
+ "generated_at": "2026-12-04T23:46:18Z",
+ "kind": "cost",
+ "operations": [
+  {
+   "id": "model.compact",
+   "label": "Compaction of every partition",
+   "measured": {
+    "bytes_read": 10882061,
+    "bytes_written": 8156308,
+    "class_a": 32,
+    "class_b": 323,
+    "free_ops": 0
+   },
+   "minimum": {
+    "bytes_read": 0,
+    "bytes_written": 0,
+    "class_a": 12,
+    "class_b": 172,
+    "free_ops": 0
+   },
+   "op": "compact",
+   "payback_reads": 3.1874999999999996,
+   "predicted": {
+    "bytes_read": 10849986,
+    "bytes_written": 8172599,
+    "class_a": 20,
+    "class_b": 260,
+    "free_ops": 0
+   },
+   "scenario": "fragmented-deletes",
+   "tier": "model"
+  },
+  {
+   "id": "model.dangling",
+   "label": "Dangling-delete removal",
+   "measured": {
+    "bytes_read": 68777,
+    "bytes_written": 6838,
+    "class_a": 2,
+    "class_b": 14,
+    "free_ops": 0
+   },
+   "minimum": {
+    "bytes_read": 0,
+    "bytes_written": 0,
+    "class_a": 2,
+    "class_b": 11,
+    "free_ops": 0
+   },
+   "op": "dangling",
+   "payback_reads": null,
+   "predicted": {
+    "bytes_read": 98304,
+    "bytes_written": 24576,
+    "class_a": 3,
+    "class_b": 12,
+    "free_ops": 0
+   },
+   "scenario": "fragmented-deletes",
+   "tier": "model"
+  },
+  {
+   "id": "model.expire",
+   "label": "Snapshot expiry with file cleanup",
+   "measured": {
+    "bytes_read": 403122,
+    "bytes_written": 0,
+    "class_a": 0,
+    "class_b": 318,
+    "free_ops": 238
+   },
+   "minimum": {
+    "bytes_read": 0,
+    "bytes_written": 0,
+    "class_a": 0,
+    "class_b": 76,
+    "free_ops": 238
+   },
+   "op": "expire",
+   "payback_reads": null,
+   "predicted": {
+    "bytes_read": 221184,
+    "bytes_written": 0,
+    "class_a": 0,
+    "class_b": 27,
+    "free_ops": 0
+   },
+   "scenario": "fragmented-deletes",
+   "tier": "model"
+  },
+  {
+   "id": "model.orphans",
+   "label": "Orphan cleanup",
+   "measured": {
+    "bytes_read": 27008,
+    "bytes_written": 0,
+    "class_a": 1,
+    "class_b": 11,
+    "free_ops": 5
+   },
+   "minimum": {
+    "bytes_read": 0,
+    "bytes_written": 0,
+    "class_a": 1,
+    "class_b": 6,
+    "free_ops": 5
+   },
+   "op": "orphans",
+   "payback_reads": null,
+   "predicted": {
+    "bytes_read": 57344,
+    "bytes_written": 0,
+    "class_a": 1,
+    "class_b": 7,
+    "free_ops": 5
+   },
+   "scenario": "fragmented-deletes",
+   "tier": "model"
+  },
+  {
+   "id": "engine.compact",
+   "label": "Compaction of every partition through the counting S3 proxy",
+   "measured": {
+    "bytes_read": 7198491,
+    "bytes_written": 4902967,
+    "class_a": 20,
+    "class_b": 467,
+    "free_ops": 0
+   },
+   "minimum": {
+    "bytes_read": 0,
+    "bytes_written": 0,
+    "class_a": 12,
+    "class_b": 400,
+    "free_ops": 0
+   },
+   "op": "compact",
+   "payback_reads": 1.695876288659794,
+   "predicted": {
+    "bytes_read": 5620506,
+    "bytes_written": 4815183,
+    "class_a": 20,
+    "class_b": 408,
+    "free_ops": 0
+   },
+   "scenario": "fragmented-deletes",
+   "tier": "engine"
+  }
+ ],
+ "prediction_error": {
+  "bytes_written_median_abs_pct": 0.1997349781298107,
+  "class_a_median_abs_pct": 0.0,
+  "class_b_median_abs_pct": 19.5046439628483
+ },
+ "price_tables": [
+  {
+   "class_a_per_million": 4.5,
+   "class_b_per_million": 0.36,
+   "free_class_a": 1000000,
+   "free_class_b": 10000000,
+   "free_storage_gb_month": 10.0,
+   "id": "r2",
+   "label": "Cloudflare R2 Standard",
+   "source_url": "https://developers.cloudflare.com/r2/pricing/",
+   "storage_per_gb_month": 0.015,
+   "verified_on": "2026-12-04",
+   "verify_before_use": false
+  },
+  {
+   "class_a_per_million": 5.0,
+   "class_b_per_million": 0.4,
+   "free_class_a": 0,
+   "free_class_b": 0,
+   "free_storage_gb_month": 0.0,
+   "id": "s3",
+   "label": "Amazon S3 Standard (us-east-1)",
+   "source_url": "https://aws.amazon.com/s3/pricing/",
+   "storage_per_gb_month": 0.023,
+   "verified_on": "unverified",
+   "verify_before_use": true
+  }
+ ],
+ "schema_version": "1.0"
+}
