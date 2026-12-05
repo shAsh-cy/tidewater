@@ -57,3 +57,10 @@ set reachable from the metadata after the commit, through the deletion proof (AD
 - Old metadata.json files that leave the metadata log are not deleted by expiry. They become
   orphans and orphan cleanup removes them after the grace window.
 - A table property that is not an integer is a usage error, not a silent default.
+
+## Update
+
+The requirement on the table UUID alone was not enough: a ref created or moved between the
+load and the swap was dropped with its snapshot and its files were deleted. The commit now
+also requires every ref of the loaded metadata to be unchanged, and file cleanup runs only
+when the committed metadata matches the attempt. See ADR 0073.

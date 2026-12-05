@@ -57,6 +57,8 @@ class FileRef:
     for delete applicability (section 3.2). ``partition`` holds the raw partition
     tuple under ``spec_id``; ``partition_path`` is its display form
     (for example ``ts_day=2026-12-01``, or ``""`` when unpartitioned).
+    ``unpartitioned_spec`` is True when the spec has no field or only void transforms; the
+    partition tuple of such a spec can still hold one null per removed field.
     """
 
     path: str
@@ -75,6 +77,7 @@ class FileRef:
     content_size_bytes: int | None = None
     file_format: str = "PARQUET"
     metrics: FileMetrics | None = field(default=None, compare=False, hash=False)
+    unpartitioned_spec: bool = field(default=False, compare=False, hash=False)
 
     @property
     def is_data(self) -> bool:
@@ -155,12 +158,17 @@ class RewriteValidation:
 
     ``group_paths`` are data files being replaced. ``removed_delete_paths`` are delete
     files being dropped; a concurrent commit that removed any of them is a conflict.
+    ``assumed_gone_paths`` are data files that were live at the starting snapshot and that
+    the change takes to be removed since (an earlier commit of the same run rewrote them),
+    which is why a delete that applied to them can be dropped. The commit is a conflict
+    unless each of them was removed after the starting snapshot and not added again.
     """
 
     starting_snapshot_id: int
     group_paths: frozenset[str]
     removed_delete_paths: frozenset[str] = frozenset()
     check_new_deletes: bool = True
+    assumed_gone_paths: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)

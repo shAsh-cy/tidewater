@@ -23,9 +23,9 @@ from tidewater.engine.cost import MetadataShape
 from tidewater.engine.deleter import Deleter, DeleteReport
 from tidewater.engine.outcomes import failed_outcome
 from tidewater.engine.planfile import actions_for
-from tidewater.engine.proof import Reach, normalized_or_none, older_than_grace
+from tidewater.engine.proof import Reach, normalized_or_none, older_than_grace, shared_location_problem
 from tidewater.engine.run import DONE, Step
-from tidewater.iceberg.paths import PathGuard, nested_tables, normalize_location
+from tidewater.iceberg.paths import PathGuard, normalize_location
 from tidewater.iceberg.reachability import ReachableSet, reachable
 
 ACTION_ID = "orphans"
@@ -130,9 +130,9 @@ def safety_problem(
     problem = listing_problem(listing)
     if problem is not None:
         return problem
-    nested = nested_tables(state.metadata.location, ctx.catalog.table_locations(), own_identifier=state.identifier)
-    if nested:
-        return f"the table location nests with the location of: {', '.join(nested)}"
+    shared = shared_location_problem(ctx, state)
+    if shared is not None:
+        return shared
     empty = empty_categories(state, reachable_set)
     if empty:
         return f"the reachable set has no {' and no '.join(empty)}, which this table must have"

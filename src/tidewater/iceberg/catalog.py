@@ -2,11 +2,13 @@
 
 ``commit`` classifies every failure of the catalog call as either a definite conflict
 (CommitConflictError: the catalog rejected the commit, nothing changed) or an ambiguous
-outcome (AmbiguousCommitError: the commit may have been applied).
+outcome (AmbiguousCommitError: the commit may have been applied). A failure it cannot place
+is ambiguous.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 
 import requests.exceptions
@@ -22,7 +24,13 @@ from pyiceberg.exceptions import (
 from pyiceberg.table import Table
 from pyiceberg.table.update import TableRequirement, TableUpdate
 
-from tidewater.core.errors import AmbiguousCommitError, CommitConflictError, StoreError, UsageError
+from tidewater.core.errors import (
+    AmbiguousCommitError,
+    CommitConflictError,
+    StoreError,
+    UntrustedMetadataError,
+    UsageError,
+)
 from tidewater.core.protocols import ObjectStore, TableState
 from tidewater.iceberg import compat
 
@@ -43,6 +51,18 @@ _AMBIGUOUS_ERRORS: tuple[type[Exception], ...] = (
 A store error counts: a catalog may write the new metadata file before or after it swaps
 the pointer, so a failed write does not prove the swap did not happen.
 """
+
+
+_MISSING_SNAPSHOT = re.compile(r"^Snapshot with snapshot id \d+ does not exist")
+
+
+def is_missing_snapshot_error(error: Exception) -> bool:
+    """True for the error PyIceberg raises when an update removes a snapshot that is already gone.
+
+    The update is applied to the current metadata before the pointer is swapped, so nothing
+    changed: a definite conflict (another process expired the same snapshot).
+    """
+    return isinstance(error, ValueError) and _MISSING_SNAPSHOT.match(str(error)) is not None
 
 
 class PyIcebergCatalog:
@@ -68,6 +88,9 @@ class PyIcebergCatalog:
             table = self._catalog.load_table(identifier)
         except NoSuchTableError as err:
             raise UsageError(f"no such table: {identifier}") from err
+        except ValueError as err:
+            # PyIceberg reports metadata it cannot parse or accept as a plain ValueError.
+            raise UntrustedMetadataError(f"{identifier}: the table metadata cannot be loaded: {err}") from err
         self._tables[identifier] = table
         return table
 
@@ -90,9 +113,10 @@ class PyIcebergCatalog:
         except _AMBIGUOUS_ERRORS as err:
             raise AmbiguousCommitError(f"{identifier}: {type(err).__name__}: {err}") from err
         except ValueError as err:
-            if compat.is_stale_sequence_error(err):
+            if compat.is_stale_sequence_error(err) or is_missing_snapshot_error(err):
                 raise CommitConflictError(f"{identifier}: {err}") from err
-            raise
+            # Any other ValueError can come from before the swap or from reading the answer.
+            raise AmbiguousCommitError(f"{identifier}: {type(err).__name__}: {err}") from err
         return TableState(
             identifier=identifier, metadata=response.metadata, metadata_location=response.metadata_location
         )

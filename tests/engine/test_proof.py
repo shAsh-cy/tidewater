@@ -3,7 +3,7 @@ from __future__ import annotations
 import dataclasses
 from typing import cast
 
-from tests.engine.support import DAY1, DAY_MS, Env, rows_on
+from tests.engine.support import DAY1, DAY_MS, SCHEMA, Env, rows_on
 from tidewater.core.protocols import ObjectStore, StoreOp
 from tidewater.core.types import FileRef, ObjectInfo
 from tidewater.engine.deleter import Deleter, delete_permitted
@@ -12,12 +12,14 @@ from tidewater.engine.proof import (
     REASON_OTHER_OBJECT,
     REASON_OUTSIDE,
     REASON_REACHABLE,
+    REASON_SHARED_LOCATION,
     REASON_TOO_YOUNG,
     current_reach,
     is_authorized,
     older_than_grace,
     prove,
     reach_of,
+    shared_location_problem,
     still_unreachable,
 )
 
@@ -208,3 +210,16 @@ def test_the_object_the_store_reports_must_be_the_one_that_was_proven(env: Env) 
     proof = prove(ctx, identifier, [orphan], authorized=[orphan])
     assert proof.survivors == ()
     assert [(r.path, r.reason) for r in proof.rejected] == [(orphan, REASON_OTHER_OBJECT)]
+
+
+def test_no_path_survives_while_another_table_overlaps_the_location(env: Env) -> None:
+    identifier, _live, orphan = table(env)
+    env.raw_catalog.create_table("db.inner", SCHEMA, location=f"{env.location(identifier)}/data/inner")
+    env.meter.reset()
+    proof = prove(env.ctx(), identifier, [orphan], authorized=[orphan], grace_ms=3 * DAY_MS)
+    assert proof.survivors == ()
+    assert [(r.path, r.reason) for r in proof.rejected] == [(orphan, f"{REASON_SHARED_LOCATION}: db.inner")]
+    assert env.meter.counts.get(StoreOp.HEAD, 0) == 0
+    state = env.state(identifier)
+    assert shared_location_problem(env.ctx(), state) == f"{REASON_SHARED_LOCATION}: db.inner"
+    assert shared_location_problem(env.ctx(), env.state("db.inner")) == f"{REASON_SHARED_LOCATION}: {identifier}"

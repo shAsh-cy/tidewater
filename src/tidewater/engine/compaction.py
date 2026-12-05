@@ -94,6 +94,25 @@ def removable_deletes(
     return tuple(sorted(set(applied) - needed))
 
 
+def assumed_gone(
+    index: DeleteIndex, view: TableView, removable: Collection[str], already_rewritten: Collection[str]
+) -> frozenset[str]:
+    """Files this run already rewrote that one of the dropped delete files applied to.
+
+    ``removable_deletes`` did not count them because an earlier group's commit removed them.
+    That holds only while that commit is in the branch, so the committer is told to check it
+    against the head on every attempt (spec review H3).
+    """
+    if not removable or not already_rewritten:
+        return frozenset()
+    dropped = set(removable)
+    return frozenset(
+        file.path
+        for file in view.data_files
+        if file.path in already_rewritten and any(delete.path in dropped for delete in index.deletes_for(file))
+    )
+
+
 def data_directory(state: TableState) -> str:
     configured = state.metadata.properties.get(DATA_PATH_PROPERTY)
     return (configured or f"{state.metadata.location.rstrip('/')}/data").rstrip("/")
@@ -257,6 +276,7 @@ class CompactionOperation:
                     group.writer.write(batch)
             added = group.writer.finish()
             removable = removable_deletes(start.index, start.view, group.inputs, self._rewritten)
+            earlier = assumed_gone(start.index, start.view, removable, self._rewritten)
         except TidewaterError as error:
             return self._failed(position, error)
         group.cache = None
@@ -266,7 +286,12 @@ class CompactionOperation:
             add=added,
             remove=group_paths + removable,
             explicit_sequence=True,
-            validation=RewriteValidation(start.view.snapshot_id or 0, frozenset(group_paths), frozenset(removable)),
+            validation=RewriteValidation(
+                start.view.snapshot_id or 0,
+                frozenset(group_paths),
+                frozenset(removable),
+                assumed_gone_paths=earlier,
+            ),
             summary={OPERATION_PROPERTY: self.op.value, ACTION_ID_PROPERTY: group.action.id},
         )
         return [(Phase.VALIDATE, partial(self._validate, position))]

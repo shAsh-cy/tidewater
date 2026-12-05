@@ -41,8 +41,12 @@ def same_partition(data_file: FileRef, delete_file: FileRef) -> bool:
 
 
 def is_global_delete(delete_file: FileRef) -> bool:
-    """An equality delete written under an unpartitioned spec applies to every partition."""
-    return len(delete_file.partition) == 0
+    """An equality delete written under an unpartitioned spec applies to every partition.
+
+    Unpartitioned is a property of the spec, not of the tuple: a spec whose fields are all
+    void transforms is unpartitioned although its partition tuple holds one null per field.
+    """
+    return delete_file.unpartitioned_spec or len(delete_file.partition) == 0
 
 
 def position_delete_targets(store: ObjectStore, delete_file: FileRef) -> frozenset[str]:

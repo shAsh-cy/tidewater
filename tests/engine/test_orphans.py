@@ -266,7 +266,7 @@ def test_abort_when_another_table_nests_inside_the_location(env: Env) -> None:
     env.clock.advance(GRACE_MS + 1000)
     env.meter.reset()
     _phases, outcome = clean(env, identifier)
-    assert_aborted(env, identifier, outcome, orphans, "nests with the location of: db.inner")
+    assert_aborted(env, identifier, outcome, orphans, "overlaps the location of: db.inner")
 
 
 def test_abort_when_too_large_a_fraction_would_be_deleted(env: Env) -> None:

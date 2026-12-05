@@ -8,6 +8,7 @@ import pytest
 from tests.engine.support import (
     DAY1,
     DAY2,
+    DAY_SPEC,
     SCHEMA,
     Env,
     FailNth,
@@ -24,10 +25,11 @@ from tidewater.core.fakes import InMemoryStore
 from tidewater.core.outcome import OutcomeKind
 from tidewater.core.protocols import StoreOp
 from tidewater.core.types import FileContent, FileRef, OpKind, Phase, SnapshotChange
-from tidewater.engine.compaction import output_partition, replacement_sequence_number
+from tidewater.engine.compaction import assumed_gone, output_partition, replacement_sequence_number
 from tidewater.engine.rolling import RollingWriter, should_roll
 from tidewater.iceberg import compat
-from tidewater.iceberg.datafile import UNPARTITIONED
+from tidewater.iceberg.datafile import UNPARTITIONED, PartitionTarget
+from tidewater.iceberg.delete_index import DeleteIndex
 from tidewater.store.decorators import FaultyStore
 
 GROUP_PHASES = [Phase.READ, Phase.WRITE, Phase.VALIDATE, Phase.COMMIT, Phase.CLEANUP]
@@ -577,3 +579,76 @@ def test_replacement_files_carry_the_starting_sequence_number(env: Env) -> None:
     view = env.view(identifier)
     assert view.sequence_number == 3
     assert replacement_sequence_number(view) == 3
+
+
+def test_a_rollback_between_groups_keeps_the_delete_the_restored_files_need(env: Env) -> None:
+    """Spec review H3: group 2 dropped a global equality delete because group 1 had rewritten
+    the other files it applied to. After a rollback to the starting snapshot those files are
+    live again, and the dropped delete brought key 1 back."""
+    identifier, keys = fragmented(env, files=2)
+    global_delete = env.delete_keys(identifier, [1, 11], env.unpartitioned_spec(identifier))
+    expected = sorted(set(keys) - {1, 11})
+    start = env.head(identifier)
+    run = env.start(identifier, OpKind.COMPACT)
+    step_through(run, Phase.CLEANUP)
+    assert env.head(identifier) != start
+    env.raw_catalog.load_table(identifier).manage_snapshots().rollback_to_snapshot(start).commit()
+
+    _phases, outcome = finish(run)
+
+    second = outcome.groups[1]
+    assert second.kind is OutcomeKind.VALIDATION
+    assert "live again" in second.reason
+    assert [delete.path for delete in env.view(identifier).delete_files] == [global_delete.path]
+    assert env.own_keys(identifier) == expected
+    env.check_readers(identifier, expected, equality_deletes=True)
+
+
+def test_without_a_rollback_the_last_group_drops_the_global_delete(env: Env) -> None:
+    identifier, keys = fragmented(env, files=2)
+    env.delete_keys(identifier, [1, 11], env.unpartitioned_spec(identifier))
+    outcome = env.run(identifier, OpKind.COMPACT)
+    assert outcome.kind is OutcomeKind.COMMITTED
+    assert env.view(identifier).delete_files == ()
+    env.check_readers(identifier, sorted(set(keys) - {1, 11}))
+
+
+def test_assumed_gone_names_the_earlier_files_a_dropped_delete_applied_to(env: Env) -> None:
+    identifier, _keys = fragmented(env, files=2)
+    global_delete = env.delete_keys(identifier, [1, 11], env.unpartitioned_spec(identifier))
+    view = env.view(identifier)
+    index = DeleteIndex(view)
+    first_day = sorted(file.path for file in view.data_files if file.partition_path == "ts_day=2026-12-01")
+    assert assumed_gone(index, view, [global_delete.path], first_day) == frozenset(first_day)
+    assert assumed_gone(index, view, [], first_day) == frozenset()
+    assert assumed_gone(index, view, [global_delete.path], []) == frozenset()
+    assert assumed_gone(index, view, ["some/other/delete"], first_day) == frozenset()
+
+
+def test_a_delete_under_an_all_void_spec_applies_to_every_partition(env: Env) -> None:
+    """Spec review M1, on real metadata: a v1 table whose only partition field was removed
+    and that was then upgraded to v2 has the spec ``ts_day: void``."""
+    env.raw_catalog.create_table("db.v1", SCHEMA, partition_spec=DAY_SPEC, properties={"format-version": "1"})
+    table = env.raw_catalog.load_table("db.v1")
+    with table.update_spec() as update:
+        update.remove_field("ts_day")
+    with env.raw_catalog.load_table("db.v1").transaction() as transaction:
+        transaction.upgrade_table_version(2)
+    void_spec = env.raw_catalog.load_table("db.v1").spec()
+    assert [str(partition_field.transform) for partition_field in void_spec.fields] == ["void"]
+    assert compat.spec_is_unpartitioned(void_spec)
+    assert not compat.spec_is_unpartitioned(DAY_SPEC)
+
+    env.append_day("db.v1", DAY1, [1, 2, 3])
+    env.append_day("db.v1", DAY2, [11, 12])
+    env.delete_keys("db.v1", [1, 11], PartitionTarget(void_spec.spec_id, (None,), ""))
+
+    view = env.view("db.v1")
+    (delete,) = view.delete_files
+    assert delete.partition == (None,)
+    assert delete.unpartitioned_spec
+    assert DeleteIndex(view).dangling() == ()
+    assert env.own_keys("db.v1") == [2, 3, 12]
+    outcome = env.run("db.v1", OpKind.DANGLING)
+    assert outcome.kind is OutcomeKind.NOTHING_TO_DO
+    assert env.own_keys("db.v1") == [2, 3, 12]

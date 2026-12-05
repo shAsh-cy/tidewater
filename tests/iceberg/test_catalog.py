@@ -3,12 +3,24 @@ from typing import Any
 import pytest
 import requests.exceptions
 from pyiceberg.exceptions import CommitFailedException, CommitStateUnknownException, ServerError
-from pyiceberg.table.update import AddSnapshotUpdate, AssertRefSnapshotId, SetPropertiesUpdate
+from pyiceberg.table.update import (
+    AddSnapshotUpdate,
+    AssertRefSnapshotId,
+    RemoveSnapshotsUpdate,
+    SetPropertiesUpdate,
+)
 
 from tests.iceberg.support import DAY1, Env, day_target, rows_on
-from tidewater.core.errors import AmbiguousCommitError, CommitConflictError, TransientStoreError, UsageError
+from tidewater.core.errors import (
+    AmbiguousCommitError,
+    CommitConflictError,
+    TransientStoreError,
+    UntrustedMetadataError,
+    UsageError,
+)
 from tidewater.core.protocols import Catalog
 from tidewater.core.types import SnapshotChange
+from tidewater.iceberg.catalog import is_missing_snapshot_error
 
 
 def assert_ref(snapshot_id: int | None, ref: str = "main") -> AssertRefSnapshotId:
@@ -81,11 +93,17 @@ def test_unknown_outcomes_are_ambiguous(env: Env, monkeypatch: pytest.MonkeyPatc
     assert raised.value.__cause__ is error
 
 
-def test_commit_failed_exception_is_a_conflict_and_other_errors_pass_through(
+def test_commit_failed_exception_is_a_conflict_and_a_value_error_is_classified(
     env: Env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Spec review H1: PyIceberg's plain ValueError left the catalog facade unclassified."""
     identifier = env.create_table()
-    errors: list[Exception] = [CommitFailedException("moved"), ValueError("something else"), KeyError("bug")]
+    errors: list[Exception] = [
+        CommitFailedException("moved"),
+        ValueError("Snapshot with snapshot id 7 does not exist: []"),
+        ValueError("something else"),
+        KeyError("bug"),
+    ]
 
     def failing(*_args: Any, **_kwargs: Any) -> Any:
         raise errors.pop(0)
@@ -93,7 +111,9 @@ def test_commit_failed_exception_is_a_conflict_and_other_errors_pass_through(
     monkeypatch.setattr(env.raw_catalog, "commit_table", failing)
     with pytest.raises(CommitConflictError):
         env.catalog.commit(identifier, (), ())
-    with pytest.raises(ValueError, match="something else"):
+    with pytest.raises(CommitConflictError, match="does not exist"):
+        env.catalog.commit(identifier, (), ())
+    with pytest.raises(AmbiguousCommitError, match="ValueError: something else"):
         env.catalog.commit(identifier, (), ())
     with pytest.raises(KeyError):
         env.catalog.commit(identifier, (), ())
@@ -123,3 +143,29 @@ def test_table_locations_cover_every_namespace(env: Env) -> None:
         second: f"file://{env.root}/warehouse/db/b",
         "other.c": f"file://{env.root}/warehouse/other/c",
     }
+
+
+def test_removing_a_snapshot_that_is_already_gone_is_a_conflict(env: Env) -> None:
+    """The real PyIceberg error, not a scripted one: two expiries race for one snapshot."""
+    identifier = env.create_table()
+    env.append(identifier, rows_on(DAY1, [1]), day_target(DAY1))
+    first = env.state(identifier).metadata.snapshots[0].snapshot_id
+    env.append(identifier, rows_on(DAY1, [2]), day_target(DAY1))
+    removal = (RemoveSnapshotsUpdate.model_validate({"snapshot-ids": [first]}),)
+    env.catalog.commit(identifier, (), removal)
+    with pytest.raises(CommitConflictError, match="does not exist"):
+        env.catalog.commit(identifier, (), removal)
+    assert is_missing_snapshot_error(ValueError("Snapshot with snapshot id 1 does not exist: []"))
+    assert not is_missing_snapshot_error(ValueError("Schema with id 1 does not exist"))
+    assert not is_missing_snapshot_error(KeyError("Snapshot with snapshot id 1 does not exist"))
+
+
+def test_metadata_that_cannot_be_loaded_is_untrusted_metadata(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    identifier = env.create_table()
+
+    def failing(*_args: Any, **_kwargs: Any) -> Any:
+        raise ValueError("1 validation error for TableMetadataV2")
+
+    monkeypatch.setattr(env.raw_catalog, "load_table", failing)
+    with pytest.raises(UntrustedMetadataError, match="cannot be loaded: 1 validation error"):
+        env.catalog.load(identifier)

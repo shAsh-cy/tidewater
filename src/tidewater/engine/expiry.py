@@ -1,7 +1,8 @@
 """Snapshot expiry with file cleanup (plan section 3.5, docs/adr/0023).
 
 Selection is a pure function of the table metadata, the clock and the config. The removal
-is one metadata-only commit. Files are cleaned up only after that commit succeeded, from
+is one metadata-only commit that requires every ref to be where the selection saw it. Files
+are cleaned up only after that commit succeeded and matches the attempt, from
 the committed metadata: exactly the files the expired snapshots referenced that nothing
 references any more.
 """
@@ -15,7 +16,14 @@ from dataclasses import dataclass
 from pyiceberg.table.metadata import TableMetadata
 from pyiceberg.table.refs import SnapshotRef, SnapshotRefType
 from pyiceberg.table.snapshots import Snapshot
-from pyiceberg.table.update import AssertTableUUID, RemoveSnapshotRefUpdate, RemoveSnapshotsUpdate, TableUpdate
+from pyiceberg.table.update import (
+    AssertRefSnapshotId,
+    AssertTableUUID,
+    RemoveSnapshotRefUpdate,
+    RemoveSnapshotsUpdate,
+    TableRequirement,
+    TableUpdate,
+)
 
 from tidewater.core.errors import TidewaterError, UsageError
 from tidewater.core.outcome import GroupOutcome, Outcome, OutcomeKind
@@ -34,6 +42,7 @@ from tidewater.engine.run import DONE, Step
 from tidewater.iceberg.committer import MetadataChange
 from tidewater.iceberg.metadata import MAIN_BRANCH
 from tidewater.iceberg.reachability import snapshot_reachable
+from tidewater.store.location import same_object_key
 
 PROPERTY_MAX_SNAPSHOT_AGE = "history.expire.max-snapshot-age-ms"
 PROPERTY_MIN_SNAPSHOTS = "history.expire.min-snapshots-to-keep"
@@ -186,6 +195,45 @@ def removal_updates(selection: Selection) -> tuple[TableUpdate, ...]:
     return tuple(updates)
 
 
+def ref_requirements(metadata: TableMetadata) -> tuple[TableRequirement, ...]:
+    """Every ref of the loaded metadata must still point where the selection saw it.
+
+    The catalog applies the removal to whatever metadata is current at the swap, and removing
+    a snapshot also removes every ref that points at it. With these requirements a ref that
+    moved since the load (an append, a rollback, a tag moved onto an old snapshot) is a
+    definite conflict, and the retry selects again from the fresh metadata.
+    """
+    return tuple(
+        AssertRefSnapshotId.model_validate({"ref": name, "snapshot-id": ref.snapshot_id})
+        for name, ref in sorted(metadata.refs.items())
+    )
+
+
+def commit_surprise(before: TableState, selection: Selection, after: TableState) -> str | None:
+    """Why the committed metadata is not the selection applied to the loaded metadata, or None.
+
+    A ref created under a new name between the load and the swap is covered by no
+    requirement; when it points at an expired snapshot the catalog drops it with the
+    snapshot, and afterwards nothing in the refs shows it was there. The metadata log does:
+    the committed metadata names the file it replaced, and that must be the file the
+    selection was made from. Otherwise the files of the expired snapshots are not deleted.
+    """
+    if MAIN_BRANCH in before.metadata.refs and MAIN_BRANCH not in after.metadata.refs:
+        return f"the {MAIN_BRANCH} branch is gone after the commit"
+    expected = {
+        name: ref.snapshot_id for name, ref in before.metadata.refs.items() if name not in selection.removed_refs
+    }
+    found = {name: ref.snapshot_id for name, ref in after.metadata.refs.items()}
+    if found != expected:
+        changed = sorted(name for name in expected.keys() | found.keys() if expected.get(name) != found.get(name))
+        return f"refs differ from the attempt after the commit: {', '.join(changed)}"
+    log = after.metadata.metadata_log
+    replaced = log[-1].metadata_file if log else None
+    if replaced is None or same_object_key(replaced) != same_object_key(before.metadata_location):
+        return "the commit was applied to other metadata than the selection was made from"
+    return None
+
+
 def describe(selection: Selection) -> str:
     return f"{len(selection.expired)} snapshot(s) to expire, {len(selection.removed_refs)} ref(s) to remove"
 
@@ -235,6 +283,7 @@ class ExpiryOperation:
         self._selection = Selection()
         self._attempted: tuple[TableState, Selection] | None = None
         self._after: TableState | None = None
+        self._surprise: str | None = None
         self._unreachable: tuple[str, ...] = ()
         self._report = DeleteReport()
         self._result: Outcome | None = None
@@ -269,7 +318,8 @@ class ExpiryOperation:
         if current.empty:
             return None
         self._attempted = (state, current)
-        return (AssertTableUUID(uuid=state.metadata.table_uuid),), removal_updates(current)
+        requirements = (AssertTableUUID(uuid=state.metadata.table_uuid), *ref_requirements(state.metadata))
+        return requirements, removal_updates(current)
 
     def _commit(self) -> Sequence[Step]:
         result = self._ctx.committer().commit_metadata(self._identifier, self._build, operation=self.op.value)
@@ -277,7 +327,8 @@ class ExpiryOperation:
             self._attempted = None
             return DONE
         self._after = result.state
-        selection = self._attempted[1]
+        before, selection = self._attempted
+        self._surprise = commit_surprise(before, selection, result.state)
         now_ms = self._ctx.clock.now_ms()
         records = [AuditRecord(now_ms, self._run_id, ACTION_REMOVE_REF, name) for name in selection.removed_refs]
         records += [
@@ -288,7 +339,7 @@ class ExpiryOperation:
         return [(Phase.CLEANUP, self._cleanup)]
 
     def _cleanup(self) -> Sequence[Step]:
-        if self._attempted is None or self._after is None:
+        if self._attempted is None or self._after is None or self._surprise is not None:
             return DONE
         before, selection = self._attempted
         expired_reach = snapshot_reachable(before, self._ctx.store, selection.expired)
@@ -312,7 +363,7 @@ class ExpiryOperation:
                 planned_actions=1,
             )
         selection = self._attempted[1]
-        kind, reason = _summary(selection, self._report)
+        kind, reason = _summary(selection, self._report, self._surprise)
         return Outcome(
             op=self.op,
             kind=kind,
@@ -325,8 +376,10 @@ class ExpiryOperation:
         )
 
 
-def _summary(selection: Selection, report: DeleteReport) -> tuple[OutcomeKind, str]:
+def _summary(selection: Selection, report: DeleteReport, surprise: str | None = None) -> tuple[OutcomeKind, str]:
     done = f"expired {len(selection.expired)} snapshot(s), removed {len(selection.removed_refs)} ref(s)"
+    if surprise is not None:
+        return OutcomeKind.SAFETY_ABORT, f"{done}; file cleanup aborted, no file was deleted: {surprise}"
     if report.rejected:
         return OutcomeKind.SAFETY_ABORT, f"{done}; file cleanup aborted: {report.rejection_summary()}"
     if report.would_delete:

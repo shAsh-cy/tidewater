@@ -1,22 +1,28 @@
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 from pyiceberg.table.refs import SnapshotRef
+from pyiceberg.table.update import AssertRefSnapshotId, RemoveSnapshotsUpdate, SetPropertiesUpdate
 
-from tests.engine.support import DAY1, HOUR_MS, Env, ScriptedCatalog, finish, rows_on, step_through
+from tests.engine.support import DAY1, HOUR_MS, SCHEMA, Env, ScriptedCatalog, finish, rows_on, step_through
 from tidewater.core.errors import TransientStoreError, UsageError
 from tidewater.core.outcome import OutcomeKind
-from tidewater.core.protocols import StoreOp
+from tidewater.core.protocols import StoreOp, TableState
 from tidewater.core.types import FileRef, OpKind, Phase, SnapshotChange
 from tidewater.engine.config import EngineConfig
 from tidewater.engine.expiry import (
     Policy,
     Selection,
     branch_retained,
+    commit_surprise,
     newly_unreachable,
     older_than,
     policy_for,
     ref_expired,
+    ref_requirements,
+    removal_updates,
     select,
 )
 from tidewater.iceberg.reachability import reachable
@@ -355,3 +361,143 @@ def test_a_store_failure_in_cleanup_is_reported_after_the_expiry(env: Env) -> No
     assert outcome.reason.startswith("snapshots were expired, then file cleanup failed")
     assert len(env.snapshot_ids(identifier)) == 1
     env.check_readers(identifier, [1, 2, 3, 4, 5])
+
+
+def test_expiry_on_a_table_sharing_another_tables_location_deletes_no_file(env: Env) -> None:
+    """Security review H2: a table created at another table's location names the other
+    table's live file in one snapshot and drops it in the next. Expiry then found the file
+    inside "its" location and unreachable from its own metadata, and deleted it."""
+    victim = env.create_table("victim", partitioned=False)
+    live = env.append(victim, rows_on(DAY1, [1, 2, 3]))
+    env.raw_catalog.create_table("db.shadow", SCHEMA, location=env.location(victim), properties={"format-version": "2"})
+    env.commit("db.shadow", SnapshotChange(operation="append", add=(live,)))
+    own = env.data_file("db.shadow", rows_on(DAY1, [9]))
+    env.commit("db.shadow", SnapshotChange(operation="overwrite", add=(own,), remove=(live.path,)))
+    env.clock.advance(10 * 24 * HOUR_MS)
+    stored = env.stored(victim)
+    env.meter.reset()
+
+    outcome = env.run("db.shadow", OpKind.EXPIRE, env.ctx(allow_delete=True))
+
+    assert outcome.kind is OutcomeKind.SAFETY_ABORT
+    assert "expired 1 snapshot(s)" in outcome.reason
+    assert "overlaps the location of: db.victim" in outcome.reason
+    assert outcome.files_deleted == ()
+    assert env.meter.counts.get(StoreOp.DELETE, 0) == 0
+    assert stored <= env.stored(victim)
+    assert len(env.snapshot_ids("db.shadow")) == 1
+    env.check_readers(victim, [1, 2, 3])
+
+
+# --- races between the load and the swap (spec review H1) ---------------------------------
+
+
+def test_a_tag_created_between_load_and_swap_stops_the_file_cleanup(env: Env) -> None:
+    """A new ref name is covered by no requirement. The catalog drops the tag with its
+    snapshot; the files that snapshot needs must stay."""
+    identifier, files = rewritten_history(env)
+    ids = env.snapshot_ids(identifier)
+    before = env.stored(identifier)
+    catalog = ScriptedCatalog(env.catalog, [lambda: env.tag(identifier, ids[1], "audit")])
+    env.meter.reset()
+
+    outcome = env.run(identifier, OpKind.EXPIRE, env.ctx(catalog=catalog), older_than_ms=0, allow_delete=True)
+
+    assert outcome.kind is OutcomeKind.SAFETY_ABORT
+    assert "no file was deleted" in outcome.reason
+    assert "applied to other metadata than the selection was made from" in outcome.reason
+    assert outcome.files_deleted == ()
+    assert env.meter.counts.get(StoreOp.DELETE, 0) == 0
+    assert before <= env.stored(identifier)
+    assert files["a"].path in env.stored(identifier)
+
+
+def test_a_rollback_of_main_between_load_and_swap_is_a_conflict_and_main_survives(env: Env) -> None:
+    identifier, files = rewritten_history(env)
+    ids = env.snapshot_ids(identifier)
+
+    def rollback() -> None:
+        env.raw_catalog.load_table(identifier).manage_snapshots().rollback_to_snapshot(ids[1]).commit()
+
+    catalog = ScriptedCatalog(env.catalog, [rollback])
+    outcome = env.run(identifier, OpKind.EXPIRE, env.ctx(catalog=catalog), older_than_ms=0, allow_delete=True)
+
+    assert catalog.commit_calls == 2
+    assert outcome.kind is OutcomeKind.COMMITTED
+    state = env.state(identifier)
+    assert state.metadata.refs["main"].snapshot_id == ids[1]
+    assert ids[1] in env.snapshot_ids(identifier)
+    assert {files["a"].path, files["b"].path} <= env.stored(identifier)
+    env.check_readers(identifier, [1, 2, 3, 4])
+
+
+def test_a_moved_tag_between_load_and_swap_is_a_conflict_and_keeps_its_snapshot(env: Env) -> None:
+    identifier, ids = history(env)
+    env.tag(identifier, ids[3], "release")
+
+    def move_tag() -> None:
+        table = env.raw_catalog.load_table(identifier)
+        table.manage_snapshots().remove_tag("release").create_tag(ids[0], "release").commit()
+
+    catalog = ScriptedCatalog(env.catalog, [move_tag])
+    outcome = env.run(identifier, OpKind.EXPIRE, env.ctx(catalog=catalog), older_than_ms=0, allow_delete=True)
+
+    assert catalog.commit_calls == 2
+    assert outcome.kind is OutcomeKind.COMMITTED
+    assert env.state(identifier).metadata.refs["release"].snapshot_id == ids[0]
+    assert set(env.snapshot_ids(identifier)) == {ids[0], ids[3]}
+    assert env.own_keys(identifier, ids[0]) == [0]
+
+
+def test_a_snapshot_expired_by_another_process_is_a_conflict_not_a_raw_error(env: Env) -> None:
+    identifier, ids = history(env)
+
+    def other_expiry() -> None:
+        env.catalog.commit(identifier, (), (RemoveSnapshotsUpdate.model_validate({"snapshot-ids": [ids[0]]}),))
+
+    catalog = ScriptedCatalog(env.catalog, [other_expiry])
+    outcome = env.run(identifier, OpKind.EXPIRE, env.ctx(catalog=catalog), older_than_ms=0, allow_delete=True)
+
+    assert catalog.commit_calls == 2
+    assert outcome.kind is OutcomeKind.COMMITTED
+    assert "expired 2 snapshot(s)" in outcome.reason
+    assert env.snapshot_ids(identifier) == [ids[3]]
+    env.check_readers(identifier, [0, 1, 2, 3])
+
+
+def test_every_ref_of_the_loaded_state_is_required_to_be_unchanged(env: Env) -> None:
+    identifier, ids = history(env)
+    env.tag(identifier, ids[1], "keep")
+    requirements = ref_requirements(env.state(identifier).metadata)
+    assert [(r.ref, r.snapshot_id) for r in requirements if isinstance(r, AssertRefSnapshotId)] == [
+        ("keep", ids[1]),
+        ("main", ids[3]),
+    ]
+
+
+def test_commit_surprise_names_what_differs(env: Env) -> None:
+    identifier, ids = history(env)
+    env.tag(identifier, ids[0], "old")
+    before = env.state(identifier)
+    selection = Selection(expired=(ids[0],), removed_refs=("old",))
+    after = env.catalog.commit(identifier, (), removal_updates(selection))
+    assert commit_surprise(before, selection, after) is None
+
+    def with_refs(refs: dict[str, SnapshotRef]) -> TableState:
+        return dataclasses.replace(after, metadata=after.metadata.model_copy(update={"refs": refs}))
+
+    main = after.metadata.refs["main"]
+    assert commit_surprise(before, selection, with_refs({})) == "the main branch is gone after the commit"
+    moved = main.model_copy(update={"snapshot_id": ids[2]})
+    assert commit_surprise(before, selection, with_refs({"main": moved})) == (
+        "refs differ from the attempt after the commit: main"
+    )
+    assert commit_surprise(before, Selection(expired=(ids[0],)), after) == (
+        "refs differ from the attempt after the commit: old"
+    )
+    later = env.catalog.commit(identifier, (), (SetPropertiesUpdate(updates={"a": "b"}),))
+    assert commit_surprise(before, selection, later) == (
+        "the commit was applied to other metadata than the selection was made from"
+    )
+    no_log = dataclasses.replace(after, metadata=after.metadata.model_copy(update={"metadata_log": []}))
+    assert commit_surprise(before, selection, no_log) is not None

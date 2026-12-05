@@ -4,7 +4,8 @@ A path survives only if it is (1) inside the table location, (2) in the plan or 
 run's own candidate list, (3) unreachable from the table metadata as re-read now, and
 (4) for orphans, older than the grace window against the clock now. A plan, a listing or an
 earlier phase never authorizes a delete by itself. The object the store reports for the
-path must be the one these conditions were checked for.
+path must be the one these conditions were checked for. And no path survives while the
+table location overlaps the location of another table in the catalog.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from tidewater.core.errors import ObjectNotFoundError, PathSafetyError
 from tidewater.core.protocols import TableState
 from tidewater.core.types import ObjectInfo
 from tidewater.engine.context import EngineContext
-from tidewater.iceberg.paths import PathGuard, normalize_location
+from tidewater.iceberg.paths import PathGuard, nested_tables, normalize_location
 from tidewater.iceberg.reachability import reachable
 
 REASON_OUTSIDE = "outside the table location"
@@ -24,6 +25,7 @@ REASON_NOT_AUTHORIZED = "not in the plan or the run's candidate list"
 REASON_REACHABLE = "reachable from the current table metadata"
 REASON_TOO_YOUNG = "younger than the grace window"
 REASON_OTHER_OBJECT = "the store answered for another object than the location names"
+REASON_SHARED_LOCATION = "the table location overlaps the location of"
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +88,20 @@ def older_than_grace(created_ms: int, now_ms: int, grace_ms: int) -> bool:
     return created_ms < now_ms - grace_ms
 
 
+def shared_location_problem(ctx: EngineContext, state: TableState) -> str | None:
+    """Why nothing under this table location may be deleted, or None.
+
+    The confinement root is the table's own location, which is metadata and therefore
+    untrusted. When it equals, contains or lies inside the location of another table of the
+    catalog, "inside the table location and unreachable from this table" says nothing about
+    the other table's live files, so no path passes. Only tables of the same catalog are seen.
+    """
+    nested = nested_tables(state.metadata.location, ctx.catalog.table_locations(), own_identifier=state.identifier)
+    if not nested:
+        return None
+    return f"{REASON_SHARED_LOCATION}: {', '.join(nested)}"
+
+
 def same_object(guard: PathGuard, normalized: str | None, info: ObjectInfo) -> bool:
     """The object the store looked up is the one the proof reasoned about.
 
@@ -144,6 +160,9 @@ def prove(
         return Proof()
     state, reach = current_reach(ctx, identifier, hint)
     guard = PathGuard(state.metadata.location)
+    shared = shared_location_problem(ctx, state)
+    if shared is not None:
+        return Proof(rejected=tuple(Rejection(path, shared) for path in paths))
     allowed = _normalized_set(authorized)
     age = (ctx.clock.now_ms(), grace_ms) if grace_ms is not None else None
     survivors: list[ObjectInfo] = []

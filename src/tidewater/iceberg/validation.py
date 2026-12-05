@@ -2,10 +2,13 @@
 
 Between the starting snapshot and the head, no snapshot may have (a) removed a file the work
 depends on, or (b) added a position delete file or deletion vector that targets a file of
-the rewrite group. Appends and equality deletes are not conflicts.
+the rewrite group. Appends and equality deletes are not conflicts. And (c) every file the
+change assumes an earlier commit removed must still be removed at the head.
 """
 
 from __future__ import annotations
+
+from collections.abc import Sequence
 
 from tidewater.core.errors import ValidationConflictError
 from tidewater.core.protocols import ObjectStore, TableState
@@ -72,6 +75,29 @@ def check_no_new_position_deletes(delta: SnapshotDelta, validation: RewriteValid
             )
 
 
+def check_assumed_gone(deltas: Sequence[SnapshotDelta], validation: RewriteValidation, head_snapshot_id: int) -> None:
+    """Conflict unless every assumed-gone file was removed since the start and not added again.
+
+    The files were live at the starting snapshot. They are not live at the head exactly when
+    a snapshot between the two removed them and no later one added them back. A branch
+    rolled back to the starting snapshot has no snapshot in between, so nothing is gone.
+    """
+    if not validation.assumed_gone_paths:
+        return
+    gone: set[str] = set()
+    for delta in deltas:
+        gone.update(validation.assumed_gone_paths.intersection(delta.removed))
+        gone.difference_update([added.path for added in delta.added])
+    live = sorted(validation.assumed_gone_paths - gone)
+    if live:
+        raise ValidationConflictError(
+            f"{len(live)} file(s) an earlier commit of this run removed are live again in snapshot "
+            f"{head_snapshot_id}; the delete files this change drops still apply to them",
+            conflicting_snapshot_id=head_snapshot_id,
+            paths=tuple(live),
+        )
+
+
 def check_rewrite(
     state: TableState,
     store: ObjectStore,
@@ -90,3 +116,4 @@ def check_rewrite(
         check_no_removed_files(delta, validation)
         if validation.check_new_deletes:
             check_no_new_position_deletes(delta, validation, store)
+    check_assumed_gone(deltas, validation, head_snapshot_id)

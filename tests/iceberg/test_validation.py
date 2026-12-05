@@ -10,6 +10,7 @@ from tidewater.iceberg.datafile import write_position_delete_file
 from tidewater.iceberg.metadata import SnapshotDelta
 from tidewater.iceberg.validation import (
     bounds_may_include,
+    check_assumed_gone,
     check_no_new_position_deletes,
     check_no_removed_files,
     check_rewrite,
@@ -129,3 +130,27 @@ def test_check_rewrite_reports_the_first_conflicting_snapshot(env: Env) -> None:
     with pytest.raises(ValidationConflictError) as raised:
         check_rewrite(state, env.store, replace(validation, check_new_deletes=False), removal.snapshot_id)
     assert raised.value.conflicting_snapshot_id == removal.snapshot_id
+
+
+def data_file(path: str) -> FileRef:
+    return FileRef(path, FileContent.DATA, 0, (), "", 1, 1, 1)
+
+
+def test_an_assumed_gone_file_must_have_been_removed_and_not_added_again() -> None:
+    """Spec review H3: a delete was dropped because an earlier commit removed the files it
+    applied to, without checking that this commit is still in the branch."""
+    validation = RewriteValidation(1, frozenset({C}), assumed_gone_paths=frozenset({A, B}))
+    check_assumed_gone([delta(removed=(A,)), delta(removed=(B,))], validation, 9)
+    check_assumed_gone([], RewriteValidation(1, frozenset({C})), 9)
+    with pytest.raises(ValidationConflictError) as rolled_back:
+        check_assumed_gone([], validation, 1)
+    assert rolled_back.value.paths == (A, B)
+    assert rolled_back.value.conflicting_snapshot_id == 1
+    with pytest.raises(ValidationConflictError) as partly:
+        check_assumed_gone([delta(removed=(A,))], validation, 9)
+    assert partly.value.paths == (B,)
+    with pytest.raises(ValidationConflictError) as added_again:
+        check_assumed_gone([delta(removed=(A, B)), delta(added=(data_file(A),))], validation, 9)
+    assert added_again.value.paths == (A,)
+    # Removed again after it came back: gone.
+    check_assumed_gone([delta(removed=(A, B)), delta(added=(data_file(A),)), delta(removed=(A,))], validation, 9)

@@ -219,3 +219,31 @@ def test_position_delete_targets_reads_the_distinct_paths() -> None:
         store, "mem://t/data/pd.parquet", {"mem://t/data/b.parquet": [5, 1], "mem://t/data/a.parquet": [0]}
     )
     assert position_delete_targets(store, ref) == frozenset({"mem://t/data/a.parquet", "mem://t/data/b.parquet"})
+
+
+def test_an_equality_delete_under_an_all_void_spec_is_global() -> None:
+    """Spec review M1: globality was read from an empty partition tuple. A spec whose fields
+    were all removed on a v1 table keeps one void field, and its tuple is ``(None,)``."""
+    old_file = data("old.parquet", seq=1, partition=P1, spec_id=0)
+    void_delete = FileRef(
+        "s3://b/t/data/eq.parquet",
+        FileContent.EQUALITY_DELETES,
+        1,
+        (None,),
+        "",
+        1,
+        50,
+        5,
+        equality_ids=(1,),
+        unpartitioned_spec=True,
+    )
+    assert is_global_delete(void_delete)
+    index = DeleteIndex(view([old_file], [void_delete]))
+    assert index.deletes_for(old_file) == (void_delete,)
+    assert index.dangling() == ()
+    # A null partition value of a real partition field is not global.
+    null_partition = FileRef(
+        "s3://b/t/data/eq2.parquet", FileContent.EQUALITY_DELETES, 0, (None,), "p", 1, 50, 5, equality_ids=(1,)
+    )
+    assert not is_global_delete(null_partition)
+    assert DeleteIndex(view([old_file], [null_partition])).deletes_for(old_file) == ()

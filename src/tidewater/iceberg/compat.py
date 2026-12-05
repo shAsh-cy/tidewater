@@ -63,11 +63,12 @@ from pyiceberg.table.metadata import TableMetadata, new_table_metadata
 from pyiceberg.table.snapshots import Operation, Snapshot, Summary
 from pyiceberg.table.sorting import UNSORTED_SORT_ORDER
 from pyiceberg.table.update import AddSnapshotUpdate, update_table_metadata
+from pyiceberg.transforms import VoidTransform
 from pyiceberg.typedef import Properties, Record, TableVersion
 from pyiceberg.types import LongType, NestedField, StringType, StructType
 from pyroaring import BitMap
 
-from tidewater.core.errors import EnvironmentProblemError, RefusedError, UsageError
+from tidewater.core.errors import EnvironmentProblemError, RefusedError, UntrustedMetadataError, UsageError
 from tidewater.core.fakes import InMemoryStore
 from tidewater.core.protocols import ObjectStore
 from tidewater.core.types import FileContent, FileMetrics, FileRef
@@ -148,9 +149,28 @@ def _metrics_of(data_file: DataFile) -> FileMetrics:
     )
 
 
+def spec_is_unpartitioned(spec: PartitionSpec) -> bool:
+    """True when the spec partitions nothing: no field, or every transform is void.
+
+    Removing a partition field from a v1 table leaves the field in place with a void
+    transform, and the spec keeps it after an upgrade to v2. The Java reference
+    (``PartitionSpec.isUnpartitioned``) treats such a spec as unpartitioned.
+    """
+    return all(isinstance(partition_field.transform, VoidTransform) for partition_field in spec.fields)
+
+
 def file_ref_from_entry(entry: ManifestEntry, spec: PartitionSpec, schema: Schema) -> FileRef:
-    """Convert a manifest entry whose sequence numbers were already inherited."""
+    """Convert a manifest entry whose sequence numbers were already inherited.
+
+    An entry that still has no data sequence number could not inherit one (it was not added
+    by its manifest, and the manifest is not from a v1 table). Reading that as 0 would make
+    every equality delete apply to the file, so it is refused.
+    """
     data_file = entry.data_file
+    if entry.sequence_number is None:
+        raise UntrustedMetadataError(
+            f"manifest entry {data_file.file_path} has no data sequence number and cannot inherit one"
+        )
     return FileRef(
         path=data_file.file_path,
         content=content_of(data_file),
@@ -159,7 +179,7 @@ def file_ref_from_entry(entry: ManifestEntry, spec: PartitionSpec, schema: Schem
         partition_path=partition_path(spec, schema, data_file.partition),
         record_count=data_file.record_count,
         size_bytes=data_file.file_size_in_bytes,
-        data_sequence_number=entry.sequence_number if entry.sequence_number is not None else 0,
+        data_sequence_number=entry.sequence_number,
         file_sequence_number=entry.file_sequence_number,
         added_snapshot_id=entry.snapshot_id,
         equality_ids=tuple(data_file.equality_ids or ()),
@@ -168,6 +188,7 @@ def file_ref_from_entry(entry: ManifestEntry, spec: PartitionSpec, schema: Schem
         content_size_bytes=_optional_slot(data_file, "content_size_in_bytes"),
         file_format=str(data_file.file_format.value),
         metrics=_metrics_of(data_file),
+        unpartitioned_spec=spec_is_unpartitioned(spec),
     )
 
 

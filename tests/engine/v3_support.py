@@ -101,7 +101,10 @@ class MemoryCatalog:
         self.version += 1
         location = f"{self.state.metadata.location}/metadata/v{self.version}.metadata.json"
         self.store.put(location, b"{}")
-        metadata = update_table_metadata(self.state.metadata, tuple(updates))
+        # Like a real catalog, record the metadata file this commit replaces in the metadata log.
+        metadata = update_table_metadata(
+            self.state.metadata, tuple(updates), metadata_location=self.state.metadata_location
+        )
         self.state = TableState(identifier=identifier, metadata=metadata, metadata_location=location)
         return self.state
 

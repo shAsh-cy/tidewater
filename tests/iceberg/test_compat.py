@@ -5,7 +5,7 @@ from pyiceberg.partitioning import UNPARTITIONED_PARTITION_SPEC
 from pyiceberg.typedef import Record
 
 from tests.iceberg.support import DAY1, DAY_SPEC, SCHEMA, Env, arrow_rows, day_target, rows_on
-from tidewater.core.errors import EnvironmentProblemError, RefusedError, UsageError
+from tidewater.core.errors import EnvironmentProblemError, RefusedError, UntrustedMetadataError, UsageError
 from tidewater.core.fakes import InMemoryStore
 from tidewater.core.protocols import StoreOp
 from tidewater.core.types import FileContent, FileMetrics, FileRef
@@ -199,3 +199,24 @@ def test_empty_deletion_vector_decodes_to_nothing() -> None:
 def test_deletion_vector_round_trip(positions: set[int]) -> None:
     decoded = compat.deletion_vector_positions(compat.encode_deletion_vector(positions)).to_pylist()
     assert decoded == sorted(positions)
+
+
+def test_an_entry_that_cannot_inherit_a_sequence_number_is_refused() -> None:
+    """Spec review L5: such an entry read as sequence number 0, and every equality delete
+    then applied to it."""
+    store = InMemoryStore()
+    output = StoreFileIO(store).new_output("mem://t/metadata/m.avro")
+    with compat.manifest_writer("data", DAY_SPEC, SCHEMA, output, 11) as writer:
+        writer.add_entry(compat.added_entry(11, compat.data_file_from_ref(_ref()), None))
+    manifest = writer.to_manifest_file()
+    manifest.sequence_number = 6
+    (entry,) = compat.parse_manifest(manifest, store.get("mem://t/metadata/m.avro"))
+    entry.sequence_number = None  # type: ignore[assignment]  # the invalid state a hostile manifest holds
+    with pytest.raises(UntrustedMetadataError, match="no data sequence number"):
+        compat.file_ref_from_entry(entry, DAY_SPEC, SCHEMA)
+
+
+def test_a_spec_without_fields_or_with_only_void_fields_is_unpartitioned() -> None:
+    assert compat.spec_is_unpartitioned(UNPARTITIONED_PARTITION_SPEC)
+    assert not compat.spec_is_unpartitioned(DAY_SPEC)
+    assert not _round_trip(_ref(), None).unpartitioned_spec
