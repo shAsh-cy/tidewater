@@ -71,7 +71,8 @@ mutants-full:
 	$(UV) run tidewater mutants --searches 20
 
 engines:
-	$(UV) run tidewater check --engine all --tier engine
+	$(UV) run tidewater check --engine tidewater --tier model --publish
+	$(UV) run tidewater check --engine all --tier engine --publish
 
 bench:
 	$(UV) run tidewater bench all --runs 5
@@ -90,7 +91,7 @@ full: check mutants-full engines bench report screenshots linkcheck
 	@echo "full: ok"
 
 demo:
-	$(UV) run tidewater check --engine tidewater --scenario fragment-and-heal --tier model
+	$(UV) run tidewater check --engine tidewater --scenario fragment-and-heal --tier model --publish
 	cd web && $(NPM) run build && $(NPM) run preview
 
 clean:
