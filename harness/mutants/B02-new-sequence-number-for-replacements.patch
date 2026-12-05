@@ -1,6 +1,8 @@
+diff --git a/src/tidewater/iceberg/snapshot_build.py b/src/tidewater/iceberg/snapshot_build.py
+index a9a7ecf..b110710 100644
 --- a/src/tidewater/iceberg/snapshot_build.py
 +++ b/src/tidewater/iceberg/snapshot_build.py
-@@ -140,8 +140,7 @@
+@@ -140,8 +140,7 @@ def entry_sequence_number(ref: FileRef, *, explicit_sequence: bool) -> int | Non
      A rewrite passes ``explicit_sequence`` with the starting snapshot's sequence number so
      that equality deletes committed after the start still apply to the replacement files.
      """

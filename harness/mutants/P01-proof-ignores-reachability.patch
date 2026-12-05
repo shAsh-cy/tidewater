@@ -1,6 +1,8 @@
+diff --git a/src/tidewater/engine/proof.py b/src/tidewater/engine/proof.py
+index 6b8c687..7dc2c38 100644
 --- a/src/tidewater/engine/proof.py
 +++ b/src/tidewater/engine/proof.py
-@@ -76,7 +76,8 @@
+@@ -80,7 +80,8 @@ def is_authorized(normalized: str, authorized: frozenset[str]) -> bool:
  
  
  def still_unreachable(normalized: str, reach: Reach) -> bool:

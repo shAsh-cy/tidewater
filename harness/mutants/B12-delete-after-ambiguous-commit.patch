@@ -1,6 +1,8 @@
+diff --git a/src/tidewater/engine/outcomes.py b/src/tidewater/engine/outcomes.py
+index 7b5c3cb..b555899 100644
 --- a/src/tidewater/engine/outcomes.py
 +++ b/src/tidewater/engine/outcomes.py
-@@ -41,7 +41,8 @@
+@@ -41,7 +41,8 @@ def may_delete_written_files(error: TidewaterError) -> bool:
      After an ambiguous commit the snapshot may exist or may still land, and it would
      reference those files (plan section 3.4).
      """

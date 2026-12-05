@@ -1,6 +1,8 @@
+diff --git a/src/tidewater/engine/outcomes.py b/src/tidewater/engine/outcomes.py
+index 7b5c3cb..5632dc0 100644
 --- a/src/tidewater/engine/outcomes.py
 +++ b/src/tidewater/engine/outcomes.py
-@@ -14,8 +14,8 @@
+@@ -14,8 +14,8 @@ from tidewater.core.outcome import GroupOutcome, Outcome, OutcomeKind
  from tidewater.core.types import OpKind
  
  _KIND_BY_ERROR: tuple[tuple[type[TidewaterError], OutcomeKind], ...] = (

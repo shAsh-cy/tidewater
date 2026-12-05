@@ -1,6 +1,8 @@
+diff --git a/src/tidewater/engine/orphans.py b/src/tidewater/engine/orphans.py
+index 07f9c34..898b2cb 100644
 --- a/src/tidewater/engine/orphans.py
 +++ b/src/tidewater/engine/orphans.py
-@@ -71,8 +71,8 @@
+@@ -72,8 +72,8 @@ def metadata_for_reachability(ctx: EngineContext, identifier: str, loaded_before
      The state loaded before the listing must not be used: a file committed while the listing
      ran would be listed, unreachable from that older state, and deleted.
      """

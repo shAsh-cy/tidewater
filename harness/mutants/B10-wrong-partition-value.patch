@@ -1,6 +1,8 @@
+diff --git a/src/tidewater/engine/compaction.py b/src/tidewater/engine/compaction.py
+index b0ef2cc..aa5eeba 100644
 --- a/src/tidewater/engine/compaction.py
 +++ b/src/tidewater/engine/compaction.py
-@@ -51,7 +51,8 @@
+@@ -51,7 +51,8 @@ def output_partition(inputs: Sequence[FileRef]) -> PartitionTarget:
      first = inputs[0]
      if any((file.spec_id, file.partition) != (first.spec_id, first.partition) for file in inputs):
          raise ValidationConflictError("a rewrite group mixes files of different partitions")

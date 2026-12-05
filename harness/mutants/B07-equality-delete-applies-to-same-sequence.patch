@@ -1,6 +1,8 @@
+diff --git a/src/tidewater/iceberg/delete_index.py b/src/tidewater/iceberg/delete_index.py
+index 0ad87fc..1a2928a 100644
 --- a/src/tidewater/iceberg/delete_index.py
 +++ b/src/tidewater/iceberg/delete_index.py
-@@ -32,7 +32,7 @@
+@@ -35,7 +35,7 @@ def position_sequence_applies(data_sequence: int, delete_sequence: int) -> bool:
  
  def equality_sequence_applies(data_sequence: int, delete_sequence: int) -> bool:
      """Equality deletes apply only to data of a strictly older commit."""

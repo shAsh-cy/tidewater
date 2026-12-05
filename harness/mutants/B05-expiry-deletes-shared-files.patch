@@ -1,6 +1,8 @@
+diff --git a/src/tidewater/engine/expiry.py b/src/tidewater/engine/expiry.py
+index 5ecca23..4445635 100644
 --- a/src/tidewater/engine/expiry.py
 +++ b/src/tidewater/engine/expiry.py
-@@ -174,7 +174,8 @@
+@@ -186,7 +186,8 @@ def newly_unreachable(expired_paths: frozenset[str], still_reachable: frozenset[
  
      A file in a manifest shared with a retained snapshot is still reachable and stays.
      """
@@ -9,4 +11,4 @@
 +    return expired_paths
  
  
- def removal_updates(selection: Selection) -> tuple[TableUpdate, ...]:
+ def removal_updates(selection: Selection, metadata: TableMetadata | None = None) -> tuple[TableUpdate, ...]:

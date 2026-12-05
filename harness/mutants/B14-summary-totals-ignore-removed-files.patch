@@ -1,6 +1,8 @@
+diff --git a/src/tidewater/iceberg/snapshot_build.py b/src/tidewater/iceberg/snapshot_build.py
+index a9a7ecf..0067b23 100644
 --- a/src/tidewater/iceberg/snapshot_build.py
 +++ b/src/tidewater/iceberg/snapshot_build.py
-@@ -121,7 +121,7 @@
+@@ -121,7 +121,7 @@ def summary_counts(
      for key, added_name, removed_name in _TOTALS:
          previous = _previous_total(parent_summary, key, has_parent=has_parent)
          if previous is not None:

@@ -1,6 +1,8 @@
+diff --git a/src/tidewater/iceberg/validation.py b/src/tidewater/iceberg/validation.py
+index 2ea7f43..f7951d7 100644
 --- a/src/tidewater/iceberg/validation.py
 +++ b/src/tidewater/iceberg/validation.py
-@@ -59,6 +59,7 @@
+@@ -62,6 +62,7 @@ def targeted_group_paths(delete_file: FileRef, group_paths: frozenset[str], stor
  
  def check_no_new_position_deletes(delta: SnapshotDelta, validation: RewriteValidation, store: ObjectStore) -> None:
      """Conflict when the snapshot added a position delete or deletion vector for a group file."""

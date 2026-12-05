@@ -1,6 +1,8 @@
+diff --git a/src/tidewater/iceberg/reachability.py b/src/tidewater/iceberg/reachability.py
+index 1aa1386..b33cb8f 100644
 --- a/src/tidewater/iceberg/reachability.py
 +++ b/src/tidewater/iceberg/reachability.py
-@@ -42,7 +42,13 @@
+@@ -42,7 +42,13 @@ class ReachableSet:
  
  def snapshots_to_walk(state: TableState) -> list[Snapshot]:
      """Every snapshot whose files are reachable: all of them, whatever ref they are on."""

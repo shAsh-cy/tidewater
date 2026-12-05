@@ -1,6 +1,8 @@
+diff --git a/src/tidewater/iceberg/committer.py b/src/tidewater/iceberg/committer.py
+index ac21079..059c2b7 100644
 --- a/src/tidewater/iceberg/committer.py
 +++ b/src/tidewater/iceberg/committer.py
-@@ -307,7 +307,8 @@
+@@ -356,7 +356,8 @@ class Committer:
          """Validate against ``state`` and write the attempt's manifests. Runs on every attempt."""
          refuse_unsupported_format(state)
          parent = branch_head(state, change.branch)

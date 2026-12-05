@@ -1,6 +1,8 @@
+diff --git a/src/tidewater/engine/rolling.py b/src/tidewater/engine/rolling.py
+index a2bbed9..f12bb5e 100644
 --- a/src/tidewater/engine/rolling.py
 +++ b/src/tidewater/engine/rolling.py
-@@ -121,7 +121,6 @@
+@@ -121,7 +121,6 @@ class RollingWriter:
  
      def finish(self) -> tuple[FileRef, ...]:
          """Store the last, partly filled file and return every file written."""
