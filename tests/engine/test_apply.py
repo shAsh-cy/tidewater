@@ -15,6 +15,7 @@ from tidewater.engine.context import EngineContext
 from tidewater.engine.explain import explain
 from tidewater.engine.planfile import check_applicable, location_changed, plan_too_old, starting_snapshot_gone
 from tidewater.engine.planner import plan
+from tidewater.engine.priced_cost import PricedCostPredictor
 from tidewater.iceberg import compat
 
 ALL_OPS = tuple(OpKind)
@@ -268,9 +269,14 @@ def test_explain_shows_every_decision_with_cost_terms_and_payback(env: Env) -> N
     assert "5 action(s)" in lines[1]
     assert "compact-0001: compact in partition ts_day=2026-12-01" in text
     assert "    why: 3 file(s) under 96 MiB; 0 delete file(s) apply" in text
-    assert "    term get_input_files: 3" in text
-    assert "    payback: after " in text
+    assert "    term data_file_gets: 3" in text
+    assert "    payback: not computed; it is a ratio of dollars and no price table was given" in text
     assert "    payback: none; a scan needs no fewer requests afterwards" in text
+    with_prices = dataclasses.replace(planning_ctx(env), cost=PricedCostPredictor())
+    priced_text = "\n".join(explain(plan(with_prices, identifier, ALL_OPS)))
+    assert "    payback: after " in priced_text
+    assert "    cost r2: " in priced_text
+    assert "not computed" not in priced_text
     assert "orphans: orphans" in text
     assert "    requests: class A 1, class B" in text
 

@@ -33,7 +33,8 @@ from tidewater.core.errors import UsageError
 from tidewater.core.plan import CostEstimate
 from tidewater.core.protocols import StoreOp
 from tidewater.meter.meter import Requests
-from tidewater.meter.prices import PriceTable
+from tidewater.meter.prices import DEFAULT_CLASSES, BillingClass, PriceTable
+from tidewater.store.decorators import LIST_PAGE_SIZE
 
 _MIB = 1024 * 1024
 
@@ -51,7 +52,8 @@ class CostModel:
     - ``requests_per_file_write``: Class A requests to write one file that fits a single PUT.
     - ``single_put_limit_bytes``: largest object written with one PUT; larger ones go
       multipart with parts of ``multipart_part_bytes``.
-    - ``list_page_size``: objects returned per list request.
+    - ``list_page_size``: objects returned per list request (the counting store's
+      ``LIST_PAGE_SIZE``, so prediction and measurement use one number).
     - ``metadata_object_bytes``: assumed size of one manifest or manifest list.
 
     Query-time coefficients (``predict_query_ms``), calibrated later by the benchmarks;
@@ -67,7 +69,7 @@ class CostModel:
     requests_per_file_write: float = 1.0
     single_put_limit_bytes: int = 64 * _MIB
     multipart_part_bytes: int = 16 * _MIB
-    list_page_size: int = 1000
+    list_page_size: int = LIST_PAGE_SIZE
     metadata_object_bytes: int = 8192
     per_file_open_ms: float = 5.0
     per_mb_scan_ms: float = 2.0
@@ -134,11 +136,16 @@ class OrphanShape:
 
 @dataclass(frozen=True, slots=True)
 class DanglingShape:
-    """Dangling-delete removal: a metadata-only rewrite that drops delete file entries."""
+    """Dangling-delete removal: a metadata-only rewrite that drops delete file entries.
+
+    ``delete_files_read`` counts position delete files that do not name their data file in
+    the manifest: the engine reads those to learn which data files they point at.
+    """
 
     manifests_read: int
     manifests_written: int
     manifest_lists_read: int = 1
+    delete_files_read: int = 0
 
 
 Shape = CompactionShape | ExpireShape | OrphanShape | DanglingShape
@@ -180,13 +187,14 @@ def _estimate(
     terms: Mapping[str, float],
     prices: Sequence[PriceTable],
 ) -> CostEstimate:
-    """Fold per-operation counts into billing classes under the first (primary) table."""
-    if not prices:
-        raise UsageError("at least one price table is needed to classify requests")
-    primary = prices[0]
+    """Fold per-operation counts into billing classes under the first (primary) table.
+
+    Without a price table the classes follow ``DEFAULT_CLASSES`` and ``dollars`` is empty:
+    that is the unpriced prediction, the same arithmetic with nothing to multiply by.
+    """
     by_class = {"a": 0, "b": 0, "free": 0}
     for op, count in counts.items():
-        by_class[primary.classify(op)] += count
+        by_class[_primary_class(op, prices)] += count
     dollars = {}
     for table in prices:
         table_class = {"a": 0, "b": 0, "free": 0}
@@ -202,6 +210,10 @@ def _estimate(
         dollars=dollars,
         terms=dict(terms),
     )
+
+
+def _primary_class(op: StoreOp, prices: Sequence[PriceTable]) -> BillingClass:
+    return prices[0].classify(op) if prices else DEFAULT_CLASSES[op.value]
 
 
 def _with_payback(estimate: CostEstimate, payback: float | None) -> CostEstimate:
@@ -269,10 +281,11 @@ def predict_compaction(shape: CompactionShape, prices: Sequence[PriceTable], mod
 
     Excluded: the catalog's own requests (``metadata.json`` read and write on commit, table
     loads), commit retries, and the later deletion of the replaced files, which belongs to
-    snapshot expiry. ``payback_reads`` is filled from the primary table.
+    snapshot expiry. ``payback_reads`` is filled from the primary table; it is a ratio of
+    dollars, so without a price table it is None.
     """
     estimate = _compaction_estimate(shape, prices, model)
-    return _with_payback(estimate, payback_reads(shape, prices[0], model))
+    return _with_payback(estimate, payback_reads(shape, prices[0], model) if prices else None)
 
 
 def predict_expire(shape: ExpireShape, prices: Sequence[PriceTable], model: CostModel) -> CostEstimate:
@@ -295,15 +308,7 @@ def predict_expire(shape: ExpireShape, prices: Sequence[PriceTable], model: Cost
     return _estimate(counts, gets * model.metadata_object_bytes, 0, terms, prices)
 
 
-def predict_orphans(
-    objects_listed: int,
-    manifests_read: int,
-    files_deleted: int,
-    prices: Sequence[PriceTable],
-    model: CostModel,
-    *,
-    manifest_lists_read: int = 1,
-) -> CostEstimate:
+def predict_orphans(shape: OrphanShape, prices: Sequence[PriceTable], model: CostModel) -> CostEstimate:
     """Predict one orphan cleanup.
 
     Terms: ``list_pages`` (Class A), ``max(1, ceil(objects_listed / list_page_size))`` list
@@ -312,16 +317,21 @@ def predict_orphans(
     ``proof_heads`` (Class B): the deletion proof looks every candidate up with HEAD just
     before deleting it, so one HEAD per deleted object is predicted.
     """
-    pages = list_requests(objects_listed, model)
+    pages = list_requests(shape.objects_listed, model)
     terms: dict[str, float] = {
         "list_pages": pages,
-        "manifest_list_gets": manifest_lists_read,
-        "manifest_gets": manifests_read,
-        "proof_heads": files_deleted,
-        "deletes": files_deleted,
+        "manifest_list_gets": shape.manifest_lists_read,
+        "manifest_gets": shape.manifests_read,
+        "proof_heads": shape.files_deleted,
+        "deletes": shape.files_deleted,
     }
-    gets = manifest_lists_read + manifests_read
-    counts = {StoreOp.LIST: pages, StoreOp.GET: gets, StoreOp.HEAD: files_deleted, StoreOp.DELETE: files_deleted}
+    gets = shape.manifest_lists_read + shape.manifests_read
+    counts = {
+        StoreOp.LIST: pages,
+        StoreOp.GET: gets,
+        StoreOp.HEAD: shape.files_deleted,
+        StoreOp.DELETE: shape.files_deleted,
+    }
     return _estimate(counts, gets * model.metadata_object_bytes, 0, terms, prices)
 
 
@@ -329,19 +339,21 @@ def predict_dangling(shape: DanglingShape, prices: Sequence[PriceTable], model: 
     """Predict one dangling-delete removal.
 
     Whether a delete file still applies is decided from manifest entries (sequence numbers,
-    partitions, referenced data files), so no data or delete file is read. Terms:
-    ``manifest_list_gets`` and ``manifest_gets`` (Class B); ``manifest_puts`` and
-    ``manifest_list_puts`` (Class A) for the rewritten delete manifests and the new
-    manifest list (0 when nothing is rewritten).
+    partitions, referenced data files), so no data file is read. A position delete file
+    whose manifest entry does not name its data file is read once to find the files it
+    points at. Terms: ``manifest_list_gets``, ``manifest_gets`` and ``delete_file_gets``
+    (Class B); ``manifest_puts`` and ``manifest_list_puts`` (Class A) for the rewritten
+    delete manifests and the new manifest list (0 when nothing is rewritten).
     """
     commits = 1 if shape.manifests_written > 0 else 0
     terms: dict[str, float] = {
         "manifest_list_gets": shape.manifest_lists_read,
         "manifest_gets": shape.manifests_read,
+        "delete_file_gets": shape.delete_files_read,
         "manifest_puts": shape.manifests_written,
         "manifest_list_puts": commits,
     }
-    gets = shape.manifest_lists_read + shape.manifests_read
+    gets = shape.manifest_lists_read + shape.manifests_read + shape.delete_files_read
     puts = shape.manifests_written + commits
     counts = {StoreOp.GET: gets, StoreOp.PUT: puts}
     return _estimate(counts, gets * model.metadata_object_bytes, puts * model.metadata_object_bytes, terms, prices)

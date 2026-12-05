@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tidewater.core.plan import Action, Plan
+from tidewater.core.types import OpKind
 
 
 def _cost_lines(action: Action) -> list[str]:
@@ -13,7 +14,9 @@ def _cost_lines(action: Action) -> list[str]:
     ]
     lines.extend(f"    term {name}: {cost.terms[name]:g}" for name in sorted(cost.terms))
     lines.extend(f"    cost {name}: {cost.dollars[name]:.6f} USD" for name in sorted(cost.dollars))
-    if cost.payback_reads is None:
+    if cost.payback_reads is None and action.op is OpKind.COMPACT and not cost.dollars:
+        lines.append("    payback: not computed; it is a ratio of dollars and no price table was given")
+    elif cost.payback_reads is None:
         lines.append("    payback: none; a scan needs no fewer requests afterwards")
     else:
         lines.append(f"    payback: after {cost.payback_reads:.1f} scan(s) of these files")

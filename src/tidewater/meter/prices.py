@@ -18,6 +18,18 @@ from tidewater.core.protocols import StoreOp
 
 BillingClass = Literal["a", "b", "free"]
 
+DEFAULT_CLASSES: Mapping[str, BillingClass] = {
+    "put": "a",
+    "copy": "a",
+    "multipart": "a",
+    "list": "a",
+    "get": "b",
+    "head": "b",
+    "delete": "free",
+}
+"""The object-store convention: requests that change or list are Class A, reads are Class B,
+deletes are free. Used to count requests by class when no price table is given."""
+
 SUPPORTED_FORMAT_VERSION = 1
 _BILLING_CLASSES: frozenset[str] = frozenset({"a", "b", "free"})
 _MILLION = 1_000_000

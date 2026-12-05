@@ -24,7 +24,7 @@ from tidewater.core.protocols import Catalog, ObjectStore, TableState
 from tidewater.core.types import CommitResult, FileRef, OpKind, Phase, RewriteValidation, SnapshotChange, TableView
 from tidewater.engine.audit import ACTION_REMOVE_ENTRY, AuditRecord
 from tidewater.engine.context import EngineContext
-from tidewater.engine.cost import MetadataShape
+from tidewater.engine.cost import DanglingShape
 from tidewater.engine.outcomes import failed_outcome
 from tidewater.engine.planfile import actions_for, head_snapshot_id
 from tidewater.engine.run import DONE, Step
@@ -33,8 +33,9 @@ from tidewater.iceberg.delete_index import DeleteIndex, position_delete_targets
 from tidewater.iceberg.metadata import added_since, load_view
 
 ACTION_ID = "dangling"
-_MANIFESTS_WRITTEN = 2
-"""Estimate for the cost model: one rewritten delete manifest and the manifest list."""
+_MANIFESTS_WRITTEN = 1
+"""Estimate for the cost model: one rewritten delete manifest. The cost model adds the
+manifest list of the commit itself."""
 
 
 def exact_index(view: TableView, store: ObjectStore) -> DeleteIndex:
@@ -104,8 +105,11 @@ def plan_actions(ctx: EngineContext, view: TableView) -> list[Action]:
     if not files:
         return []
     unscoped = sum(1 for delete_file in view.delete_files if delete_file.referenced_data_file is None)
-    shape = MetadataShape(
-        manifests_read=len(view.manifests) + 1, files_read=unscoped, manifests_written=_MANIFESTS_WRITTEN
+    shape = DanglingShape(
+        manifests_read=len(view.manifests),
+        manifests_written=_MANIFESTS_WRITTEN,
+        manifest_lists_read=1,
+        delete_files_read=unscoped,
     )
     return [
         Action(

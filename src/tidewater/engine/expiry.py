@@ -19,6 +19,7 @@ from pyiceberg.table.snapshots import Snapshot
 from pyiceberg.table.update import (
     AssertRefSnapshotId,
     AssertTableUUID,
+    RemovePartitionStatisticsUpdate,
     RemoveSnapshotRefUpdate,
     RemoveSnapshotsUpdate,
     TableRequirement,
@@ -33,7 +34,7 @@ from tidewater.core.types import OpKind, Phase
 from tidewater.engine.audit import ACTION_REMOVE_REF, ACTION_REMOVE_SNAPSHOT, AuditRecord
 from tidewater.engine.config import DAY_MS, EngineConfig
 from tidewater.engine.context import EngineContext
-from tidewater.engine.cost import MetadataShape
+from tidewater.engine.cost import ExpireShape
 from tidewater.engine.deleter import Deleter, DeleteReport
 from tidewater.engine.outcomes import failed_outcome
 from tidewater.engine.planfile import actions_for
@@ -188,10 +189,25 @@ def newly_unreachable(expired_paths: frozenset[str], still_reachable: frozenset[
     return expired_paths - still_reachable
 
 
-def removal_updates(selection: Selection) -> tuple[TableUpdate, ...]:
+def removal_updates(selection: Selection, metadata: TableMetadata | None = None) -> tuple[TableUpdate, ...]:
+    """The updates that remove the selection.
+
+    Removing a snapshot removes its statistics entry with it, but not its partition
+    statistics entry: that one stays in the metadata, keeps its file reachable, and the file
+    is never deleted. With ``metadata`` given, the partition statistics of the expired
+    snapshots are removed explicitly. Only entries that exist are named, because removing a
+    missing one is an error.
+    """
     updates: list[TableUpdate] = [
         RemoveSnapshotRefUpdate.model_validate({"ref-name": name}) for name in selection.removed_refs
     ]
+    if metadata is not None:
+        with_statistics = sorted({entry.snapshot_id for entry in metadata.partition_statistics})
+        updates.extend(
+            RemovePartitionStatisticsUpdate.model_validate({"snapshot-id": snapshot_id})
+            for snapshot_id in with_statistics
+            if snapshot_id in selection.expired
+        )
     if selection.expired:
         updates.append(RemoveSnapshotsUpdate.model_validate({"snapshot-ids": list(selection.expired)}))
     return tuple(updates)
@@ -240,13 +256,30 @@ def describe(selection: Selection) -> str:
     return f"{len(selection.expired)} snapshot(s) to expire, {len(selection.removed_refs)} ref(s) to remove"
 
 
+def cleanup_shape(ctx: EngineContext, state: TableState, selection: Selection) -> ExpireShape:
+    """What the cleanup after this expiry reads and deletes, from the metadata as it is now.
+
+    The cleanup walks the expired snapshots and the retained ones separately, so a manifest
+    both sides share is read by each walk and counted twice here as well.
+    """
+    expired_ids = frozenset(selection.expired)
+    kept_ids = [s.snapshot_id for s in state.metadata.snapshots if s.snapshot_id not in expired_ids]
+    expired = snapshot_reachable(state, ctx.store, expired_ids)
+    kept = snapshot_reachable(state, ctx.store, kept_ids)
+    return ExpireShape(
+        manifest_lists_read=len(expired.manifest_lists) + len(kept.manifest_lists),
+        manifests_read=len(expired.manifests) + len(kept.manifests),
+        files_deleted=len(newly_unreachable(expired.all_paths(), kept.all_paths())),
+    )
+
+
 def plan_actions(ctx: EngineContext, state: TableState) -> list[Action]:
     now_ms = ctx.clock.now_ms()
     selection = select(state.metadata, now_ms, ctx.config)
     if selection.empty:
         return []
     policy = policy_for(state.metadata, ctx.config, now_ms)
-    shape = MetadataShape(manifests_read=len(selection.expired), manifests_written=1)
+    shape = cleanup_shape(ctx, state, selection)
     return [
         Action(
             id=ACTION_ID,
@@ -322,7 +355,7 @@ class ExpiryOperation:
             return None
         self._attempted = (state, current)
         requirements = (AssertTableUUID(uuid=state.metadata.table_uuid), *ref_requirements(state.metadata))
-        return requirements, removal_updates(current)
+        return requirements, removal_updates(current, state.metadata)
 
     def _commit(self) -> Sequence[Step]:
         result = self._ctx.committer().commit_metadata(self._identifier, self._build, operation=self.op.value)

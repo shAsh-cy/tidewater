@@ -19,7 +19,7 @@ from tidewater.core.plan import Action, Plan
 from tidewater.core.protocols import ObjectStore, Stage, TableState
 from tidewater.core.types import ObjectInfo, OpKind, Phase
 from tidewater.engine.context import EngineContext
-from tidewater.engine.cost import MetadataShape
+from tidewater.engine.cost import OrphanShape
 from tidewater.engine.deleter import Deleter, DeleteReport
 from tidewater.engine.outcomes import failed_outcome
 from tidewater.engine.planfile import actions_for
@@ -51,6 +51,7 @@ class Scan:
     candidates: tuple[ObjectInfo, ...]
     manifests_read: int = 0
     abort_reason: str | None = None
+    manifest_lists_read: int = 0
 
 
 def list_storage(ctx: EngineContext, identifier: str) -> Listing:
@@ -152,8 +153,15 @@ def scan(ctx: EngineContext, identifier: str, listing: Listing, reachable_fn: Re
     guard = PathGuard(state.metadata.location)
     candidates = find_candidates(listing.objects, reach, guard, ctx.clock.now_ms(), ctx.config.grace_ms)
     problem = safety_problem(ctx, listing, state, reachable_set, len(candidates))
-    manifests_read = len(reachable_set.manifests) + len(reachable_set.manifest_lists)
-    return Scan(state, reach, len(listing.objects), candidates, manifests_read, problem)
+    return Scan(
+        state,
+        reach,
+        len(listing.objects),
+        candidates,
+        manifests_read=len(reachable_set.manifests),
+        abort_reason=problem,
+        manifest_lists_read=len(reachable_set.manifest_lists),
+    )
 
 
 def plan_actions(ctx: EngineContext, identifier: str) -> list[Action]:
@@ -164,8 +172,11 @@ def plan_actions(ctx: EngineContext, identifier: str) -> list[Action]:
     if not result.candidates:
         return []
     total = sum(info.size_bytes for info in result.candidates)
-    shape = MetadataShape(
-        manifests_read=result.manifests_read, listed_objects=result.listed, deleted_objects=len(result.candidates)
+    shape = OrphanShape(
+        objects_listed=result.listed,
+        manifests_read=result.manifests_read,
+        files_deleted=len(result.candidates),
+        manifest_lists_read=result.manifest_lists_read,
     )
     return [
         Action(

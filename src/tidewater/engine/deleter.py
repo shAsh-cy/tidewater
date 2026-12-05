@@ -1,7 +1,15 @@
-"""The only place the engine deletes a stored object.
+"""The only place the engine deletes a file that was ever part of a table or found in its location.
 
 Order: proof, permission, audit line, delete. If the proof rejects any path, nothing is
 deleted (docs/adr/0022).
+
+One other delete exists and does not come through here: ``iceberg.committer`` removes the
+manifests and manifest list of its own commit attempt after the catalog definitely rejected
+that attempt. Those objects were written by the same call under names it generated, were
+never referenced by any metadata, and are removed without proof, permission or audit line
+(docs/adr/0014, 0070). ``store.fileio.StoreFileIO.delete`` exists for PyIceberg's FileIO
+interface; nothing in this code base calls it and ``PyIcebergCatalog.commit`` does not use
+the PyIceberg code path that would.
 """
 
 from __future__ import annotations

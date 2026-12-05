@@ -27,6 +27,7 @@ from tidewater.meter.cost import (
 from tidewater.meter.meter import Requests
 from tidewater.meter.prices import load_price_tables
 from tidewater.report.validate import load_schema
+from tidewater.store.decorators import LIST_PAGE_SIZE
 
 MIB = 1024 * 1024
 TABLES = load_price_tables()
@@ -106,9 +107,28 @@ def test_predict_compaction_that_writes_nothing() -> None:
     assert estimate.payback_reads is None
 
 
-def test_prices_are_required() -> None:
-    with pytest.raises(UsageError):
-        predict_expire(ExpireShape(1, 1, 1), [], MODEL)
+def test_without_a_price_table_the_same_model_counts_requests_and_gives_no_dollars() -> None:
+    """Quality review M3: the unpriced prediction is the priced one with nothing to multiply by."""
+    shape = ExpireShape(manifest_lists_read=5, manifests_read=12, files_deleted=40)
+    priced, unpriced = predict_expire(shape, PRICES, MODEL), predict_expire(shape, [], MODEL)
+    assert (unpriced.class_a, unpriced.class_b, unpriced.free_ops) == (0, 57, 40)
+    assert (unpriced.class_a, unpriced.class_b, unpriced.free_ops, unpriced.terms) == (
+        priced.class_a,
+        priced.class_b,
+        priced.free_ops,
+        priced.terms,
+    )
+    assert unpriced.dollars == {}
+    compaction = predict_compaction(FRAGMENTED, [], MODEL)
+    assert compaction.terms == predict_compaction(FRAGMENTED, PRICES, MODEL).terms
+    assert compaction.class_a == predict_compaction(FRAGMENTED, PRICES, MODEL).class_a
+    assert compaction.payback_reads is None
+    assert predict_orphans(OrphanShape(2500, 7, 30), [], MODEL).class_a == 3
+    assert predict_dangling(DanglingShape(4, 2), [], MODEL).class_b == 5
+
+
+def test_the_list_page_size_is_the_counting_stores() -> None:
+    assert CostModel().list_page_size == LIST_PAGE_SIZE
 
 
 def test_payback_reads() -> None:
@@ -132,7 +152,7 @@ def test_predict_expire() -> None:
 
 
 def test_predict_orphans_counts_list_pages_as_class_a() -> None:
-    estimate = predict_orphans(2500, 7, 30, PRICES, MODEL)
+    estimate = predict_orphans(OrphanShape(2500, 7, 30), PRICES, MODEL)
     assert estimate.terms == {
         "list_pages": 3,
         "manifest_list_gets": 1,
@@ -142,12 +162,14 @@ def test_predict_orphans_counts_list_pages_as_class_a() -> None:
     }
     assert (estimate.class_a, estimate.class_b, estimate.free_ops) == (3, 38, 30)
     assert estimate.dollars["r2"] == pytest.approx(3 * 4.5e-6 + 38 * 0.36e-6)
-    assert predict_orphans(0, 0, 0, PRICES, MODEL, manifest_lists_read=0).class_a == 1
+    assert predict_orphans(OrphanShape(0, 0, 0, manifest_lists_read=0), PRICES, MODEL).class_a == 1
 
 
 def test_predict_dangling() -> None:
     estimate = predict_dangling(DanglingShape(manifests_read=4, manifests_written=2), PRICES, MODEL)
     assert (estimate.class_a, estimate.class_b, estimate.free_ops) == (3, 5, 0)
+    reading = predict_dangling(DanglingShape(manifests_read=4, manifests_written=2, delete_files_read=6), PRICES, MODEL)
+    assert (reading.class_a, reading.class_b, reading.terms["delete_file_gets"]) == (3, 11, 6)
     nothing = predict_dangling(DanglingShape(manifests_read=4, manifests_written=0), PRICES, MODEL)
     assert (nothing.class_a, nothing.bytes_written) == (0, 0)
 

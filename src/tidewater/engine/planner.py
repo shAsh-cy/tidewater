@@ -25,8 +25,9 @@ from tidewater.iceberg.committer import refuse_unsupported_format
 from tidewater.iceberg.delete_index import DeleteIndex
 from tidewater.iceberg.metadata import load_view
 
-_COMMIT_MANIFESTS_WRITTEN = 3
-"""Estimate for the cost model: the new data manifest, one rewritten manifest, the manifest list."""
+_COMMIT_MANIFESTS_WRITTEN = 2
+"""Estimate for the cost model: the new data manifest and one rewritten manifest. The cost
+model adds the manifest list of the commit itself."""
 
 PartitionKey = tuple[int, tuple[Any, ...]]
 
@@ -129,8 +130,9 @@ def _group_action(ctx: EngineContext, view: TableView, action_id: str, group: Se
         delete_bytes=sum(delete.size_bytes for delete in deletes.values()),
         output_files=max(1, math.ceil(output_bytes / config.target_file_size_bytes)),
         output_bytes=output_bytes,
-        manifests_read=len(view.manifests) + 1,
+        manifests_read=len(view.manifests),
         manifests_written=_COMMIT_MANIFESTS_WRITTEN,
+        manifest_lists_read=1,
     )
     return Action(
         id=action_id,

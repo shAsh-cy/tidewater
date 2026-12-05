@@ -8,7 +8,8 @@ from dataclasses import dataclass, field
 from tidewater.core.protocols import Catalog, Clock, IdSource, Meter, ObjectStore
 from tidewater.engine.audit import AuditLog, MemoryAuditLog
 from tidewater.engine.config import EngineConfig
-from tidewater.engine.cost import CostPredictor, RequestCountPredictor
+from tidewater.engine.cost import CostPredictor
+from tidewater.engine.priced_cost import unpriced_predictor
 from tidewater.iceberg.committer import Committer
 
 
@@ -16,7 +17,7 @@ from tidewater.iceberg.committer import Committer
 class EngineContext:
     """The collaborators of one engine. Nothing here is built inside the engine.
 
-    ``cost`` defaults to the request-counting predictor and ``audit`` to an in-memory chain;
+    ``cost`` defaults to the cost model without price tables (request counts only) and ``audit`` to an in-memory chain;
     the command line passes the price model and a file-backed log.
     """
 
@@ -26,7 +27,7 @@ class EngineContext:
     ids: IdSource
     meter: Meter
     config: EngineConfig = field(default_factory=EngineConfig)
-    cost: CostPredictor = field(default_factory=RequestCountPredictor)
+    cost: CostPredictor = field(default_factory=unpriced_predictor)
     audit: AuditLog = field(default_factory=MemoryAuditLog)
 
     def with_config(self, config: EngineConfig) -> EngineContext:

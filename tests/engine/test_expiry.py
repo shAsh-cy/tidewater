@@ -1,10 +1,17 @@
 from __future__ import annotations
 
 import dataclasses
+from typing import Any
 
 import pytest
 from pyiceberg.table.refs import SnapshotRef
-from pyiceberg.table.update import AssertRefSnapshotId, RemoveSnapshotsUpdate, SetPropertiesUpdate
+from pyiceberg.table.statistics import PartitionStatisticsFile
+from pyiceberg.table.update import (
+    AssertRefSnapshotId,
+    RemoveSnapshotsUpdate,
+    SetPartitionStatisticsUpdate,
+    SetPropertiesUpdate,
+)
 
 from tests.engine.support import DAY1, HOUR_MS, SCHEMA, Env, ScriptedCatalog, finish, rows_on, step_through
 from tidewater.core.errors import TransientStoreError, UsageError
@@ -25,6 +32,7 @@ from tidewater.engine.expiry import (
     removal_updates,
     select,
 )
+from tidewater.engine.planner import plan
 from tidewater.iceberg.reachability import reachable
 from tidewater.store.decorators import FaultyStore
 
@@ -530,3 +538,71 @@ def test_commit_surprise_names_what_differs(env: Env) -> None:
     )
     no_log = dataclasses.replace(after, metadata=after.metadata.model_copy(update={"metadata_log": []}))
     assert commit_surprise(before, selection, no_log) is not None
+
+
+# --- cost prediction (quality review M1) --------------------------------------------------
+
+
+class Recorded:
+    """A store policy that records every call."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[StoreOp, str]] = []
+
+    def before(self, op: StoreOp, path: str) -> None:
+        self.calls.append((op, path))
+
+    def count(self, op: StoreOp, suffix: str = "") -> int:
+        return sum(1 for seen, path in self.calls if seen is op and path.endswith(suffix))
+
+
+def test_the_plan_predicts_what_the_cleanup_reads_and_deletes(env: Env) -> None:
+    """The shape held the number of expired snapshots as "manifests" and no delete count, so
+    the predicted HEADs and deletes were always zero."""
+    identifier, ids = history(env)
+    gone = env.view(identifier).data_files[0]
+    env.commit(identifier, SnapshotChange(operation="delete", remove=(gone.path,)))
+    env.clock.advance(HOUR_MS)
+    options: dict[str, Any] = {"older_than_age_ms": 0, "allow_delete": True}
+
+    (action,) = plan(env.ctx(**options), identifier, (OpKind.EXPIRE,)).actions
+    terms = action.cost.terms
+    assert terms["manifest_list_gets"] == len(ids) + 1
+    assert terms["deletes"] == terms["proof_heads"] > len(ids)
+    assert (action.cost.class_a, action.cost.free_ops) == (0, terms["deletes"])
+
+    recorded = Recorded()
+    outcome = env.run(identifier, OpKind.EXPIRE, env.ctx(store=FaultyStore(env.store, recorded), **options))
+    assert outcome.kind is OutcomeKind.COMMITTED, outcome.reason
+    assert gone.path in outcome.files_deleted
+    assert terms["deletes"] == len(outcome.files_deleted) == recorded.count(StoreOp.DELETE)
+    assert terms["proof_heads"] == recorded.count(StoreOp.HEAD)
+    assert terms["manifest_list_gets"] + terms["manifest_gets"] == recorded.count(StoreOp.GET, ".avro")
+    assert action.cost.class_b == recorded.count(StoreOp.GET) + recorded.count(StoreOp.HEAD)
+
+
+def test_partition_statistics_of_an_expired_snapshot_are_removed_and_deleted(env: Env) -> None:
+    """Spec review L3: the entry stayed in the metadata, so its file stayed reachable for ever."""
+    identifier, ids = history(env)
+    location = env.location(identifier)
+    paths = {snapshot_id: f"{location}/metadata/partition-stats-{snapshot_id}.parquet" for snapshot_id in ids[:2]}
+    for snapshot_id, path in paths.items():
+        env.store.put(path, b"statistics")
+        entry = PartitionStatisticsFile.model_validate(
+            {"snapshot-id": snapshot_id, "statistics-path": path, "file-size-in-bytes": 10}
+        )
+        env.catalog.commit(
+            identifier, (), (SetPartitionStatisticsUpdate.model_validate({"partition-statistics": entry}),)
+        )
+    env.clock.advance(HOUR_MS)
+
+    outcome = env.run(identifier, OpKind.EXPIRE, older_than_age_ms=0, retain_last=3, allow_delete=True)
+    assert outcome.kind is OutcomeKind.COMMITTED, outcome.reason
+    after = env.state(identifier).metadata
+    assert [snapshot.snapshot_id for snapshot in after.snapshots] == ids[1:]
+    assert [entry.snapshot_id for entry in after.partition_statistics] == [ids[1]]
+    assert paths[ids[0]] in outcome.files_deleted
+    assert not env.store.exists(paths[ids[0]])
+    assert env.store.exists(paths[ids[1]])
+    selection = Selection(expired=(ids[2],), removed_refs=())
+    assert removal_updates(selection, after) == removal_updates(selection)

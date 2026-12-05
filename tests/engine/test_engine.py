@@ -215,3 +215,17 @@ def test_size_buckets() -> None:
     assert size_bucket(1024 * 1024) == "1 to 8 MiB"
     assert size_bucket(100 * 1024 * 1024) == "64 to 128 MiB"
     assert size_bucket(1 << 40) == "512 MiB and over"
+
+
+def test_commits_never_delete_old_metadata_files(env: Env) -> None:
+    """Security review L1: PyIceberg can delete old metadata files after a commit through an
+    unguarded FileIO delete. That happens in a code path the catalog wrapper does not use;
+    this pins it, because a PyIceberg upgrade could change which path a commit takes."""
+    properties = {"write.metadata.delete-after-commit.enabled": "true", "write.metadata.previous-versions-max": "1"}
+    identifier = env.create_table(partitioned=False, properties=properties)
+    written = [env.state(identifier).metadata_location]
+    for number in range(4):
+        env.append(identifier, rows_on(DAY1, [number]))
+        written.append(env.state(identifier).metadata_location)
+    assert len(set(written)) == 5
+    assert all(env.store.exists(location) for location in written)

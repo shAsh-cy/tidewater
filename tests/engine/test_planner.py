@@ -21,6 +21,7 @@ from tidewater.engine.planner import (
     plan,
     worth_rewriting,
 )
+from tidewater.engine.priced_cost import PricedCostPredictor, default_price_tables
 from tidewater.iceberg.metadata import load_view
 
 
@@ -136,11 +137,29 @@ def test_compaction_plan_has_one_action_per_partition_group(env: Env) -> None:
     assert first.input_rows == 20
     assert first.delete_inputs == ()
     assert first.reason == "4 file(s) under 96 MiB; 0 delete file(s) apply"
-    assert first.cost.class_b == 4 + len(view.manifests) + 1
-    assert first.cost.class_a == 1 + 3
-    assert first.cost.payback_reads == pytest.approx((first.cost.class_a + first.cost.class_b) / 3)
-    assert first.cost.terms["scan_requests_before"] == 4
-    assert first.cost.bytes_read == first.input_bytes
+    # Four data files, the manifest list and every manifest are read; one data file, two
+    # manifests and the manifest list are written (quality review M1, M3: one vocabulary).
+    assert first.cost.terms == {
+        "data_file_gets": 4,
+        "delete_file_gets": 0,
+        "manifest_list_gets": 1,
+        "manifest_gets": len(view.manifests),
+        "output_puts": 1,
+        "output_multipart_requests": 0,
+        "manifest_puts": 2,
+        "manifest_list_puts": 1,
+    }
+    assert first.cost.class_b == 4 + 1 + len(view.manifests)
+    assert first.cost.class_a == 1 + 2 + 1
+    assert first.cost.bytes_read == first.input_bytes + (1 + len(view.manifests)) * 8192
+    assert (first.cost.dollars, first.cost.payback_reads) == ({}, None)
+    priced_ctx = dataclasses.replace(env.ctx(), cost=PricedCostPredictor())
+    priced = plan(priced_ctx, identifier, (OpKind.COMPACT,)).actions[0].cost
+    assert (priced.class_a, priced.class_b, priced.terms) == (first.cost.class_a, first.cost.class_b, first.cost.terms)
+    assert priced.dollars["r2"] > 0
+    # Three fewer GETs per scan afterwards, against four PUTs and the GETs of the rewrite.
+    r2 = default_price_tables()[0]
+    assert priced.payback_reads == pytest.approx(priced.dollars["r2"] / r2.dollars(0, 3))
 
 
 def test_plan_records_every_config_value(env: Env) -> None:
@@ -161,7 +180,7 @@ def test_plan_lists_the_delete_files_that_apply(env: Env) -> None:
     (action,) = planned.actions
     assert action.delete_inputs == (delete.path,)
     assert "1 file(s) with more than 10% of rows deleted; 1 delete file(s) apply" in action.reason
-    assert action.cost.terms["get_delete_files"] == 1
+    assert action.cost.terms["delete_file_gets"] == 1
 
 
 def test_candidates_follow_the_size_and_delete_rules(env: Env) -> None:
@@ -213,8 +232,28 @@ def test_plan_covers_every_operation_in_a_fixed_order(env: Env) -> None:
     assert by_op[OpKind.EXPIRE].params == {"remove_refs": []}
     assert by_op[OpKind.ORPHANS].inputs == (orphan,)
     assert by_op[OpKind.ORPHANS].input_bytes == 1
-    assert by_op[OpKind.ORPHANS].cost.terms["list_requests"] == 1
+    assert by_op[OpKind.ORPHANS].cost.terms["list_pages"] == 1
     assert by_op[OpKind.ORPHANS].cost.free_ops == 1
+    # Quality review M1: each operation hands the cost model its own counts.
+    snapshots = len(env.snapshot_ids(identifier))
+    manifests = len(env.view(identifier).manifests)
+    assert by_op[OpKind.ORPHANS].cost.terms == {
+        "list_pages": 1,
+        "manifest_list_gets": snapshots,
+        "manifest_gets": by_op[OpKind.ORPHANS].cost.terms["manifest_gets"],
+        "proof_heads": 1,
+        "deletes": 1,
+    }
+    assert by_op[OpKind.ORPHANS].cost.terms["manifest_gets"] >= manifests
+    assert by_op[OpKind.DANGLING].cost.terms == {
+        "manifest_list_gets": 1,
+        "manifest_gets": manifests,
+        "delete_file_gets": 0,
+        "manifest_puts": 1,
+        "manifest_list_puts": 1,
+    }
+    assert by_op[OpKind.EXPIRE].cost.terms["manifest_list_gets"] == snapshots
+    assert by_op[OpKind.EXPIRE].cost.terms["deletes"] == by_op[OpKind.EXPIRE].cost.terms["proof_heads"] > 0
     assert plan(ctx, identifier, (OpKind.EXPIRE,)).actions == (by_op[OpKind.EXPIRE],)
 
 

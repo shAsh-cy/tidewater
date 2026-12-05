@@ -38,13 +38,6 @@ from tidewater.engine.audit import (
     verify,
 )
 from tidewater.engine.config import DAY_MS, MIB, MIN_GRACE_MS, EngineConfig, grace_too_short
-from tidewater.engine.cost import (
-    CompactionShape,
-    MetadataShape,
-    RequestCountPredictor,
-    list_requests,
-    payback_reads,
-)
 from tidewater.engine.outcomes import (
     failed_group,
     failed_outcome,
@@ -130,46 +123,6 @@ def test_short_grace_needs_the_unsafe_switch() -> None:
     assert not grace_too_short(10, 100, unsafe_short_grace=True)
     assert not grace_too_short(100, 100, unsafe_short_grace=False)
     assert EngineConfig(grace_ms=0, unsafe_short_grace=True).grace_ms == 0
-
-
-# --- cost --------------------------------------------------------------------------------
-
-
-def test_request_count_predictor_for_compaction() -> None:
-    shape = CompactionShape(
-        input_files=14,
-        input_bytes=1400,
-        delete_files=3,
-        delete_bytes=30,
-        output_files=2,
-        output_bytes=1300,
-        manifests_read=5,
-        manifests_written=3,
-    )
-    cost = RequestCountPredictor().compaction(shape)
-    assert (cost.class_a, cost.class_b, cost.free_ops) == (5, 22, 0)
-    assert (cost.bytes_read, cost.bytes_written) == (1430, 1300)
-    assert cost.payback_reads == pytest.approx(27 / 15)
-    assert cost.dollars == {}
-    assert cost.terms["put_output_files"] == 2
-
-
-def test_request_count_predictor_for_metadata_operations() -> None:
-    predictor = RequestCountPredictor()
-    orphans = predictor.orphans(MetadataShape(manifests_read=7, listed_objects=2500, deleted_objects=40))
-    assert (orphans.class_a, orphans.class_b, orphans.free_ops) == (3, 7, 40)
-    expire = predictor.expire(MetadataShape(manifests_read=4, manifests_written=1, deleted_objects=9))
-    assert (expire.class_a, expire.class_b, expire.free_ops) == (1, 4, 9)
-    dangling = predictor.dangling(MetadataShape(manifests_read=2, files_read=3, manifests_written=2))
-    assert (dangling.class_a, dangling.class_b) == (2, 5)
-    assert dangling.payback_reads is None
-
-
-def test_cost_rules() -> None:
-    assert [list_requests(n) for n in (0, 1, 1000, 1001)] == [1, 1, 1, 2]
-    assert payback_reads(30, 10, 4) == 5
-    assert payback_reads(30, 4, 4) is None
-    assert payback_reads(30, 1, 2) is None
 
 
 # --- outcomes ----------------------------------------------------------------------------
