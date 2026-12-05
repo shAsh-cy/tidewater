@@ -117,6 +117,10 @@ class Checker:
         """A snapshot the harness crafted so that it cannot be read: its rows are not checked."""
         self._ignored.add(snapshot_id)
 
+    def real(self, files: Mapping[int, SnapshotFiles]) -> list[SnapshotFiles]:
+        """The files of every snapshot the harness did not craft: only these must exist."""
+        return [found for snapshot_id, found in files.items() if snapshot_id not in self._ignored]
+
     @property
     def intermediate(self) -> Mapping[int, int]:
         """Snapshots classified as intermediate, with the step at which each was first seen."""
@@ -201,8 +205,7 @@ class Checker:
             if not found:
                 self._verified.add(snapshot.snapshot_id)
             violations.extend(found)
-        real = [found for snapshot_id, found in files.items() if snapshot_id not in self._ignored]
-        violations.extend(i3_live_files_present(step, reachable_objects(state, real), self._store))
+        violations.extend(i3_live_files_present(step, reachable_objects(state, self.real(files)), self._store))
         violations.extend(i6_row_lineage(state.metadata.format_version))
         checked = [files[s.snapshot_id] for s in targets if s.snapshot_id in files]
         violations.extend(i7_metadata_validity(step, state, checked, self._inspector))

@@ -288,4 +288,7 @@ def _run(
         config = SchedulerConfig(profile=profile, steps=options.steps_per_seed, faults=faults)
         seeded.append(runner.run(f"seed-{seed}-{profile}", None, seed, scheduled_script(seed, config), frames=False))
     first = (runs or seeded or [runner.run("probe", None, 0, _idle, frames=False)])[0]
-    return CheckResult(first.result.engine, first.result.engine_version, tier, runs, seeded)
+    result = CheckResult(first.result.engine, first.result.engine_version, tier, runs, seeded)
+    if options.target_file_size_bytes is not None:
+        result.target_file_size_bytes = options.target_file_size_bytes
+    return result

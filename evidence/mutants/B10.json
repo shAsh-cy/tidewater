@@ -1,5 +1,5 @@
 {
- "invariant": "I5",
+ "invariant": "I7",
  "ops": [
   {
    "args": {
@@ -34,34 +34,18 @@
     "op": "compact",
     "options": {},
     "partitions": null,
-    "run": 2
+    "run": 1
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 2
-   },
-   "kind": "step"
-  },
-  {
-   "args": {
-    "keys": [
-     9
-    ],
-    "mode": "equality",
-    "writer": 0
-   },
-   "kind": "delete"
-  },
-  {
-   "args": {
-    "run": 2
+    "run": 1
    },
    "kind": "finish"
   }
  ],
- "replays": 29,
+ "replays": 18,
  "seed": 1,
- "summary": "1 row(s) deleted by a committed operation are back in snapshot 122194789563006424"
+ "summary": "1 metadata problem(s); first: file:///tmp/tidewater-mutants-ojm69b2m/search-B10-minimize/replay-0018/warehouse/db/t/data/ts_day=2025-12-02/3ed44ac0-4b6b-440f-87d0-e69b506af1df-0001-0001.parquet: partition value 20425, rows span days 20424 to 20424"
 }

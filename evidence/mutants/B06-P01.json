@@ -7,9 +7,9 @@
      0
     ],
     "files": 1,
-    "first_key": 19,
+    "first_key": 12,
     "id": 1,
-    "rows": 2
+    "rows": 3
    },
    "kind": "stage"
   },
@@ -22,7 +22,7 @@
   },
   {
    "args": {
-    "engine": 1,
+    "engine": 0,
     "op": "orphans",
     "options": {
      "allow_delete": true,
@@ -30,13 +30,13 @@
      "max_delete_fraction": 1.0
     },
     "partitions": null,
-    "run": 7
+    "run": 2
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 7
+    "run": 2
    },
    "kind": "step"
   },
@@ -48,12 +48,12 @@
   },
   {
    "args": {
-    "run": 7
+    "run": 2
    },
    "kind": "finish"
   }
  ],
- "replays": 22,
- "seed": 3,
+ "replays": 15,
+ "seed": 2,
  "summary": "1 referenced file(s) missing from storage, 0 with a wrong size"
 }

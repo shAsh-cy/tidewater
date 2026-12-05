@@ -143,7 +143,7 @@ def race_the_merge(driver: Driver, scale: int) -> None:
     incorrect one brings the rows back. Round two uses equality deletes, which are not a
     conflict but need the replacement files to keep the starting sequence number.
     """
-    driver.append(6 * scale, days=[0, 1], files=3)
+    driver.append(6 * scale, days=[0, 1], files=10)
     driver.append(3 * scale, days=[0], files=2)
     for mode in (DeleteMode.POSITION, DeleteMode.EQUALITY):
         run = driver.start(OpKind.COMPACT)
@@ -159,7 +159,7 @@ def race_the_merge(driver: Driver, scale: int) -> None:
 def crash_mid_rewrite(driver: Driver, scale: int) -> None:
     """Crash after the data files are written. Cleanup inside the grace window deletes nothing;
     after it, the orphans go and nothing else."""
-    driver.append(6 * scale, days=[0, 1], files=3)
+    driver.append(6 * scale, days=[0, 1], files=10)
     driver.append(4 * scale, days=[0, 1], files=2)
     driver.do(ops.delete(driver.keys(3)))
     driver.do(ops.plant("stray"))
@@ -176,11 +176,11 @@ def crash_mid_rewrite(driver: Driver, scale: int) -> None:
 def ambiguous_commit(driver: Driver, scale: int) -> None:
     """The commit lands and the client sees a timeout: once with the catalog reachable
     afterwards, once with the catalog gone until the run gives up."""
-    driver.append(6 * scale, days=[0, 1], files=3)
+    driver.append(6 * scale, days=[0, 1], files=10)
     driver.append(3 * scale, days=[0, 1], files=2)
     driver.do(ops.arm(FaultKind.AMBIGUOUS_COMMIT))
     driver.maintain(OpKind.COMPACT)
-    driver.append(3 * scale, days=[0, 1], files=2)
+    driver.append(3 * scale, days=[0, 1], files=10)
     driver.do(ops.delete(driver.keys(2)))
     driver.do(ops.arm(FaultKind.AMBIGUOUS_THEN_OUTAGE))
     driver.maintain(OpKind.COMPACT)
@@ -220,7 +220,7 @@ def one_commit_fault(fault: CommitFault) -> Callable[[Driver, int], None]:
     clean up after the grace window, read everything."""
 
     def body(driver: Driver, scale: int) -> None:
-        driver.append(6 * scale, days=[0, 1], files=3)
+        driver.append(6 * scale, days=[0, 1], files=10)
         driver.append(3 * scale, days=[0, 1], files=2)
         driver.do(ops.delete(driver.keys(2)))
         driver.do(ops.arm(fault.kind, status=fault.status))
@@ -236,7 +236,7 @@ def one_commit_fault(fault: CommitFault) -> Callable[[Driver, int], None]:
 def two_maintainers(driver: Driver, scale: int) -> None:
     """Two engines maintain the same table at once, phase by phase."""
     second = 1 % driver.world.engine_count
-    driver.append(6 * scale, days=[0, 1], files=3)
+    driver.append(6 * scale, days=[0, 1], files=10)
     driver.append(4 * scale, days=[0, 1], files=2)
     driver.do(ops.delete(driver.keys(2)))
     first_run = driver.start(OpKind.COMPACT, engine=0)
@@ -261,7 +261,7 @@ def two_maintainers(driver: Driver, scale: int) -> None:
 
 def branch_and_tag(driver: Driver, scale: int) -> None:
     """A tag and a branch pin old snapshots; expiry and orphan cleanup must respect them."""
-    driver.append(6 * scale, days=[0, 1], files=3)
+    driver.append(6 * scale, days=[0, 1], files=10)
     driver.do(ops.tag("release"))
     driver.append(3 * scale, days=[0], files=2)
     driver.do(ops.delete(driver.keys(2)))

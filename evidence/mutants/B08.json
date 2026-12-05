@@ -1,15 +1,14 @@
 {
- "invariant": "I5",
+ "invariant": "I1",
  "ops": [
   {
    "args": {
     "days": [
-     1,
      2
     ],
-    "files": 1,
-    "first_key": 1,
-    "rows": 12,
+    "files": 2,
+    "first_key": 23,
+    "rows": 10,
     "via": "direct",
     "writer": 0
    },
@@ -17,13 +16,20 @@
   },
   {
    "args": {
-    "keys": [
-     6
+    "count": 1,
+    "delete_keys": [
+     4,
+     30
     ],
-    "mode": "position",
-    "writer": 0
+    "engine": 0,
+    "fault": "conflict",
+    "first_key": 33,
+    "path_part": "",
+    "rows": 2,
+    "skew_ms": 0,
+    "store_op": null
    },
-   "kind": "upsert"
+   "kind": "arm"
   },
   {
    "args": {
@@ -31,18 +37,58 @@
     "op": "compact",
     "options": {},
     "partitions": null,
-    "run": 5
+    "run": 1
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 5
+    "run": 1
    },
    "kind": "finish"
+  },
+  {
+   "args": {
+    "engine": 0,
+    "op": "compact",
+    "options": {},
+    "partitions": null,
+    "run": 2
+   },
+   "kind": "start"
+  },
+  {
+   "args": {
+    "run": 2
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 2
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 2
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 2
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 2
+   },
+   "kind": "step"
   }
  ],
- "replays": 31,
+ "replays": 29,
  "seed": 1,
- "summary": "1 row(s) deleted by a committed operation are back in snapshot 122194789563006424"
+ "summary": "1 row(s) deleted by a committed operation are back in snapshot 2804164914522061974"
 }

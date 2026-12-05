@@ -4,11 +4,25 @@
   {
    "args": {
     "days": [
+     1,
      2
     ],
-    "files": 2,
-    "first_key": 23,
-    "rows": 10,
+    "files": 1,
+    "first_key": 1,
+    "rows": 12,
+    "via": "direct",
+    "writer": 0
+   },
+   "kind": "append"
+  },
+  {
+   "args": {
+    "days": [
+     1
+    ],
+    "files": 1,
+    "first_key": 13,
+    "rows": 6,
     "via": "direct",
     "writer": 0
    },
@@ -20,18 +34,18 @@
     "op": "compact",
     "options": {},
     "partitions": null,
-    "run": 2
+    "run": 1
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 2
+    "run": 1
    },
    "kind": "finish"
   }
  ],
- "replays": 25,
+ "replays": 18,
  "seed": 1,
- "summary": "current snapshot 122194789563006424 differs from the model: 10 missing, 0 unexpected, 0 changed"
+ "summary": "current snapshot 122194789563006424 differs from the model: 12 missing, 0 unexpected, 0 changed"
 }

@@ -1,0 +1,55 @@
+{
+ "invariant": "I3",
+ "ops": [
+  {
+   "args": {
+    "days": [
+     0,
+     2
+    ],
+    "files": 1,
+    "first_key": 15,
+    "rows": 4,
+    "via": "direct",
+    "writer": 0
+   },
+   "kind": "append"
+  },
+  {
+   "args": {
+    "file": 2,
+    "variant": "trailing-slash"
+   },
+   "kind": "hostile"
+  },
+  {
+   "args": {
+    "ms": 432000000
+   },
+   "kind": "advance"
+  },
+  {
+   "args": {
+    "engine": 1,
+    "op": "expire",
+    "options": {
+     "allow_delete": true,
+     "older_than_age_ms": 0,
+     "retain_last": 1
+    },
+    "partitions": null,
+    "run": 10
+   },
+   "kind": "start"
+  },
+  {
+   "args": {
+    "run": 10
+   },
+   "kind": "finish"
+  }
+ ],
+ "replays": 24,
+ "seed": 8,
+ "summary": "1 referenced file(s) missing from storage, 0 with a wrong size"
+}

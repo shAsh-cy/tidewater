@@ -4,11 +4,11 @@
   {
    "args": {
     "days": [
-     2
+     0
     ],
-    "files": 2,
-    "first_key": 23,
-    "rows": 10,
+    "files": 1,
+    "first_key": 37,
+    "rows": 5,
     "via": "direct",
     "writer": 0
    },
@@ -16,92 +16,101 @@
   },
   {
    "args": {
+    "keys": [
+     32,
+     34,
+     35,
+     40
+    ],
+    "mode": "equality",
+    "writer": 0
+   },
+   "kind": "delete"
+  },
+  {
+   "args": {
+    "engine": 0,
+    "op": "compact",
+    "options": {
+     "max_group_bytes": 1
+    },
+    "partitions": null,
+    "run": 14
+   },
+   "kind": "start"
+  },
+  {
+   "args": {
+    "run": 14
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 14
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 14
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 14
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 14
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "back": 1
+   },
+   "kind": "rollback"
+  },
+  {
+   "args": {
     "count": 1,
     "delete_keys": [],
     "engine": 1,
-    "fault": "crash-after-manifests",
-    "first_key": 0,
+    "fault": "ambiguous-late",
+    "first_key": 42,
+    "late_loads": 3,
     "path_part": "",
-    "rows": 1,
+    "rows": 2,
     "skew_ms": 0,
-    "store_op": null
+    "store_op": null,
+    "then": [
+     "commit-error"
+    ]
    },
    "kind": "arm"
   },
   {
    "args": {
-    "run": 11
-   },
-   "kind": "finish"
-  },
-  {
-   "args": {
-    "count": 1,
-    "delete_keys": [],
-    "engine": 0,
-    "fault": "crash-after-data",
-    "first_key": 0,
-    "path_part": "",
-    "rows": 1,
-    "skew_ms": 0,
-    "store_op": null
-   },
-   "kind": "arm"
-  },
-  {
-   "args": {
-    "engine": 0,
+    "engine": 1,
     "op": "compact",
     "options": {},
     "partitions": null,
-    "run": 12
+    "run": 15
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 12
-   },
-   "kind": "finish"
-  },
-  {
-   "args": {
-    "run": 13
-   },
-   "kind": "finish"
-  },
-  {
-   "args": {
-    "count": 1,
-    "delete_keys": [],
-    "engine": 0,
-    "fault": "ambiguous-commit-outage",
-    "first_key": 0,
-    "path_part": "",
-    "rows": 1,
-    "skew_ms": 0,
-    "store_op": null
-   },
-   "kind": "arm"
-  },
-  {
-   "args": {
-    "engine": 0,
-    "op": "compact",
-    "options": {},
-    "partitions": null,
-    "run": 14
-   },
-   "kind": "start"
-  },
-  {
-   "args": {
-    "run": 14
+    "run": 15
    },
    "kind": "finish"
   }
  ],
  "replays": 31,
- "seed": 1,
+ "seed": 2,
  "summary": "1 referenced file(s) missing from storage, 0 with a wrong size"
 }

@@ -137,6 +137,7 @@ def run_soak(
     """Run seeds until a bound is reached. Failing warehouses are kept, passing ones removed."""
     if not config.workloads:
         raise UsageError("a soak needs at least one workload")
+    work_dir = work_dir.resolve()  # the local store takes absolute locations only
     records = read_progress(progress_path)
     done = {record.seed for record in records}
     retention = Retention(failures_dir if failures_dir is not None else work_dir / "failures")

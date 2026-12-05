@@ -1,5 +1,5 @@
 {
- "invariant": "I3",
+ "invariant": "I2",
  "ops": [
   {
    "args": {
@@ -16,60 +16,30 @@
   },
   {
    "args": {
-    "count": 1,
-    "delete_keys": [],
-    "engine": 1,
-    "fault": "crash-after-manifests",
-    "first_key": 0,
-    "path_part": "",
-    "rows": 1,
-    "skew_ms": 0,
-    "store_op": null
-   },
-   "kind": "arm"
-  },
-  {
-   "args": {
-    "engine": 1,
-    "op": "compact",
-    "options": {},
-    "partitions": null,
-    "run": 1
-   },
-   "kind": "start"
-  },
-  {
-   "args": {
-    "keys": [
-     15,
-     31
+    "days": [
+     1,
+     2
     ],
-    "mode": "position",
+    "files": 2,
+    "first_key": 35,
+    "rows": 7,
+    "via": "direct",
     "writer": 0
    },
-   "kind": "upsert"
+   "kind": "append"
   },
   {
    "args": {
-    "ms": 60000
+    "days": [
+     2
+    ],
+    "files": 2,
+    "first_key": 42,
+    "rows": 5,
+    "via": "direct",
+    "writer": 0
    },
-   "kind": "advance"
-  },
-  {
-   "args": {
-    "engine": 0,
-    "op": "compact",
-    "options": {},
-    "partitions": null,
-    "run": 17
-   },
-   "kind": "start"
-  },
-  {
-   "args": {
-    "run": 17
-   },
-   "kind": "finish"
+   "kind": "append"
   },
   {
    "args": {
@@ -79,21 +49,21 @@
   },
   {
    "args": {
-    "engine": 0,
+    "engine": 1,
     "op": "expire",
     "options": {
      "allow_delete": true,
-     "older_than_ms": 0,
+     "older_than_age_ms": 0,
      "retain_last": 2
     },
     "partitions": null,
-    "run": 18
+    "run": 3
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 18
+    "run": 3
    },
    "kind": "finish"
   }

@@ -326,6 +326,13 @@ class TestNeighboursComeAndGo:
         assert apply_all(world, [*again, ops.read()]) == []
         assert world.steps[-2]["outcome"] == "committed"
 
+    def test_a_clone_made_after_a_crafted_snapshot_is_not_a_missing_file(self, make_world: WorldMaker) -> None:
+        """The clone shares the crafted snapshot; its misleading path names nothing that must
+        exist (found as an I3 report on a mutant that changes expiry only, seed 8)."""
+        world = make_world([reference_engine])
+        assert apply_all(world, [*BASE, ops.hostile("trailing-slash"), ops.neighbour("clone"), ops.read()]) == []
+        assert [item.relation for item in world.neighbours] == ["clone"]
+
 
 class TestMisleadingPaths:
     @pytest.mark.parametrize("variant", ["trailing-slash", "dot-dot", "scheme"])

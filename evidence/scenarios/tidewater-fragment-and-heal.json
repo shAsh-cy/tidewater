@@ -3,10 +3,10 @@
  "kind": "scenario",
  "name": "fragment-and-heal",
  "title": "Fragment and heal",
- "description": "Hourly microbatches for two simulated days, then compaction and expiry.",
+ "description": "Hourly microbatches for two simulated days, then compaction, expiry and orphan cleanup inside and outside the grace window of a stray file.",
  "engine": "tidewater",
  "tier": "model",
- "target_file_size_bytes": 67108864,
+ "target_file_size_bytes": 196608,
  "focus_partition": "ts_day=2025-12-01",
  "frames": [
   {
@@ -35,8 +35,8 @@
      "files": [
       [
        1,
-       2965,
-       4,
+       16426,
+       1000,
        0,
        0
       ]
@@ -47,7 +47,7 @@
     "data_files": 1,
     "delete_files": 0,
     "manifests": 1,
-    "bytes": 2965,
+    "bytes": 16426,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -65,7 +65,7 @@
     "partition": null,
     "snapshot_id": "4979912136861848597",
     "snapshot_seq": 2,
-    "sim_time_ms": 1796364000000,
+    "sim_time_ms": 1796353200000,
     "added_data_files": 2,
     "added_delete_files": 0,
     "removed_data_files": 0,
@@ -79,22 +79,22 @@
      "files": [
       [
        1,
-       2965,
-       4,
+       16426,
+       1000,
        0,
        0
       ],
       [
        2,
-       2942,
-       3,
+       11365,
+       625,
        0,
        0
       ],
       [
        3,
-       2904,
-       2,
+       11680,
+       625,
        0,
        0
       ]
@@ -105,7 +105,7 @@
     "data_files": 3,
     "delete_files": 0,
     "manifests": 2,
-    "bytes": 8811,
+    "bytes": 39471,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -123,7 +123,7 @@
     "partition": null,
     "snapshot_id": "3415698093191311907",
     "snapshot_seq": 3,
-    "sim_time_ms": 1796385600000,
+    "sim_time_ms": 1796364000000,
     "added_data_files": 3,
     "added_delete_files": 0,
     "removed_data_files": 0,
@@ -137,43 +137,43 @@
      "files": [
       [
        1,
-       2965,
-       4,
+       16426,
+       1000,
        0,
        0
       ],
       [
        2,
-       2942,
+       11365,
+       625,
+       0,
+       0
+      ],
+      [
        3,
-       0,
-       0
-      ],
-      [
-       3,
-       2904,
-       2,
+       11680,
+       625,
        0,
        0
       ],
       [
        4,
-       2897,
-       2,
+       9566,
+       500,
        0,
        0
       ],
       [
        5,
-       2907,
-       2,
+       9840,
+       500,
        0,
        0
       ],
       [
        6,
-       2907,
-       2,
+       9730,
+       500,
        0,
        0
       ]
@@ -184,7 +184,7 @@
     "data_files": 6,
     "delete_files": 0,
     "manifests": 3,
-    "bytes": 17522,
+    "bytes": 68607,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -202,7 +202,7 @@
     "partition": null,
     "snapshot_id": "2020266127046819635",
     "snapshot_seq": 4,
-    "sim_time_ms": 1796407200000,
+    "sim_time_ms": 1796374800000,
     "added_data_files": 1,
     "added_delete_files": 0,
     "removed_data_files": 0,
@@ -216,50 +216,50 @@
      "files": [
       [
        1,
-       2965,
-       4,
+       16426,
+       1000,
        0,
        0
       ],
       [
        2,
-       2942,
+       11365,
+       625,
+       0,
+       0
+      ],
+      [
        3,
-       0,
-       0
-      ],
-      [
-       3,
-       2904,
-       2,
+       11680,
+       625,
        0,
        0
       ],
       [
        4,
-       2897,
-       2,
+       9566,
+       500,
        0,
        0
       ],
       [
        5,
-       2907,
-       2,
+       9840,
+       500,
        0,
        0
       ],
       [
        6,
-       2907,
-       2,
+       9730,
+       500,
        0,
        0
       ],
       [
        7,
-       2970,
-       4,
+       16197,
+       1000,
        0,
        0
       ]
@@ -270,7 +270,7 @@
     "data_files": 7,
     "delete_files": 0,
     "manifests": 4,
-    "bytes": 20492,
+    "bytes": 84804,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -288,8 +288,8 @@
     "partition": null,
     "snapshot_id": "3940725025540323151",
     "snapshot_seq": 5,
-    "sim_time_ms": 1796428800000,
-    "added_data_files": 1,
+    "sim_time_ms": 1796385600000,
+    "added_data_files": 2,
     "added_delete_files": 0,
     "removed_data_files": 0,
     "removed_delete_files": 0,
@@ -302,62 +302,64 @@
      "files": [
       [
        1,
-       2965,
-       4,
+       16426,
+       1000,
        0,
        0
       ],
       [
        2,
-       2942,
+       11365,
+       625,
+       0,
+       0
+      ],
+      [
        3,
-       0,
-       0
-      ],
-      [
-       3,
-       2904,
-       2,
+       11680,
+       625,
        0,
        0
       ],
       [
        4,
-       2897,
-       2,
+       9566,
+       500,
        0,
        0
       ],
       [
        5,
-       2907,
-       2,
+       9840,
+       500,
        0,
        0
       ],
       [
        6,
-       2907,
-       2,
+       9730,
+       500,
        0,
        0
       ],
       [
        7,
-       2970,
-       4,
+       16197,
+       1000,
        0,
        0
-      ]
-     ]
-    },
-    {
-     "partition": "ts_day=2025-12-02",
-     "files": [
+      ],
       [
        8,
-       2967,
-       4,
+       11782,
+       625,
+       0,
+       0
+      ],
+      [
+       9,
+       11390,
+       625,
        0,
        0
       ]
@@ -365,10 +367,10 @@
     }
    ],
    "totals": {
-    "data_files": 8,
+    "data_files": 9,
     "delete_files": 0,
     "manifests": 5,
-    "bytes": 23459,
+    "bytes": 107976,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -386,8 +388,8 @@
     "partition": null,
     "snapshot_id": "1785498055500061728",
     "snapshot_seq": 6,
-    "sim_time_ms": 1796450400000,
-    "added_data_files": 2,
+    "sim_time_ms": 1796396400000,
+    "added_data_files": 3,
     "added_delete_files": 0,
     "removed_data_files": 0,
     "removed_delete_files": 0,
@@ -400,76 +402,85 @@
      "files": [
       [
        1,
-       2965,
-       4,
+       16426,
+       1000,
        0,
        0
       ],
       [
        2,
-       2942,
+       11365,
+       625,
+       0,
+       0
+      ],
+      [
        3,
-       0,
-       0
-      ],
-      [
-       3,
-       2904,
-       2,
+       11680,
+       625,
        0,
        0
       ],
       [
        4,
-       2897,
-       2,
+       9566,
+       500,
        0,
        0
       ],
       [
        5,
-       2907,
-       2,
+       9840,
+       500,
        0,
        0
       ],
       [
        6,
-       2907,
-       2,
+       9730,
+       500,
        0,
        0
       ],
       [
        7,
-       2970,
-       4,
+       16197,
+       1000,
        0,
        0
-      ]
-     ]
-    },
-    {
-     "partition": "ts_day=2025-12-02",
-     "files": [
+      ],
       [
        8,
-       2967,
-       4,
+       11782,
+       625,
        0,
        0
       ],
       [
        9,
-       2947,
-       3,
+       11390,
+       625,
        0,
        0
       ],
       [
        10,
-       2907,
-       2,
+       9557,
+       500,
+       0,
+       0
+      ],
+      [
+       11,
+       9560,
+       500,
+       0,
+       0
+      ],
+      [
+       12,
+       9596,
+       500,
        0,
        0
       ]
@@ -477,10 +488,10 @@
     }
    ],
    "totals": {
-    "data_files": 10,
+    "data_files": 12,
     "delete_files": 0,
     "manifests": 6,
-    "bytes": 29313,
+    "bytes": 136689,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -498,8 +509,8 @@
     "partition": null,
     "snapshot_id": "1278813231226634449",
     "snapshot_seq": 7,
-    "sim_time_ms": 1796472000000,
-    "added_data_files": 3,
+    "sim_time_ms": 1796407200000,
+    "added_data_files": 1,
     "added_delete_files": 0,
     "removed_data_files": 0,
     "removed_delete_files": 0,
@@ -512,97 +523,92 @@
      "files": [
       [
        1,
-       2965,
-       4,
+       16426,
+       1000,
        0,
        0
       ],
       [
        2,
-       2942,
+       11365,
+       625,
+       0,
+       0
+      ],
+      [
        3,
-       0,
-       0
-      ],
-      [
-       3,
-       2904,
-       2,
+       11680,
+       625,
        0,
        0
       ],
       [
        4,
-       2897,
-       2,
+       9566,
+       500,
        0,
        0
       ],
       [
        5,
-       2907,
-       2,
+       9840,
+       500,
        0,
        0
       ],
       [
        6,
-       2907,
-       2,
+       9730,
+       500,
        0,
        0
       ],
       [
        7,
-       2970,
-       4,
+       16197,
+       1000,
        0,
        0
-      ]
-     ]
-    },
-    {
-     "partition": "ts_day=2025-12-02",
-     "files": [
+      ],
       [
        8,
-       2967,
-       4,
+       11782,
+       625,
        0,
        0
       ],
       [
        9,
-       2947,
-       3,
+       11390,
+       625,
        0,
        0
       ],
       [
        10,
-       2907,
-       2,
+       9557,
+       500,
        0,
        0
       ],
       [
        11,
-       2910,
-       2,
+       9560,
+       500,
        0,
        0
       ],
       [
        12,
-       2907,
-       2,
+       9596,
+       500,
        0,
        0
       ],
       [
        13,
-       2897,
-       2,
+       16167,
+       1000,
        0,
        0
       ]
@@ -613,7 +619,7 @@
     "data_files": 13,
     "delete_files": 0,
     "manifests": 7,
-    "bytes": 38027,
+    "bytes": 152856,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -631,6 +637,1296 @@
     "partition": null,
     "snapshot_id": "1982982940017156656",
     "snapshot_seq": 8,
+    "sim_time_ms": 1796418000000,
+    "added_data_files": 2,
+    "added_delete_files": 0,
+    "removed_data_files": 0,
+    "removed_delete_files": 0,
+    "deleted_objects": 0,
+    "violation": false
+   },
+   "partitions": [
+    {
+     "partition": "ts_day=2025-12-01",
+     "files": [
+      [
+       1,
+       16426,
+       1000,
+       0,
+       0
+      ],
+      [
+       2,
+       11365,
+       625,
+       0,
+       0
+      ],
+      [
+       3,
+       11680,
+       625,
+       0,
+       0
+      ],
+      [
+       4,
+       9566,
+       500,
+       0,
+       0
+      ],
+      [
+       5,
+       9840,
+       500,
+       0,
+       0
+      ],
+      [
+       6,
+       9730,
+       500,
+       0,
+       0
+      ],
+      [
+       7,
+       16197,
+       1000,
+       0,
+       0
+      ],
+      [
+       8,
+       11782,
+       625,
+       0,
+       0
+      ],
+      [
+       9,
+       11390,
+       625,
+       0,
+       0
+      ],
+      [
+       10,
+       9557,
+       500,
+       0,
+       0
+      ],
+      [
+       11,
+       9560,
+       500,
+       0,
+       0
+      ],
+      [
+       12,
+       9596,
+       500,
+       0,
+       0
+      ],
+      [
+       13,
+       16167,
+       1000,
+       0,
+       0
+      ],
+      [
+       14,
+       11830,
+       625,
+       0,
+       0
+      ],
+      [
+       15,
+       11386,
+       625,
+       0,
+       0
+      ]
+     ]
+    }
+   ],
+   "totals": {
+    "data_files": 15,
+    "delete_files": 0,
+    "manifests": 8,
+    "bytes": 176072,
+    "class_a": 0,
+    "class_b": 0,
+    "free_ops": 0
+   }
+  },
+  {
+   "step": {
+    "index": 16,
+    "lane": "writer",
+    "op": "append",
+    "by": "w0",
+    "phase": null,
+    "outcome": "committed",
+    "reason": "",
+    "partition": null,
+    "snapshot_id": "5815389518740326581",
+    "snapshot_seq": 9,
+    "sim_time_ms": 1796428800000,
+    "added_data_files": 1,
+    "added_delete_files": 0,
+    "removed_data_files": 0,
+    "removed_delete_files": 0,
+    "deleted_objects": 0,
+    "violation": false
+   },
+   "partitions": [
+    {
+     "partition": "ts_day=2025-12-01",
+     "files": [
+      [
+       1,
+       16426,
+       1000,
+       0,
+       0
+      ],
+      [
+       2,
+       11365,
+       625,
+       0,
+       0
+      ],
+      [
+       3,
+       11680,
+       625,
+       0,
+       0
+      ],
+      [
+       4,
+       9566,
+       500,
+       0,
+       0
+      ],
+      [
+       5,
+       9840,
+       500,
+       0,
+       0
+      ],
+      [
+       6,
+       9730,
+       500,
+       0,
+       0
+      ],
+      [
+       7,
+       16197,
+       1000,
+       0,
+       0
+      ],
+      [
+       8,
+       11782,
+       625,
+       0,
+       0
+      ],
+      [
+       9,
+       11390,
+       625,
+       0,
+       0
+      ],
+      [
+       10,
+       9557,
+       500,
+       0,
+       0
+      ],
+      [
+       11,
+       9560,
+       500,
+       0,
+       0
+      ],
+      [
+       12,
+       9596,
+       500,
+       0,
+       0
+      ],
+      [
+       13,
+       16167,
+       1000,
+       0,
+       0
+      ],
+      [
+       14,
+       11830,
+       625,
+       0,
+       0
+      ],
+      [
+       15,
+       11386,
+       625,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "partition": "ts_day=2025-12-02",
+     "files": [
+      [
+       16,
+       15573,
+       1000,
+       0,
+       0
+      ]
+     ]
+    }
+   ],
+   "totals": {
+    "data_files": 16,
+    "delete_files": 0,
+    "manifests": 9,
+    "bytes": 191645,
+    "class_a": 0,
+    "class_b": 0,
+    "free_ops": 0
+   }
+  },
+  {
+   "step": {
+    "index": 18,
+    "lane": "writer",
+    "op": "append",
+    "by": "w0",
+    "phase": null,
+    "outcome": "committed",
+    "reason": "",
+    "partition": null,
+    "snapshot_id": "7408045965914818013",
+    "snapshot_seq": 10,
+    "sim_time_ms": 1796439600000,
+    "added_data_files": 2,
+    "added_delete_files": 0,
+    "removed_data_files": 0,
+    "removed_delete_files": 0,
+    "deleted_objects": 0,
+    "violation": false
+   },
+   "partitions": [
+    {
+     "partition": "ts_day=2025-12-01",
+     "files": [
+      [
+       1,
+       16426,
+       1000,
+       0,
+       0
+      ],
+      [
+       2,
+       11365,
+       625,
+       0,
+       0
+      ],
+      [
+       3,
+       11680,
+       625,
+       0,
+       0
+      ],
+      [
+       4,
+       9566,
+       500,
+       0,
+       0
+      ],
+      [
+       5,
+       9840,
+       500,
+       0,
+       0
+      ],
+      [
+       6,
+       9730,
+       500,
+       0,
+       0
+      ],
+      [
+       7,
+       16197,
+       1000,
+       0,
+       0
+      ],
+      [
+       8,
+       11782,
+       625,
+       0,
+       0
+      ],
+      [
+       9,
+       11390,
+       625,
+       0,
+       0
+      ],
+      [
+       10,
+       9557,
+       500,
+       0,
+       0
+      ],
+      [
+       11,
+       9560,
+       500,
+       0,
+       0
+      ],
+      [
+       12,
+       9596,
+       500,
+       0,
+       0
+      ],
+      [
+       13,
+       16167,
+       1000,
+       0,
+       0
+      ],
+      [
+       14,
+       11830,
+       625,
+       0,
+       0
+      ],
+      [
+       15,
+       11386,
+       625,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "partition": "ts_day=2025-12-02",
+     "files": [
+      [
+       16,
+       15573,
+       1000,
+       0,
+       0
+      ],
+      [
+       17,
+       11296,
+       625,
+       0,
+       0
+      ],
+      [
+       18,
+       11156,
+       625,
+       0,
+       0
+      ]
+     ]
+    }
+   ],
+   "totals": {
+    "data_files": 18,
+    "delete_files": 0,
+    "manifests": 10,
+    "bytes": 214097,
+    "class_a": 0,
+    "class_b": 0,
+    "free_ops": 0
+   }
+  },
+  {
+   "step": {
+    "index": 20,
+    "lane": "writer",
+    "op": "append",
+    "by": "w0",
+    "phase": null,
+    "outcome": "committed",
+    "reason": "",
+    "partition": null,
+    "snapshot_id": "8020489244002389416",
+    "snapshot_seq": 11,
+    "sim_time_ms": 1796450400000,
+    "added_data_files": 3,
+    "added_delete_files": 0,
+    "removed_data_files": 0,
+    "removed_delete_files": 0,
+    "deleted_objects": 0,
+    "violation": false
+   },
+   "partitions": [
+    {
+     "partition": "ts_day=2025-12-01",
+     "files": [
+      [
+       1,
+       16426,
+       1000,
+       0,
+       0
+      ],
+      [
+       2,
+       11365,
+       625,
+       0,
+       0
+      ],
+      [
+       3,
+       11680,
+       625,
+       0,
+       0
+      ],
+      [
+       4,
+       9566,
+       500,
+       0,
+       0
+      ],
+      [
+       5,
+       9840,
+       500,
+       0,
+       0
+      ],
+      [
+       6,
+       9730,
+       500,
+       0,
+       0
+      ],
+      [
+       7,
+       16197,
+       1000,
+       0,
+       0
+      ],
+      [
+       8,
+       11782,
+       625,
+       0,
+       0
+      ],
+      [
+       9,
+       11390,
+       625,
+       0,
+       0
+      ],
+      [
+       10,
+       9557,
+       500,
+       0,
+       0
+      ],
+      [
+       11,
+       9560,
+       500,
+       0,
+       0
+      ],
+      [
+       12,
+       9596,
+       500,
+       0,
+       0
+      ],
+      [
+       13,
+       16167,
+       1000,
+       0,
+       0
+      ],
+      [
+       14,
+       11830,
+       625,
+       0,
+       0
+      ],
+      [
+       15,
+       11386,
+       625,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "partition": "ts_day=2025-12-02",
+     "files": [
+      [
+       16,
+       15573,
+       1000,
+       0,
+       0
+      ],
+      [
+       17,
+       11296,
+       625,
+       0,
+       0
+      ],
+      [
+       18,
+       11156,
+       625,
+       0,
+       0
+      ],
+      [
+       19,
+       9452,
+       500,
+       0,
+       0
+      ],
+      [
+       20,
+       9298,
+       500,
+       0,
+       0
+      ],
+      [
+       21,
+       9347,
+       500,
+       0,
+       0
+      ]
+     ]
+    }
+   ],
+   "totals": {
+    "data_files": 21,
+    "delete_files": 0,
+    "manifests": 11,
+    "bytes": 242194,
+    "class_a": 0,
+    "class_b": 0,
+    "free_ops": 0
+   }
+  },
+  {
+   "step": {
+    "index": 22,
+    "lane": "writer",
+    "op": "append",
+    "by": "w0",
+    "phase": null,
+    "outcome": "committed",
+    "reason": "",
+    "partition": null,
+    "snapshot_id": "6035066774041304066",
+    "snapshot_seq": 12,
+    "sim_time_ms": 1796461200000,
+    "added_data_files": 1,
+    "added_delete_files": 0,
+    "removed_data_files": 0,
+    "removed_delete_files": 0,
+    "deleted_objects": 0,
+    "violation": false
+   },
+   "partitions": [
+    {
+     "partition": "ts_day=2025-12-01",
+     "files": [
+      [
+       1,
+       16426,
+       1000,
+       0,
+       0
+      ],
+      [
+       2,
+       11365,
+       625,
+       0,
+       0
+      ],
+      [
+       3,
+       11680,
+       625,
+       0,
+       0
+      ],
+      [
+       4,
+       9566,
+       500,
+       0,
+       0
+      ],
+      [
+       5,
+       9840,
+       500,
+       0,
+       0
+      ],
+      [
+       6,
+       9730,
+       500,
+       0,
+       0
+      ],
+      [
+       7,
+       16197,
+       1000,
+       0,
+       0
+      ],
+      [
+       8,
+       11782,
+       625,
+       0,
+       0
+      ],
+      [
+       9,
+       11390,
+       625,
+       0,
+       0
+      ],
+      [
+       10,
+       9557,
+       500,
+       0,
+       0
+      ],
+      [
+       11,
+       9560,
+       500,
+       0,
+       0
+      ],
+      [
+       12,
+       9596,
+       500,
+       0,
+       0
+      ],
+      [
+       13,
+       16167,
+       1000,
+       0,
+       0
+      ],
+      [
+       14,
+       11830,
+       625,
+       0,
+       0
+      ],
+      [
+       15,
+       11386,
+       625,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "partition": "ts_day=2025-12-02",
+     "files": [
+      [
+       16,
+       15573,
+       1000,
+       0,
+       0
+      ],
+      [
+       17,
+       11296,
+       625,
+       0,
+       0
+      ],
+      [
+       18,
+       11156,
+       625,
+       0,
+       0
+      ],
+      [
+       19,
+       9452,
+       500,
+       0,
+       0
+      ],
+      [
+       20,
+       9298,
+       500,
+       0,
+       0
+      ],
+      [
+       21,
+       9347,
+       500,
+       0,
+       0
+      ],
+      [
+       22,
+       15871,
+       1000,
+       0,
+       0
+      ]
+     ]
+    }
+   ],
+   "totals": {
+    "data_files": 22,
+    "delete_files": 0,
+    "manifests": 12,
+    "bytes": 258065,
+    "class_a": 0,
+    "class_b": 0,
+    "free_ops": 0
+   }
+  },
+  {
+   "step": {
+    "index": 24,
+    "lane": "writer",
+    "op": "append",
+    "by": "w0",
+    "phase": null,
+    "outcome": "committed",
+    "reason": "",
+    "partition": null,
+    "snapshot_id": "1959622805661932058",
+    "snapshot_seq": 13,
+    "sim_time_ms": 1796472000000,
+    "added_data_files": 2,
+    "added_delete_files": 0,
+    "removed_data_files": 0,
+    "removed_delete_files": 0,
+    "deleted_objects": 0,
+    "violation": false
+   },
+   "partitions": [
+    {
+     "partition": "ts_day=2025-12-01",
+     "files": [
+      [
+       1,
+       16426,
+       1000,
+       0,
+       0
+      ],
+      [
+       2,
+       11365,
+       625,
+       0,
+       0
+      ],
+      [
+       3,
+       11680,
+       625,
+       0,
+       0
+      ],
+      [
+       4,
+       9566,
+       500,
+       0,
+       0
+      ],
+      [
+       5,
+       9840,
+       500,
+       0,
+       0
+      ],
+      [
+       6,
+       9730,
+       500,
+       0,
+       0
+      ],
+      [
+       7,
+       16197,
+       1000,
+       0,
+       0
+      ],
+      [
+       8,
+       11782,
+       625,
+       0,
+       0
+      ],
+      [
+       9,
+       11390,
+       625,
+       0,
+       0
+      ],
+      [
+       10,
+       9557,
+       500,
+       0,
+       0
+      ],
+      [
+       11,
+       9560,
+       500,
+       0,
+       0
+      ],
+      [
+       12,
+       9596,
+       500,
+       0,
+       0
+      ],
+      [
+       13,
+       16167,
+       1000,
+       0,
+       0
+      ],
+      [
+       14,
+       11830,
+       625,
+       0,
+       0
+      ],
+      [
+       15,
+       11386,
+       625,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "partition": "ts_day=2025-12-02",
+     "files": [
+      [
+       16,
+       15573,
+       1000,
+       0,
+       0
+      ],
+      [
+       17,
+       11296,
+       625,
+       0,
+       0
+      ],
+      [
+       18,
+       11156,
+       625,
+       0,
+       0
+      ],
+      [
+       19,
+       9452,
+       500,
+       0,
+       0
+      ],
+      [
+       20,
+       9298,
+       500,
+       0,
+       0
+      ],
+      [
+       21,
+       9347,
+       500,
+       0,
+       0
+      ],
+      [
+       22,
+       15871,
+       1000,
+       0,
+       0
+      ],
+      [
+       23,
+       11217,
+       625,
+       0,
+       0
+      ],
+      [
+       24,
+       11157,
+       625,
+       0,
+       0
+      ]
+     ]
+    }
+   ],
+   "totals": {
+    "data_files": 24,
+    "delete_files": 0,
+    "manifests": 13,
+    "bytes": 280439,
+    "class_a": 0,
+    "class_b": 0,
+    "free_ops": 0
+   }
+  },
+  {
+   "step": {
+    "index": 26,
+    "lane": "writer",
+    "op": "append",
+    "by": "w0",
+    "phase": null,
+    "outcome": "committed",
+    "reason": "",
+    "partition": null,
+    "snapshot_id": "2830920786574787856",
+    "snapshot_seq": 14,
+    "sim_time_ms": 1796482800000,
+    "added_data_files": 3,
+    "added_delete_files": 0,
+    "removed_data_files": 0,
+    "removed_delete_files": 0,
+    "deleted_objects": 0,
+    "violation": false
+   },
+   "partitions": [
+    {
+     "partition": "ts_day=2025-12-01",
+     "files": [
+      [
+       1,
+       16426,
+       1000,
+       0,
+       0
+      ],
+      [
+       2,
+       11365,
+       625,
+       0,
+       0
+      ],
+      [
+       3,
+       11680,
+       625,
+       0,
+       0
+      ],
+      [
+       4,
+       9566,
+       500,
+       0,
+       0
+      ],
+      [
+       5,
+       9840,
+       500,
+       0,
+       0
+      ],
+      [
+       6,
+       9730,
+       500,
+       0,
+       0
+      ],
+      [
+       7,
+       16197,
+       1000,
+       0,
+       0
+      ],
+      [
+       8,
+       11782,
+       625,
+       0,
+       0
+      ],
+      [
+       9,
+       11390,
+       625,
+       0,
+       0
+      ],
+      [
+       10,
+       9557,
+       500,
+       0,
+       0
+      ],
+      [
+       11,
+       9560,
+       500,
+       0,
+       0
+      ],
+      [
+       12,
+       9596,
+       500,
+       0,
+       0
+      ],
+      [
+       13,
+       16167,
+       1000,
+       0,
+       0
+      ],
+      [
+       14,
+       11830,
+       625,
+       0,
+       0
+      ],
+      [
+       15,
+       11386,
+       625,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "partition": "ts_day=2025-12-02",
+     "files": [
+      [
+       16,
+       15573,
+       1000,
+       0,
+       0
+      ],
+      [
+       17,
+       11296,
+       625,
+       0,
+       0
+      ],
+      [
+       18,
+       11156,
+       625,
+       0,
+       0
+      ],
+      [
+       19,
+       9452,
+       500,
+       0,
+       0
+      ],
+      [
+       20,
+       9298,
+       500,
+       0,
+       0
+      ],
+      [
+       21,
+       9347,
+       500,
+       0,
+       0
+      ],
+      [
+       22,
+       15871,
+       1000,
+       0,
+       0
+      ],
+      [
+       23,
+       11217,
+       625,
+       0,
+       0
+      ],
+      [
+       24,
+       11157,
+       625,
+       0,
+       0
+      ],
+      [
+       25,
+       9680,
+       500,
+       0,
+       0
+      ],
+      [
+       26,
+       9427,
+       500,
+       0,
+       0
+      ],
+      [
+       27,
+       9590,
+       500,
+       0,
+       0
+      ]
+     ]
+    }
+   ],
+   "totals": {
+    "data_files": 27,
+    "delete_files": 0,
+    "manifests": 14,
+    "bytes": 309136,
+    "class_a": 0,
+    "class_b": 0,
+    "free_ops": 0
+   }
+  },
+  {
+   "step": {
+    "index": 28,
+    "lane": "writer",
+    "op": "append",
+    "by": "w0",
+    "phase": null,
+    "outcome": "committed",
+    "reason": "",
+    "partition": null,
+    "snapshot_id": "649256424887537947",
+    "snapshot_seq": 15,
     "sim_time_ms": 1796493600000,
     "added_data_files": 1,
     "added_delete_files": 0,
@@ -645,50 +1941,106 @@
      "files": [
       [
        1,
-       2965,
-       4,
+       16426,
+       1000,
        0,
        0
       ],
       [
        2,
-       2942,
+       11365,
+       625,
+       0,
+       0
+      ],
+      [
        3,
-       0,
-       0
-      ],
-      [
-       3,
-       2904,
-       2,
+       11680,
+       625,
        0,
        0
       ],
       [
        4,
-       2897,
-       2,
+       9566,
+       500,
        0,
        0
       ],
       [
        5,
-       2907,
-       2,
+       9840,
+       500,
        0,
        0
       ],
       [
        6,
-       2907,
-       2,
+       9730,
+       500,
        0,
        0
       ],
       [
        7,
-       2970,
-       4,
+       16197,
+       1000,
+       0,
+       0
+      ],
+      [
+       8,
+       11782,
+       625,
+       0,
+       0
+      ],
+      [
+       9,
+       11390,
+       625,
+       0,
+       0
+      ],
+      [
+       10,
+       9557,
+       500,
+       0,
+       0
+      ],
+      [
+       11,
+       9560,
+       500,
+       0,
+       0
+      ],
+      [
+       12,
+       9596,
+       500,
+       0,
+       0
+      ],
+      [
+       13,
+       16167,
+       1000,
+       0,
+       0
+      ],
+      [
+       14,
+       11830,
+       625,
+       0,
+       0
+      ],
+      [
+       15,
+       11386,
+       625,
        0,
        0
       ]
@@ -698,51 +2050,93 @@
      "partition": "ts_day=2025-12-02",
      "files": [
       [
-       8,
-       2967,
-       4,
+       16,
+       15573,
+       1000,
        0,
        0
       ],
       [
-       9,
-       2947,
-       3,
+       17,
+       11296,
+       625,
        0,
        0
       ],
       [
-       10,
-       2907,
-       2,
+       18,
+       11156,
+       625,
        0,
        0
       ],
       [
-       11,
-       2910,
-       2,
+       19,
+       9452,
+       500,
        0,
        0
       ],
       [
-       12,
-       2907,
-       2,
+       20,
+       9298,
+       500,
        0,
        0
       ],
       [
-       13,
-       2897,
-       2,
+       21,
+       9347,
+       500,
        0,
        0
       ],
       [
-       14,
-       2970,
-       4,
+       22,
+       15871,
+       1000,
+       0,
+       0
+      ],
+      [
+       23,
+       11217,
+       625,
+       0,
+       0
+      ],
+      [
+       24,
+       11157,
+       625,
+       0,
+       0
+      ],
+      [
+       25,
+       9680,
+       500,
+       0,
+       0
+      ],
+      [
+       26,
+       9427,
+       500,
+       0,
+       0
+      ],
+      [
+       27,
+       9590,
+       500,
+       0,
+       0
+      ],
+      [
+       28,
+       15914,
+       1000,
        0,
        0
       ]
@@ -750,10 +2144,10 @@
     }
    ],
    "totals": {
-    "data_files": 14,
+    "data_files": 28,
     "delete_files": 0,
-    "manifests": 8,
-    "bytes": 40997,
+    "manifests": 15,
+    "bytes": 325050,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -761,20 +2155,20 @@
   },
   {
    "step": {
-    "index": 17,
-    "lane": "maintainer",
-    "op": "compact",
-    "by": "tidewater",
-    "phase": "cleanup",
+    "index": 30,
+    "lane": "writer",
+    "op": "append",
+    "by": "w0",
+    "phase": null,
     "outcome": "committed",
-    "reason": "2 of 2 group(s) committed",
+    "reason": "",
     "partition": null,
-    "snapshot_id": "5589424408530423140",
-    "snapshot_seq": 10,
-    "sim_time_ms": 1796515200000,
-    "added_data_files": 1,
+    "snapshot_id": "7204746943008245955",
+    "snapshot_seq": 16,
+    "sim_time_ms": 1796504400000,
+    "added_data_files": 2,
     "added_delete_files": 0,
-    "removed_data_files": 7,
+    "removed_data_files": 0,
     "removed_delete_files": 0,
     "deleted_objects": 0,
     "violation": false
@@ -784,9 +2178,107 @@
      "partition": "ts_day=2025-12-01",
      "files": [
       [
+       1,
+       16426,
+       1000,
+       0,
+       0
+      ],
+      [
+       2,
+       11365,
+       625,
+       0,
+       0
+      ],
+      [
+       3,
+       11680,
+       625,
+       0,
+       0
+      ],
+      [
+       4,
+       9566,
+       500,
+       0,
+       0
+      ],
+      [
+       5,
+       9840,
+       500,
+       0,
+       0
+      ],
+      [
+       6,
+       9730,
+       500,
+       0,
+       0
+      ],
+      [
+       7,
+       16197,
+       1000,
+       0,
+       0
+      ],
+      [
+       8,
+       11782,
+       625,
+       0,
+       0
+      ],
+      [
+       9,
+       11390,
+       625,
+       0,
+       0
+      ],
+      [
+       10,
+       9557,
+       500,
+       0,
+       0
+      ],
+      [
+       11,
+       9560,
+       500,
+       0,
+       0
+      ],
+      [
+       12,
+       9596,
+       500,
+       0,
+       0
+      ],
+      [
+       13,
+       16167,
+       1000,
+       0,
+       0
+      ],
+      [
+       14,
+       11830,
+       625,
+       0,
+       0
+      ],
+      [
        15,
-       11318,
-       19,
+       11386,
+       625,
        0,
        0
       ]
@@ -797,8 +2289,162 @@
      "files": [
       [
        16,
-       11331,
+       15573,
+       1000,
+       0,
+       0
+      ],
+      [
+       17,
+       11296,
+       625,
+       0,
+       0
+      ],
+      [
+       18,
+       11156,
+       625,
+       0,
+       0
+      ],
+      [
        19,
+       9452,
+       500,
+       0,
+       0
+      ],
+      [
+       20,
+       9298,
+       500,
+       0,
+       0
+      ],
+      [
+       21,
+       9347,
+       500,
+       0,
+       0
+      ],
+      [
+       22,
+       15871,
+       1000,
+       0,
+       0
+      ],
+      [
+       23,
+       11217,
+       625,
+       0,
+       0
+      ],
+      [
+       24,
+       11157,
+       625,
+       0,
+       0
+      ],
+      [
+       25,
+       9680,
+       500,
+       0,
+       0
+      ],
+      [
+       26,
+       9427,
+       500,
+       0,
+       0
+      ],
+      [
+       27,
+       9590,
+       500,
+       0,
+       0
+      ],
+      [
+       28,
+       15914,
+       1000,
+       0,
+       0
+      ],
+      [
+       29,
+       11071,
+       625,
+       0,
+       0
+      ],
+      [
+       30,
+       11257,
+       625,
+       0,
+       0
+      ]
+     ]
+    }
+   ],
+   "totals": {
+    "data_files": 30,
+    "delete_files": 0,
+    "manifests": 16,
+    "bytes": 347378,
+    "class_a": 0,
+    "class_b": 0,
+    "free_ops": 0
+   }
+  },
+  {
+   "step": {
+    "index": 34,
+    "lane": "maintainer",
+    "op": "compact",
+    "by": "tidewater",
+    "phase": "cleanup",
+    "outcome": "committed",
+    "reason": "2 of 2 group(s) committed",
+    "partition": null,
+    "snapshot_id": "7513494239918641703",
+    "snapshot_seq": 18,
+    "sim_time_ms": 1796515200000,
+    "added_data_files": 1,
+    "added_delete_files": 0,
+    "removed_data_files": 15,
+    "removed_delete_files": 0,
+    "deleted_objects": 0,
+    "violation": false
+   },
+   "partitions": [
+    {
+     "partition": "ts_day=2025-12-01",
+     "files": [
+      [
+       31,
+       154801,
+       9750,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "partition": "ts_day=2025-12-02",
+     "files": [
+      [
+       32,
+       150049,
+       9750,
        0,
        0
       ]
@@ -808,22 +2454,22 @@
    "totals": {
     "data_files": 2,
     "delete_files": 0,
-    "manifests": 6,
-    "bytes": 22649,
-    "class_a": 14,
-    "class_b": 69,
+    "manifests": 10,
+    "bytes": 304850,
+    "class_a": 22,
+    "class_b": 125,
     "free_ops": 0
    }
   },
   {
    "step": {
-    "index": 20,
+    "index": 37,
     "lane": "maintainer",
     "op": "expire",
     "by": "tidewater",
     "phase": "cleanup",
     "outcome": "committed",
-    "reason": "expired 9 snapshot(s), removed 0 ref(s); deleted 35 file(s), 122489 bytes",
+    "reason": "expired 17 snapshot(s), removed 0 ref(s); deleted 71 file(s), 513247 bytes",
     "partition": null,
     "snapshot_id": null,
     "snapshot_seq": null,
@@ -832,7 +2478,7 @@
     "added_delete_files": 0,
     "removed_data_files": 0,
     "removed_delete_files": 0,
-    "deleted_objects": 35,
+    "deleted_objects": 71,
     "violation": false
    },
    "partitions": [
@@ -840,9 +2486,9 @@
      "partition": "ts_day=2025-12-01",
      "files": [
       [
-       15,
-       11318,
-       19,
+       31,
+       154801,
+       9750,
        0,
        0
       ]
@@ -852,9 +2498,9 @@
      "partition": "ts_day=2025-12-02",
      "files": [
       [
-       16,
-       11331,
-       19,
+       32,
+       150049,
+       9750,
        0,
        0
       ]
@@ -864,11 +2510,67 @@
    "totals": {
     "data_files": 2,
     "delete_files": 0,
-    "manifests": 6,
-    "bytes": 22649,
-    "class_a": 14,
-    "class_b": 168,
-    "free_ops": 35
+    "manifests": 10,
+    "bytes": 304850,
+    "class_a": 22,
+    "class_b": 320,
+    "free_ops": 71
+   }
+  },
+  {
+   "step": {
+    "index": 42,
+    "lane": "maintainer",
+    "op": "orphans",
+    "by": "tidewater",
+    "phase": "cleanup",
+    "outcome": "committed",
+    "reason": "deleted 1 orphan file(s), 37 bytes",
+    "partition": null,
+    "snapshot_id": null,
+    "snapshot_seq": null,
+    "sim_time_ms": 1796864400000,
+    "added_data_files": 0,
+    "added_delete_files": 0,
+    "removed_data_files": 0,
+    "removed_delete_files": 0,
+    "deleted_objects": 1,
+    "violation": false
+   },
+   "partitions": [
+    {
+     "partition": "ts_day=2025-12-01",
+     "files": [
+      [
+       31,
+       154801,
+       9750,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "partition": "ts_day=2025-12-02",
+     "files": [
+      [
+       32,
+       150049,
+       9750,
+       0,
+       0
+      ]
+     ]
+    }
+   ],
+   "totals": {
+    "data_files": 2,
+    "delete_files": 0,
+    "manifests": 10,
+    "bytes": 304850,
+    "class_a": 24,
+    "class_b": 344,
+    "free_ops": 72
    }
   }
  ]

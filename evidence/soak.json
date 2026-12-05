@@ -1,0 +1,17 @@
+{
+ "schema_version": "1.0",
+ "kind": "soak",
+ "steps": 1410,
+ "seeds": 22,
+ "violations": 0,
+ "seconds": 607.571,
+ "steps_per_second": 2.321,
+ "scenarios_per_second_per_core": 0.0362,
+ "workloads": [
+  "cdc",
+  "microbatch",
+  "mixed"
+ ],
+ "stopped_by": "time",
+ "generated_at": "2026-12-05T06:41:13Z"
+}

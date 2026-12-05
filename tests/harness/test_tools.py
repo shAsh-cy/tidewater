@@ -226,9 +226,16 @@ class TestRetention:
 class TestCheck:
     def test_passing_check(self, tmp_path: Path) -> None:
         options = CheckOptions(
-            CORRECT_SPECS, out_dir=tmp_path / "out", work_dir=tmp_path / "work", scale=2, steps_per_seed=8
+            CORRECT_SPECS,
+            out_dir=tmp_path / "out",
+            work_dir=tmp_path / "work",
+            scale=2,
+            steps_per_seed=8,
+            target_file_size_bytes=4096,
         )
         result = run_check(None, ["fragment-and-heal"], 2, faults=True, options=options)
+        (shown,) = result.scenario_documents().values()
+        assert shown["target_file_size_bytes"] == 4096
         assert result.exit_code == 0
         assert result.failures == []
         assert [cell["status"] for cell in result.cells()] == ["pass", "pass"]
@@ -327,6 +334,14 @@ class TestSoak:
         assert document["workloads"] == ["cdc", "mixed"]
         assert document["steps_per_second"] > 0
         assert not (tmp_path / "work" / "seed-1").exists()
+
+    def test_a_relative_work_directory_is_made_absolute(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The command's default is ``out/soak``; the store refuses a relative location."""
+        monkeypatch.chdir(tmp_path)
+        config = SoakConfig(max_steps=5, max_seconds=600.0, steps_per_seed=6, workloads=("cdc",))
+        result = run_soak(ENGINES, config, Path("out") / "work", Path("out") / "progress.jsonl")
+        assert result.violations == 0
+        assert result.steps >= 5
 
     def test_bounded_by_time(self, tmp_path: Path) -> None:
         result = run_soak(ENGINES, SoakConfig(max_seconds=0.0), tmp_path / "work", tmp_path / "progress.jsonl")

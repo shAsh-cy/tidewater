@@ -335,7 +335,9 @@ def check_neighbours(world: World, step: int) -> list[Violation]:
         try:
             state = world.catalog.load(item.identifier)
             files, unreadable = world.checker.files(state, step)
-            missing = [*unreadable, *i3_live_files_present(step, reachable_objects(state, files.values()), world.store)]
+            # A clone shares the snapshots of the table, the crafted one included.
+            objects = reachable_objects(state, world.checker.real(files))
+            missing = [*unreadable, *i3_live_files_present(step, objects, world.store)]
         except (TidewaterError, OSError, ValueError) as err:
             missing = [Violation(InvariantId.I3.value, step, f"cannot be loaded: {type(err).__name__}: {err}")]
         for violation in missing:

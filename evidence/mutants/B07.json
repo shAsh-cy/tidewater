@@ -17,9 +17,10 @@
   {
    "args": {
     "keys": [
-     15,
-     27,
-     28
+     4,
+     17,
+     18,
+     24
     ],
     "mode": "equality",
     "writer": 0
@@ -32,18 +33,18 @@
     "op": "compact",
     "options": {},
     "partitions": null,
-    "run": 5
+    "run": 1
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 5
+    "run": 1
    },
    "kind": "finish"
   }
  ],
- "replays": 31,
+ "replays": 19,
  "seed": 1,
- "summary": "current snapshot 122194789563006424 differs from the model: 2 missing, 0 unexpected, 0 changed"
+ "summary": "current snapshot 122194789563006424 differs from the model: 1 missing, 0 unexpected, 0 changed"
 }

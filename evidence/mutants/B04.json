@@ -1,15 +1,14 @@
 {
- "invariant": "I3",
+ "invariant": "I2",
  "ops": [
   {
    "args": {
     "days": [
-     1,
      2
     ],
-    "files": 1,
+    "files": 3,
     "first_key": 1,
-    "rows": 12,
+    "rows": 7,
     "via": "direct",
     "writer": 0
    },
@@ -18,23 +17,10 @@
   {
    "args": {
     "days": [
-     1
+     0
     ],
     "files": 1,
-    "first_key": 13,
-    "rows": 6,
-    "via": "direct",
-    "writer": 0
-   },
-   "kind": "append"
-  },
-  {
-   "args": {
-    "days": [
-     2
-    ],
-    "files": 1,
-    "first_key": 19,
+    "first_key": 8,
     "rows": 4,
     "via": "direct",
     "writer": 0
@@ -43,72 +29,69 @@
   },
   {
    "args": {
-    "back": 1,
-    "name": "ref-1"
+    "back": 1
    },
-   "kind": "tag"
+   "kind": "rollback"
   },
   {
    "args": {
-    "keys": [
-     15,
-     31
-    ],
-    "mode": "position",
-    "writer": 0
-   },
-   "kind": "upsert"
-  },
-  {
-   "args": {
-    "ms": 60000
-   },
-   "kind": "advance"
-  },
-  {
-   "args": {
-    "engine": 0,
-    "op": "compact",
-    "options": {},
-    "partitions": null,
-    "run": 17
-   },
-   "kind": "start"
-  },
-  {
-   "args": {
-    "run": 17
+    "run": 6
    },
    "kind": "finish"
   },
   {
    "args": {
-    "ms": 432000000
+    "days": [
+     0
+    ],
+    "files": 2,
+    "first_key": 30,
+    "id": 2,
+    "rows": 2
+   },
+   "kind": "stage"
+  },
+  {
+   "args": {
+    "force": true,
+    "ms": 345600000
    },
    "kind": "advance"
   },
   {
    "args": {
     "engine": 0,
-    "op": "expire",
+    "op": "orphans",
     "options": {
      "allow_delete": true,
-     "older_than_ms": 0,
-     "retain_last": 2
+     "grace_ms": 259200000,
+     "max_delete_fraction": 1.0
     },
     "partitions": null,
-    "run": 18
+    "run": 7
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 18
+    "run": 7
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "id": 2
+   },
+   "kind": "commit-staged"
+  },
+  {
+   "args": {
+    "run": 7
    },
    "kind": "finish"
   }
  ],
  "replays": 31,
- "seed": 1,
- "summary": "4 referenced file(s) missing from storage, 0 with a wrong size"
+ "seed": 2,
+ "summary": "3 referenced file(s) missing from storage, 0 with a wrong size"
 }
