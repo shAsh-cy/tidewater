@@ -94,7 +94,7 @@ mutants-full:
 
 engines:
 	$(UV) run tidewater check --engine tidewater --tier model --published-size --machine $(MACHINE) --publish
-	$(UV) run tidewater check --engine all --tier engine --published-size --publish
+	$(UV) run tidewater check --engine all --tier engine --published-size --publish --gate-reference-only
 
 bench:
 	$(UV) run tidewater bench all --runs 5

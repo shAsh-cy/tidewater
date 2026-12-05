@@ -51,8 +51,18 @@ invariant or a command that exists in this repository.
 | T11 | A dropped report file injects script or markup into the page | Content Security Policy without inline script or third-party origins; schema validation with a 20 MB cap; strings rendered as text only; lint bans `innerHTML`. | `web/eslint.config.js`; `web/src/data/data.test.ts`; `web/e2e/smoke.spec.ts` |
 | T12 | Audit log damaged or edited after the fact | Each line carries its position in the table's chain and the SHA-256 of the line before; `tidewater doctor --verify-audit` checks both and that every line belongs to the log it is in. `tidewater apply` prints the head of the chain (line count and hash) when it ends, and `doctor --verify-audit` prints it again for comparison. See "What the audit chain detects" below. | `tests/engine/test_units.py` (`test_what_the_chain_does_and_does_not_detect`, `test_a_log_copied_under_another_tables_name_is_found`, `test_a_table_named_like_a_segment_does_not_break_another_tables_chain`); `tests/cli/test_commands.py` |
 
-The mutation set referred to in earlier drafts of this table (ids B01 to B12) is not part of
-this branch. When it lands, the mutants that cover T1 to T4 belong in the cells above.
+The injected bugs that test the mitigations of T1 to T4 (`harness/mutants/`, measured
+detection in `evidence/mutants.json` and `docs/HARNESS.md`):
+
+| Threat | Injected bugs |
+|---|---|
+| T1 | B03, B04, B05 and B05+P01, B20, B21 and B21+S01, P01 |
+| T2 | B03, B06 and B06+P01 |
+| T3 | B12 and B12+P01, B17 |
+| T4 | B01, B02, B11, B16, B18, B19 |
+
+B05, B06, B21 and P01 alone are not detected by the harness; `docs/HARNESS.md` gives the
+reason for each.
 
 ## What the audit chain detects
 

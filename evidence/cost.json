@@ -1,22 +1,22 @@
 {
  "coefficients": {
   "avg_row_bytes": 30.908330705882353,
-  "fit_r2": 0.9841160175761735,
-  "note": "least squares over 15 layouts on local disk, DuckDB full-scan aggregate on one thread, median of 11 scans per layout; fixed term 9.194 ms per query is not part of the two coefficients; local disk understates object-store per-request latency",
-  "per_file_open_ms": 0.24737505405568708,
-  "per_mb_scan_ms": 4.821624949744661,
+  "fit_r2": 0.9675093754563078,
+  "note": "least squares over 15 layouts on local disk, DuckDB full-scan aggregate on one thread, median of 11 scans per layout; fixed term 6.721 ms per query is not part of the two coefficients; local disk understates object-store per-request latency",
+  "per_file_open_ms": 0.21303920615745178,
+  "per_mb_scan_ms": 4.93001099612308,
   "requests_per_file_read": 1.0,
   "requests_per_file_write": 1.0
  },
- "generated_at": "2026-12-04T23:46:18Z",
+ "generated_at": "2026-12-05T07:08:59Z",
  "kind": "cost",
  "operations": [
   {
    "id": "model.compact",
    "label": "Compaction of every partition",
    "measured": {
-    "bytes_read": 10882061,
-    "bytes_written": 8156308,
+    "bytes_read": 10882045,
+    "bytes_written": 8156304,
     "class_a": 32,
     "class_b": 323,
     "free_ops": 0
@@ -29,12 +29,12 @@
     "free_ops": 0
    },
    "op": "compact",
-   "payback_reads": 3.1874999999999996,
+   "payback_reads": 2.8499999999999996,
    "predicted": {
-    "bytes_read": 10849986,
-    "bytes_written": 8172599,
-    "class_a": 20,
-    "class_b": 260,
+    "bytes_read": 10817221,
+    "bytes_written": 8139831,
+    "class_a": 16,
+    "class_b": 256,
     "free_ops": 0
    },
    "scenario": "fragmented-deletes",
@@ -44,7 +44,7 @@
    "id": "model.dangling",
    "label": "Dangling-delete removal",
    "measured": {
-    "bytes_read": 68777,
+    "bytes_read": 68776,
     "bytes_written": 6838,
     "class_a": 2,
     "class_b": 14,
@@ -61,8 +61,8 @@
    "payback_reads": null,
    "predicted": {
     "bytes_read": 98304,
-    "bytes_written": 24576,
-    "class_a": 3,
+    "bytes_written": 16384,
+    "class_a": 2,
     "class_b": 12,
     "free_ops": 0
    },
@@ -73,7 +73,7 @@
    "id": "model.expire",
    "label": "Snapshot expiry with file cleanup",
    "measured": {
-    "bytes_read": 403122,
+    "bytes_read": 403101,
     "bytes_written": 0,
     "class_a": 0,
     "class_b": 318,
@@ -89,11 +89,11 @@
    "op": "expire",
    "payback_reads": null,
    "predicted": {
-    "bytes_read": 221184,
+    "bytes_read": 655360,
     "bytes_written": 0,
     "class_a": 0,
-    "class_b": 27,
-    "free_ops": 0
+    "class_b": 318,
+    "free_ops": 238
    },
    "scenario": "fragmented-deletes",
    "tier": "model"
@@ -118,10 +118,10 @@
    "op": "orphans",
    "payback_reads": null,
    "predicted": {
-    "bytes_read": 57344,
+    "bytes_read": 49152,
     "bytes_written": 0,
     "class_a": 1,
-    "class_b": 7,
+    "class_b": 11,
     "free_ops": 5
    },
    "scenario": "fragmented-deletes",
@@ -131,8 +131,8 @@
    "id": "engine.compact",
    "label": "Compaction of every partition through the counting S3 proxy",
    "measured": {
-    "bytes_read": 7198491,
-    "bytes_written": 4902967,
+    "bytes_read": 7201143,
+    "bytes_written": 4903416,
     "class_a": 20,
     "class_b": 467,
     "free_ops": 0
@@ -145,12 +145,12 @@
     "free_ops": 0
    },
    "op": "compact",
-   "payback_reads": 1.695876288659794,
+   "payback_reads": 1.5567010309278353,
    "predicted": {
-    "bytes_read": 5620506,
-    "bytes_written": 4815183,
-    "class_a": 20,
-    "class_b": 408,
+    "bytes_read": 5587739,
+    "bytes_written": 4782415,
+    "class_a": 16,
+    "class_b": 404,
     "free_ops": 0
    },
    "scenario": "fragmented-deletes",
@@ -158,9 +158,9 @@
   }
  ],
  "prediction_error": {
-  "bytes_written_median_abs_pct": 0.1997349781298107,
+  "bytes_written_median_abs_pct": 0.20196647893457625,
   "class_a_median_abs_pct": 0.0,
-  "class_b_median_abs_pct": 19.5046439628483
+  "class_b_median_abs_pct": 13.490364025695932
  },
  "price_tables": [
   {

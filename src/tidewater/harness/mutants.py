@@ -179,7 +179,6 @@ MUTANTS: tuple[MutantSpec, ...] = (
         "delete-after-ambiguous-commit",
         "Files deleted after an ambiguous commit that actually landed",
         ("I3",),
-        _MASKED_DECISION.format(twin="B12+P01"),
     ),
     MutantSpec("B13", "row-lineage-not-preserved", "Row lineage columns not preserved (v3)", ("I6",), _B13_DECISION),
     MutantSpec(

@@ -78,7 +78,8 @@ docs/reviews/tests.md (H2, M3, M4, L4) and the later fix pass changed the follow
   commit that lands later (`ambiguous-late`, ADR 0038) the proof sees the files as
   unreachable; what protects them then is the rule that nothing is deleted after an
   ambiguous commit, which is the rule B12 removes. Whether the searches reach that case is
-  shown by the measured count of the B12 row.
+  shown by the measured count of the B12 row. The searches do reach it, so B12 carries no
+  decision text and the gate requires it to be detected like any other mutant.
 - A search counts as a detection only when one of the mutant's expected invariants fired at
   a maintenance step. Any other violation is published in the column "Other" with the
   invariants that fired; the per-search list is in `evidence/mutants.json` (`results`).

@@ -48,6 +48,15 @@ def commit_target(request: ProxiedRequest) -> str | None:
     return "" if _TRANSACTION_COMMIT.search(request.path) else None
 
 
+_STATUS_ERROR_TYPES = {
+    500: "InternalServerError",
+    502: "BadGatewayException",
+    503: "ServiceUnavailableException",
+    504: "GatewayTimeoutException",
+}
+"""The error type the body names for each injected status, so body and status agree."""
+
+
 def _error_body(status: int, kind: str, message: str) -> bytes:
     return json.dumps({"error": {"message": message, "type": kind, "code": status}}).encode()
 
@@ -95,7 +104,8 @@ class Fault:
         if self.kind is FaultKind.AMBIGUOUS_DROP:
             return Decision(Action.FORWARD_THEN_DROP)
         if self.kind is FaultKind.AMBIGUOUS_STATUS:
-            body = _error_body(self.status, "ServiceUnavailableException", "injected: response withheld after commit")
+            kind = _STATUS_ERROR_TYPES.get(self.status, "InternalServerError")
+            body = _error_body(self.status, kind, "injected: response withheld after commit")
             return Decision(Action.FORWARD_THEN_RESPOND, self.status, body)
         body = _error_body(409, "CommitFailedException", "injected: commit rejected before reaching the catalog")
         return Decision(Action.RESPOND, 409, body)

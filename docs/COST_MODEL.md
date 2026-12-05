@@ -68,11 +68,11 @@ the S3 proxy.
 <!-- generated:cost-operations -->
 | Id | Operation | Tier | Class A: predicted / measured / minimum | Class B: predicted / measured / minimum | Free: predicted / measured | Bytes written: predicted / measured | Measured over minimum | Payback (full reads) |
 |---|---|---|---|---|---|---|---|---|
-| `model.compact` | Compaction of every partition | model | 20 / 32 / 12 | 260 / 323 / 172 | 0 / 0 | 8,172,599 / 8,156,308 | 1.93x | 3.19 |
-| `model.dangling` | Dangling-delete removal | model | 3 / 2 / 2 | 12 / 14 / 11 | 0 / 0 | 24,576 / 6,838 | 1.23x | n/a |
-| `model.expire` | Snapshot expiry with file cleanup | model | 0 / 0 / 0 | 27 / 318 / 76 | 0 / 238 | 0 / 0 | 4.18x | n/a |
-| `model.orphans` | Orphan cleanup | model | 1 / 1 / 1 | 7 / 11 / 6 | 5 / 5 | 0 / 0 | 1.71x | n/a |
-| `engine.compact` | Compaction of every partition through the counting S3 proxy | engine | 20 / 20 / 12 | 408 / 467 / 400 | 0 / 0 | 4,815,183 / 4,902,967 | 1.18x | 1.70 |
+| `model.compact` | Compaction of every partition | model | 16 / 32 / 12 | 256 / 323 / 172 | 0 / 0 | 8,139,831 / 8,156,304 | 1.93x | 2.85 |
+| `model.dangling` | Dangling-delete removal | model | 2 / 2 / 2 | 12 / 14 / 11 | 0 / 0 | 16,384 / 6,838 | 1.23x | n/a |
+| `model.expire` | Snapshot expiry with file cleanup | model | 0 / 0 / 0 | 318 / 318 / 76 | 238 / 238 | 0 / 0 | 4.18x | n/a |
+| `model.orphans` | Orphan cleanup | model | 1 / 1 / 1 | 11 / 11 / 6 | 5 / 5 | 0 / 0 | 1.71x | n/a |
+| `engine.compact` | Compaction of every partition through the counting S3 proxy | engine | 16 / 20 / 12 | 404 / 467 / 400 | 0 / 0 | 4,782,415 / 4,903,416 | 1.18x | 1.56 |
 <!-- /generated:cost-operations -->
 
 "Measured over minimum" compares Class A plus Class B requests. Byte predictions for
@@ -87,8 +87,7 @@ scenario:
   manifest per group.
 - Snapshot expiry: the engine sends one HEAD before every delete, and reads the manifests
   of the expired snapshots to prove what is unreachable. The minimum counts the manifest
-  reads only. The planner's estimate does not include the HEAD requests, which is why its
-  Class B prediction is far below the measurement.
+  reads only. The prediction includes the HEAD requests (ADR 0078).
 - Orphan cleanup: one HEAD before every delete, as for expiry.
 
 ## Coefficients and prediction error
@@ -96,17 +95,17 @@ scenario:
 <!-- generated:cost-coefficients -->
 | Coefficient | Value |
 |---|---|
-| Time to open one data file (ms) | 0.247 |
-| Time to scan one MiB (ms) | 4.82 |
-| R squared of the fit | 0.984 |
+| Time to open one data file (ms) | 0.213 |
+| Time to scan one MiB (ms) | 4.93 |
+| R squared of the fit | 0.968 |
 | Class B requests per data file read | 1 |
 | Class A requests per file written | 1 |
 | Average stored bytes per row | 30.9 |
 | Median absolute prediction error, Class A (percent) | 0 |
-| Median absolute prediction error, Class B (percent) | 19.5 |
-| Median absolute prediction error, bytes written (percent) | 0.2 |
+| Median absolute prediction error, Class B (percent) | 13.5 |
+| Median absolute prediction error, bytes written (percent) | 0.202 |
 
-Note recorded with the fit: least squares over 15 layouts on local disk, DuckDB full-scan aggregate on one thread, median of 11 scans per layout; fixed term 9.194 ms per query is not part of the two coefficients; local disk understates object-store per-request latency
+Note recorded with the fit: least squares over 15 layouts on local disk, DuckDB full-scan aggregate on one thread, median of 11 scans per layout; fixed term 6.721 ms per query is not part of the two coefficients; local disk understates object-store per-request latency
 <!-- /generated:cost-coefficients -->
 
 The prediction error is the median over the operations above of the absolute percent

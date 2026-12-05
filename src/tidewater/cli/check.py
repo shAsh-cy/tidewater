@@ -42,6 +42,11 @@ def register(subparsers: Subparsers) -> None:
     parser.add_argument(
         "--machine", type=int, default=0, metavar="N", help="run N examples of the state machine (model tier)"
     )
+    parser.add_argument(
+        "--gate-reference-only",
+        action="store_true",
+        help="engine tier: exit non-zero only for a finding in the reference engine",
+    )
     parser.set_defaults(handler=run)
 
 
@@ -141,7 +146,15 @@ def _engine_tier(args: argparse.Namespace, names: tuple[str, ...], scenarios: tu
         print(line)
     if args.publish:
         print(f"wrote {result.publish(args.evidence, timestamp(SystemClock()))}")
-    return result.exit_code
+    return engine_exit_code(result, reference_only=args.gate_reference_only)
+
+
+def engine_exit_code(result: EngineCheckResult, *, reference_only: bool) -> int:
+    """A finding in another engine is a published result; with the flag it does not fail the caller."""
+    if not reference_only:
+        return result.exit_code
+    own = [cell for cell in result.findings if cell.engine == REFERENCE_ENGINE]
+    return EXIT_INVARIANT_VIOLATION if own else EXIT_OK
 
 
 def engine_lines(result: EngineCheckResult) -> list[str]:

@@ -102,12 +102,13 @@ def render_mutants(evidence: Evidence) -> str:
             ", ".join(mutant["expected"]),
             mutant["status"],
             f"{mutant['detected']} of {mutant['searches']}",
+            number(mutant.get("other", 0)),
             number(mutant.get("median_steps_to_detect")),
             mutant.get("decision", ""),
         ]
         for mutant in mutants["mutants"]
     ]
-    headers = ["Id", "Mistake", "Expected", "Status", "Detected", "Median steps to detect", "Decision"]
+    headers = ["Id", "Mistake", "Expected", "Status", "Detected", "Other", "Median steps to detect", "Decision"]
     return markdown_table(headers, rows)
 
 

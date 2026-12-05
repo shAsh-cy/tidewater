@@ -147,7 +147,7 @@ class TestCounting:
         result = MutantsResult(MutantOptions(searches=3), outcomes, list(clean), 1.0)
         assert result.control_violations == []
         assert result.exit_code == EXIT_MISSED_DETECTION
-        with_decision = {"B05", "B06", "B12", "B21", "B22", "S01", "P01"}
+        with_decision = {"B05", "B06", "B21", "B22", "S01", "P01"}
         assert {outcome.spec.id for outcome in result.below_minimum} == {
             item.id for item in MUTANTS if item.id not in NOT_APPLICABLE | with_decision
         }
