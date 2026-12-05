@@ -56,6 +56,7 @@ const DURATION_UNITS: readonly (readonly [string, number])[] = [
 
 /** Durations as at most two units, for example "2 d 1 h" or "30 s". */
 export function formatDuration(ms: number): string {
+  if (ms === 0) return "0 s";
   if (ms < 1000) return `${integer.format(ms)} ms`;
   const parts: string[] = [];
   let rest = ms;

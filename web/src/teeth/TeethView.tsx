@@ -1,6 +1,6 @@
 // View 4, injected bugs (view id "teeth"): each injected bug and how often the harness caught it.
 // The soak run is shown underneath.
-import { Badge, DataTable, StatePanel, type Column } from "../design/components";
+import { Badge, DataTable, Lede, StatePanel, type Column } from "../design/components";
 import { Icon } from "../design/icons";
 import {
   formatCount,
@@ -209,11 +209,11 @@ export default function TeethView() {
   return (
     <section className="teeth" aria-labelledby="teeth-title">
       <h2 id="teeth-title">Injected bugs</h2>
-      <p className="tw-lede">
+      <Lede short="Known bugs patched into a copy of the maintenance code, and how often the harness caught each.">
         Each row is a known bug patched into a copy of the maintenance code. The harness then searched for it
         with random scenarios. The table reports how often the invariant checks detected each bug and how long
         that took.
-      </p>
+      </Lede>
       {soakOnly ? null : (
         <ResourceGate resource={mutants} what="injected-bug table">
           {(data) => <MutantsReady mutants={data} />}

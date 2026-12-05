@@ -226,6 +226,10 @@ for (const theme of THEMES) {
           await page.evaluate(() => document.fonts.ready);
           // Park the pointer in a corner, so no control is captured in its hover state.
           await page.mouse.move(0, 0);
+          // Drop keyboard focus too, so no capture differs from its siblings by a focus ring.
+          await page.evaluate(() => {
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+          });
           await page.screenshot({ path: `${outDir}${shot.name}-${size}-${theme}.png`, fullPage: true });
         });
       }

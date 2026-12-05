@@ -46,8 +46,12 @@ function UserBanner() {
   return (
     <div className="app__user" role="status">
       <p>
-        <strong>Showing your report:</strong> <code>{fileName}</code>. Every view below reads this file
-        instead of the published evidence. It stays in your browser and is not sent anywhere.
+        <strong>Showing your report:</strong> <code>{fileName}</code>.{" "}
+        <span className="app__user-long">
+          Every view below reads this file instead of the published evidence. It stays in your browser and is
+          not sent anywhere.
+        </span>
+        <span className="app__user-short">Not sent anywhere.</span>
       </p>
       <Button
         icon="back"

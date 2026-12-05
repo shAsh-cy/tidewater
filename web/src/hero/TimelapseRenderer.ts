@@ -1,5 +1,5 @@
 // Draws one frame of the table time-lapse on a canvas. A plain class: React only owns its lifecycle.
-import { contrast, type Palette } from "../design/tokens";
+import { hatchOn, type Palette } from "../design/tokens";
 import type { FileBox, PartitionState } from "../generated/report";
 import { BAND_GUTTER, hitTest, layoutBands, type BandLayout, type FileRect, type Rect } from "./layout";
 import { sizeClass, sizeColor } from "./scale";
@@ -47,22 +47,11 @@ interface HatchLines {
 }
 
 /**
- * The highlighted band hatches with a dark and a light line, which shows on every fill. Muted
- * bands use one thinner line, the one with more contrast against the fill, so their hatch does
- * not outweigh the highlighted band.
+ * Every band hatches with one thin line in whichever hatch color contrasts more with the fill,
+ * so the size color of a hatched file still reads as its legend swatch.
  */
-export function hatchLines(palette: Palette, fill: string, muted: boolean): HatchLines {
-  if (!muted) {
-    return {
-      width: 1.5,
-      colors: [
-        [palette.hatchDark, 0],
-        [palette.hatchLight, 1.5],
-      ],
-    };
-  }
-  const dark = contrast(palette.hatchDark, fill) >= contrast(palette.hatchLight, fill);
-  return { width: 1, colors: [[dark ? palette.hatchDark : palette.hatchLight, 0]] };
+export function hatchLines(palette: Palette, fill: string): HatchLines {
+  return { width: 1, colors: [[hatchOn(palette, fill), 0]] };
 }
 
 export class TimelapseRenderer {
@@ -123,7 +112,7 @@ export class TimelapseRenderer {
       const fill = sizeColor(palette, sizeClass(file.file[1], scene.targetBytes), !focused);
       ctx.fillStyle = fill;
       ctx.fillRect(inner.x, inner.y, inner.w, inner.h);
-      if (file.file[3] > 0) this.#hatch(inner, file.file, hatchLines(palette, fill, !focused));
+      if (file.file[3] > 0) this.#hatch(inner, file.file, hatchLines(palette, fill));
     }
     if (focused) {
       ctx.strokeStyle = palette.text;

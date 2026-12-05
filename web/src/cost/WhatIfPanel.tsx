@@ -118,7 +118,7 @@ function PaybackChart({ result }: { result: WhatIf }) {
         </svg>
         <div className="payback__x" aria-hidden="true">
           {TICKS.map((share) => (
-            <span key={share}>{share === 0 ? "0" : formatDuration(daysToMs(curve.horizonDays * share))}</span>
+            <span key={share}>{formatDuration(daysToMs(curve.horizonDays * share))}</span>
           ))}
         </div>
         <p className="payback__x-title" aria-hidden="true">

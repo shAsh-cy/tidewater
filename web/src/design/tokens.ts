@@ -122,6 +122,7 @@ export function applyTheme(root: HTMLElement, theme: Theme): void {
   for (const [name, value] of Object.entries(palettes[theme])) {
     root.style.setProperty(`--tw-${kebab(name)}`, value as string);
   }
+  root.style.setProperty("--tw-hatch-on-small", hatchOn(palettes[theme], palettes[theme].sizeSmall));
   for (const [name, step] of Object.entries(typeScale)) {
     root.style.setProperty(`--tw-font-${name}`, `${step.size}px`);
     root.style.setProperty(`--tw-line-${name}`, `${step.line}px`);
@@ -146,4 +147,11 @@ export function contrast(a: string, b: string): number {
   const la = luminance(a);
   const lb = luminance(b);
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+/** The hatch color that shows better on a fill. */
+export function hatchOn(palette: Palette, fill: string): string {
+  return contrast(palette.hatchDark, fill) >= contrast(palette.hatchLight, fill)
+    ? palette.hatchDark
+    : palette.hatchLight;
 }

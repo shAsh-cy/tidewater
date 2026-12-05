@@ -162,3 +162,17 @@ input[type="range"] {
     scroll-behavior: auto !important;
   }
 }
+
+.tw-lede--short {
+  display: none;
+}
+
+@media (max-width: 520px) {
+  .tw-lede--full {
+    display: none;
+  }
+
+  .tw-lede--short {
+    display: block;
+  }
+}

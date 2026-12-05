@@ -324,3 +324,16 @@ export function StatePanel({ kind, title, children }: StatePanelProps) {
     </div>
   );
 }
+
+/**
+ * The introduction of a view. On a phone the short form is shown instead, so the data starts on
+ * the first screen; exactly one of the two paragraphs is displayed at any width.
+ */
+export function Lede({ short, children }: { short: string; children: ReactNode }) {
+  return (
+    <>
+      <p className="tw-lede tw-lede--full">{children}</p>
+      <p className="tw-lede tw-lede--short">{short}</p>
+    </>
+  );
+}

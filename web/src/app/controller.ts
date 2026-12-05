@@ -55,6 +55,9 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : "unknown error";
 }
 
+/** The engine whose runs the time-lapse shows. Its name prefixes the scenario files of the harness. */
+const REFERENCE_ENGINE = "tidewater";
+
 export class Controller {
   readonly #deps: ControllerDeps;
 
@@ -159,7 +162,13 @@ export class Controller {
 
   async #loadScenario(name: string): Promise<void> {
     this.store.update(actions.setScenario(name, LOADING));
-    const resource = await this.#fetchDocument(`scenarios/${encodeURIComponent(name)}.json`, "scenario");
+    const file = encodeURIComponent(name);
+    let resource = await this.#fetchDocument(`scenarios/${file}.json`, "scenario");
+    if (resource.status === "missing") {
+      // The harness writes the time-lapse of its own engine as <engine>-<scenario>.json.
+      const prefixed = await this.#fetchDocument(`scenarios/${REFERENCE_ENGINE}-${file}.json`, "scenario");
+      if (prefixed.status !== "missing") resource = prefixed;
+    }
     this.store.update(actions.setScenario(name, resource));
   }
 

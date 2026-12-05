@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fixture } from "../testing/harness";
-import { baselineFrom, daysToMs, measureValue, paybackCurve, requestDollars, whatIf } from "./model";
+import { baselineFrom, daysToMs, measureValue, paybackCurve, requestDollars, roundUp, whatIf } from "./model";
 
 const cost = fixture("cost.json", "cost");
 const [r2, s3] = cost.price_tables;
@@ -107,6 +107,15 @@ describe("what-if model", () => {
     expect(at(0.51)).toBe(2);
     expect(at(40)).toBe(120);
     expect(at(1e9)).toBe(3650);
+  });
+
+  it("rounds the dollar axis up to a value whose half is round too", () => {
+    expect(roundUp(0)).toBe(0);
+    expect(roundUp(0.00087)).toBeCloseTo(0.001, 12);
+    expect(roundUp(1.5)).toBe(2);
+    expect(roundUp(3)).toBe(4);
+    expect(roundUp(4.5)).toBe(5);
+    expect(roundUp(7)).toBe(10);
   });
 
   it("converts days to milliseconds", () => {

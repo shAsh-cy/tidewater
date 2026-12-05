@@ -5,6 +5,7 @@ import {
   Badge,
   DataTable,
   panelId,
+  Lede,
   StatePanel,
   tabId,
   Tabs,
@@ -99,10 +100,21 @@ function Pair({
     <span className="cost__pair">
       <span>{format(predicted)} predicted</span>
       <span>
-        {format(measured)} measured ({formatDelta(predicted, measured)})
+        {format(measured)} measured (
+        <span className={largeError(predicted, measured) ? "cost__error cost__error--large" : "cost__error"}>
+          {formatDelta(predicted, measured)}
+        </span>
+        )
       </span>
     </span>
   );
+}
+
+/** Errors from this size up are set apart in the table, so they are not read past. */
+const LARGE_ERROR = 0.1;
+
+function largeError(predicted: number, measured: number): boolean {
+  return predicted !== 0 && Math.abs(measured - predicted) / predicted >= LARGE_ERROR;
 }
 
 function operationColumns(table: PriceTable): Column<CostOperation>[] {
@@ -201,6 +213,9 @@ function CostReady({ cost, benchmarks }: { cost: Cost; benchmarks: Benchmarks | 
     return (
       <StatePanel kind="empty" title="The cost file has no measured operations">
         <p>It needs at least one operation and one price table before there is anything to compare.</p>
+        <p>
+          Run <code>make report</code> after the cost runs have finished, then rebuild the site.
+        </p>
       </StatePanel>
     );
   }
@@ -254,7 +269,7 @@ function CostReady({ cost, benchmarks }: { cost: Cost; benchmarks: Benchmarks | 
           </div>
           <PredictionError cost={cost} />
           <DataTable
-            caption={`All measures per operation. Request dollars use the ${table.label} prices and exclude free allowances. The computed minimum is the fewest requests the operation could send, a lower bound and not a prediction. Payback is the figure from the report: full reads of the affected files until the measured rewrite has paid for itself in request cost.`}
+            caption={`All measures per operation. Request dollars use the ${table.label} prices and exclude free allowances. The computed minimum is the fewest requests the operation could send, a lower bound and not a prediction. A prediction error of 10% or more is set in bold. Payback is the figure from the report: full reads of the affected files until the measured rewrite has paid for itself in request cost.`}
             columns={operationColumns(table)}
             rows={cost.operations}
             rowKey={(o) => o.id}
@@ -277,11 +292,11 @@ export default function CostView() {
   return (
     <section className="cost" aria-labelledby="cost-title">
       <h2 id="cost-title">Cost</h2>
-      <p className="tw-lede">
+      <Lede short="Requests, bytes and dollars per operation, predicted and measured. Class A: PUT, COPY, multipart, LIST. Class B: GET, HEAD.">
         Object-store requests, bytes and dollars for each maintenance operation: what the cost model predicted
         and what the metering store counted. Stores bill requests in two classes. Class A is PUT, COPY,
         multipart and LIST requests; Class B is GET and HEAD requests.
-      </p>
+      </Lede>
       {benchmarksOnly ? null : (
         <ResourceGate resource={cost} what="cost report">
           {(data) => <CostReady cost={data} benchmarks={readyData(benchmarks)} />}

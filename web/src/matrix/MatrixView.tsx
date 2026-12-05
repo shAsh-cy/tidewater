@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 import { useController } from "../app/controller";
 import { playbackKey, readyData, type CellRef } from "../data/dataset";
-import { Badge, DataTable, StatePanel, type Column } from "../design/components";
+import { Badge, DataTable, Lede, StatePanel, type Column } from "../design/components";
 import { Icon } from "../design/icons";
 import type { Cell, Matrix, Playback, Tier } from "../generated/report";
 import { ResourceGate } from "../shell/ResourceGate";
@@ -26,8 +26,10 @@ function CellButton({ cell, open, showTier }: { cell: Cell; open: boolean; showT
         controller.openCell(open ? null : cell);
       }}
     >
-      <StatusBadge cell={cell} />
-      {showTier ? <span className="matrix__tier">{cell.tier} tier</span> : null}
+      <span className="matrix__what">
+        <StatusBadge cell={cell} />
+        {showTier ? <span className="matrix__tier">{cell.tier} tier</span> : null}
+      </span>
       <span className="matrix__open">
         <Icon name="next" />
       </span>
@@ -167,9 +169,9 @@ export default function MatrixView() {
   return (
     <section className="matrix" aria-labelledby="matrix-title">
       <h2 id="matrix-title">Conformance matrix</h2>
-      <p className="tw-lede">
+      <Lede short="Each engine runs each scenario; the harness checks the invariants after every step.">
         Each engine runs each curated scenario while the harness checks the invariants after every step.
-      </p>
+      </Lede>
       {onlyPlaybacks ? (
         <PlaybackList playbacks={loose} />
       ) : (

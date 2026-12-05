@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyTheme, contrast, palettes, type Palette, type Theme } from "./tokens";
+import { applyTheme, contrast, hatchOn, palettes, type Palette, type Theme } from "./tokens";
 
 const textPairs: [keyof Palette, keyof Palette][] = [
   ["text", "bg"],
@@ -101,4 +101,21 @@ it("writes the theme as custom properties", () => {
   expect(root.style.getPropertyValue("--tw-surface-raised")).toBe(palettes.dark.surfaceRaised);
   expect(root.style.getPropertyValue("--tw-space-3")).toBe("12px");
   expect(root.style.getPropertyValue("--tw-font-md")).toBe("15px");
+});
+
+it("picks the hatch color that shows better on a fill", () => {
+  for (const theme of ["light", "dark"] as Theme[]) {
+    const p = palettes[theme];
+    const other = (color: string) => (color === p.hatchDark ? p.hatchLight : p.hatchDark);
+    for (const fill of [p.sizeTiny, p.sizeSmall, p.sizeNear, p.sizeOver]) {
+      const chosen = hatchOn(p, fill);
+      expect(contrast(chosen, fill)).toBeGreaterThanOrEqual(contrast(other(chosen), fill));
+      expect(contrast(chosen, fill)).toBeGreaterThanOrEqual(3);
+    }
+  }
+  const root = document.createElement("div");
+  applyTheme(root, "light");
+  expect(root.style.getPropertyValue("--tw-hatch-on-small")).toBe(
+    hatchOn(palettes.light, palettes.light.sizeSmall),
+  );
 });

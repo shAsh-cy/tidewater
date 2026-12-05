@@ -11,7 +11,7 @@ import { ResourceGate } from "../shell/ResourceGate";
 import { activeData, heroFocus, heroFrame, heroResource } from "../state/selectors";
 import { useStore } from "../state/store";
 import { HeroCanvas } from "./HeroCanvas";
-import { changedPartitions } from "./layout";
+import { changedPartitions, maxPartitionBytes } from "./layout";
 import { SIZE_CLASSES } from "./scale";
 
 function ScenarioPicker() {
@@ -93,6 +93,41 @@ function PartitionLabels({ frame, changed }: { frame: Frame; changed: readonly s
   );
 }
 
+/**
+ * The scale of the picture, in a row above the bands: a bracket as wide as one file of the target
+ * size drawn at full band height, and the bytes the full band width stands for.
+ */
+function Scale({ scenario }: { scenario: Scenario }) {
+  const maxBytes = useMemo(() => maxPartitionBytes(scenario), [scenario]);
+  const target = scenario.target_file_size_bytes;
+  const share = maxBytes > 0 ? target / maxBytes : 0;
+  const fits = share > 0 && share <= 1;
+  const end = `${(share * 100).toFixed(2)}%`;
+  const full = fits
+    ? `full width: ${formatBytes(maxBytes)}`
+    : `full width: ${formatBytes(maxBytes)}, less than one ${formatBytes(target)} target file`;
+  return (
+    <>
+      <span className="hero__scale-label">{fits ? `${formatBytes(target)} target` : "scale"}</span>
+      <div className="hero__scale">
+        {fits ? (
+          <svg className="hero__scale-bracket" aria-hidden="true">
+            <line x1="0" x2={end} y1="50%" y2="50%" />
+            <line x1="0" x2="0" y1="0" y2="100%" />
+            <line x1={end} x2={end} y1="0" y2="100%" />
+          </svg>
+        ) : null}
+        {maxBytes > 0 && (!fits || share <= SCALE_TEXT_ROOM) ? (
+          <span className="hero__scale-full">{full}</span>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+/** Above this share of the band width the bracket would run under the full-width text. */
+const SCALE_TEXT_ROOM = 0.6;
+
 function Swatches({ muted }: { muted: boolean }) {
   return (
     <>
@@ -115,7 +150,8 @@ function Legend({ scenario }: { scenario: Scenario }) {
       <p className="hero__legend-title">
         File color: size against the {formatBytes(scenario.target_file_size_bytes)} target.{" "}
         <span className="hero__legend-note">
-          Area is proportional to bytes, on one scale for every band and frame.
+          Area is proportional to bytes, on one scale for every band and frame. The bracket above the bands is
+          as wide as one target-size file drawn at full band height.
         </span>
       </p>
       <ul>
@@ -147,7 +183,18 @@ function HoverDetails() {
     <p className="hero__hover">
       {hover
         ? `File ${hover.file[0]} in ${hover.partition}: ${formatBytes(hover.file[1])}, ${plural(hover.file[2], "row")}, ${formatPercent(hover.file[3] / Math.max(1, hover.file[2]))} of rows removed by ${plural(hover.file[4], "delete file")}.`
-        : "For one file's size and delete burden, point at it in the picture or open the file list in the totals panel."}
+        : null}
+      {hover ? null : (
+        <>
+          <span className="hero__hover-pointer">
+            For one file&apos;s size and delete burden, point at it in the picture or open the file list in
+            the totals panel.
+          </span>
+          <span className="hero__hover-touch">
+            For one file&apos;s size and delete burden, open the file list in the totals panel.
+          </span>
+        </>
+      )}
     </p>
   );
 }
@@ -273,6 +320,8 @@ function Controls({ scenario, frame }: { scenario: Scenario; frame: Frame }) {
   const index = useStore((s) => s.hero.frame);
   const playing = useStore((s) => s.hero.playing);
   const count = scenario.frames.length;
+  // The harness records the simulated clock as an absolute time, so the page shows time elapsed.
+  const elapsed = Math.max(0, (frame.step.sim_time_ms ?? 0) - (scenario.frames[0]?.step.sim_time_ms ?? 0));
   return (
     <div className="hero__controls">
       <div className="hero__buttons">
@@ -313,7 +362,9 @@ function Controls({ scenario, frame }: { scenario: Scenario; frame: Frame }) {
           controller.setFrame(value - 1);
         }}
       />
-      <p className="hero__time">Simulated time: {formatDuration(frame.step.sim_time_ms ?? 0)}</p>
+      <p className="hero__time" title="Simulated time elapsed since the first frame">
+        Simulated time: {formatDuration(elapsed)}
+      </p>
     </div>
   );
 }
@@ -362,6 +413,7 @@ function HeroReady({ scenario }: { scenario: Scenario }) {
       <div className="hero__stage">
         <div className="hero__main">
           <div className="hero__picture" data-bands={Math.min(bands, 12)}>
+            <Scale scenario={scenario} />
             <PartitionLabels frame={frame} changed={changed} />
             <HeroCanvas scenario={scenario} />
           </div>

@@ -227,6 +227,7 @@
   font-weight: 400;
   text-transform: none;
   letter-spacing: 0;
+  white-space: normal;
   visibility: hidden;
 }
 
@@ -458,9 +459,9 @@
   background:
     linear-gradient(to right, var(--tw-bg) 40%, transparent) left / 32px 100% no-repeat local,
     linear-gradient(to left, var(--tw-bg) 40%, transparent) right / 32px 100% no-repeat local,
-    linear-gradient(to right, color-mix(in srgb, var(--tw-text) 35%, transparent), transparent) left / 12px
+    linear-gradient(to right, color-mix(in srgb, var(--tw-text) 60%, transparent), transparent) left / 16px
       100% no-repeat scroll,
-    linear-gradient(to left, color-mix(in srgb, var(--tw-text) 35%, transparent), transparent) right / 12px
+    linear-gradient(to left, color-mix(in srgb, var(--tw-text) 60%, transparent), transparent) right / 16px
       100% no-repeat scroll;
 }
 
@@ -519,44 +520,68 @@
   }
 
   input[type="range"] {
-    appearance: none;
-    height: 44px;
-    background: transparent;
+    --tw-range-height: 44px;
+    --tw-range-thumb: 28px;
   }
+}
 
-  input[type="range"]::-webkit-slider-runnable-track {
-    height: 6px;
-    border-radius: 3px;
-    background: var(--tw-border-strong);
-  }
+/*
+ * Sliders are drawn by the page, so the focus ring can sit on the thumb and not box the whole
+ * track.
+ */
+input[type="range"] {
+  appearance: none;
+  height: var(--tw-range-height, 24px);
+  background: transparent;
+}
 
-  input[type="range"]::-moz-range-track {
-    height: 6px;
-    border-radius: 3px;
-    background: var(--tw-border-strong);
-  }
+input[type="range"]:focus-visible {
+  outline: none;
+}
 
-  input[type="range"]::-webkit-slider-thumb {
-    appearance: none;
-    width: 28px;
-    height: 28px;
-    margin-top: -11px;
-    border: 2px solid var(--tw-surface);
-    border-radius: 50%;
-    background: var(--tw-accent);
-  }
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--tw-border-strong);
+}
 
-  input[type="range"]::-moz-range-thumb {
-    width: 24px;
-    height: 24px;
-    border: 2px solid var(--tw-surface);
-    border-radius: 50%;
-    background: var(--tw-accent);
-  }
+input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--tw-border-strong);
+}
 
-  input[type="range"]::-moz-range-progress {
-    height: 6px;
-    border-radius: 3px;
-    background: var(--tw-accent);
-  }
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--tw-range-thumb, 18px);
+  height: var(--tw-range-thumb, 18px);
+  margin-top: calc((6px - var(--tw-range-thumb, 18px)) / 2);
+  border: 2px solid var(--tw-surface);
+  border-radius: 50%;
+  background: var(--tw-accent);
+}
+
+input[type="range"]::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--tw-range-thumb, 18px);
+  height: var(--tw-range-thumb, 18px);
+  border: 2px solid var(--tw-surface);
+  border-radius: 50%;
+  background: var(--tw-accent);
+}
+
+input[type="range"]::-moz-range-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--tw-accent);
+}
+
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--tw-focus);
+  outline-offset: 2px;
+}
+
+input[type="range"]:focus-visible::-moz-range-thumb {
+  outline: 2px solid var(--tw-focus);
+  outline-offset: 2px;
 }

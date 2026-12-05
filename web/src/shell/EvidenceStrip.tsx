@@ -59,9 +59,18 @@ export function sourceProblem(data: Dataset, source: string): string | null {
   return null;
 }
 
-function Unit({ unit }: { unit: string }) {
+/**
+ * The unit after a value. When the label already names it ("Seeds explored", "3,000 seeds") it is
+ * marked as an echo, and the one-line rows of the phone layout leave it out.
+ */
+function Unit({ unit, label }: { unit: string; label: string }) {
   const note = UNIT_NOTES[unit];
-  return <span className="strip__unit">{note ? <Tooltip text={note}>{unit}</Tooltip> : unit}</span>;
+  const echo = label.toLowerCase().includes(unit.toLowerCase());
+  return (
+    <span className={echo ? "strip__unit strip__unit--echo" : "strip__unit"}>
+      {note ? <Tooltip text={note}>{unit}</Tooltip> : unit}
+    </span>
+  );
 }
 
 interface TileProps {
@@ -96,13 +105,17 @@ function Tile({ label, unit, metric, evidenceUrl, problem }: TileProps) {
     <li className="strip__tile">
       <span className="strip__label">{label}</span>
       <span className="strip__value">
-        {metricValue(metric)} <Unit unit={unit} />
+        {metricValue(metric)} <Unit unit={unit} label={label} />
       </span>
       {evidenceUrl === null ? (
-        <span className="strip__source">your report, {metric.source}</span>
+        <span className="strip__source">
+          <span className="strip__source-word">your report, </span>
+          {metric.source}
+        </span>
       ) : (
         <a className="strip__source" href={`${evidenceUrl}${metric.source}`}>
-          source: {metric.source}
+          <span className="strip__source-word">source: </span>
+          {metric.source}
         </a>
       )}
     </li>
@@ -140,7 +153,7 @@ function LoadingTiles() {
         <li key={id} className="strip__tile strip__tile--absent">
           <span className="strip__label">{label}</span>
           <span className="strip__value strip__value--quiet">loading</span>
-          <span className="strip__source">reading summary.json</span>
+          <span className="strip__source">source not read yet</span>
         </li>
       ))}
     </ul>

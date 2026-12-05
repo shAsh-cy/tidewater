@@ -264,9 +264,11 @@ a.strip__source {
 .hero__picture {
   --hero-bands-height: 660px;
   display: grid;
-  grid-template-columns: 196px minmax(0, 1fr);
+  /* The label column grows with the longest name, up to a third of the picture. */
+  grid-template-columns: fit-content(34%) minmax(0, 1fr);
   gap: var(--tw-space-2);
-  height: min(var(--hero-bands-height), clamp(240px, calc(100dvh - 478px), 660px));
+  grid-template-rows: 14px minmax(0, 1fr);
+  height: min(calc(var(--hero-bands-height) + 22px), clamp(240px, calc(100dvh - 478px), 682px));
   padding: var(--tw-space-2);
   border: 1px solid var(--tw-border);
   border-radius: 8px;
@@ -319,6 +321,7 @@ a.strip__source {
 
 .hero__labels {
   display: grid;
+  min-width: 196px;
   grid-auto-rows: minmax(0, 48px); /* MAX_BAND_HEIGHT in hero/layout.ts */
   align-content: start;
   gap: 6px; /* BAND_GAP in hero/layout.ts */
@@ -362,6 +365,9 @@ a.strip__source {
 
 .hero__label-count {
   flex: none;
+  /* Room for "999 files", so the name column keeps its width while the count changes. */
+  min-width: 56px;
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
@@ -635,8 +641,8 @@ a.strip__source {
   background: repeating-linear-gradient(
     135deg,
     var(--tw-size-small) 0 2px,
-    var(--tw-hatch-dark) 2px 3.5px,
-    var(--tw-hatch-light) 3.5px 5px
+    var(--tw-size-small) 2px 4px,
+    var(--tw-hatch-on-small) 4px 5px
   );
 }
 
@@ -646,8 +652,13 @@ a.strip__source {
   }
 
   .hero__picture {
-    grid-template-columns: 136px minmax(0, 1fr);
-    height: min(var(--hero-bands-height), 340px);
+    /* As wide as the longest label, so no name is cut and nothing moves between frames. */
+    grid-template-columns: fit-content(58%) minmax(0, 1fr);
+  }
+
+  .hero__labels {
+    min-width: 0;
+    height: min(calc(var(--hero-bands-height) + 22px), 362px);
   }
 
   .hero__label-key {
@@ -831,8 +842,8 @@ a.strip__source {
 }
 
 .playback__cell {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--tw-space-2) var(--tw-space-6);
   font-size: var(--tw-font-sm);
   line-height: var(--tw-line-sm);
@@ -1608,9 +1619,178 @@ a.strip__source {
   color: var(--tw-warning);
 }
 
+/* Round 3: cell contents wrap inside the cell, the chevron keeps the first line */
+
+.matrix__cell {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.matrix__what {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tw-space-1) var(--tw-space-2);
+  min-width: 0;
+  min-height: 22px;
+}
+
+.matrix__open {
+  flex: none;
+  align-items: center;
+  height: 22px;
+}
+
+@media (max-width: 760px) {
+  .matrix__cell .tw-badge {
+    max-width: 100%;
+    border-radius: 12px;
+    white-space: normal;
+  }
+}
+
+/* Scale row of the time-lapse */
+
+.hero__scale-label {
+  padding-right: var(--tw-space-2);
+  font-size: var(--tw-font-xs);
+  line-height: 14px;
+  color: var(--tw-text-muted);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.hero__scale {
+  position: relative;
+  margin-left: 8px; /* BAND_GUTTER in hero/layout.ts */
+}
+
+.hero__scale-bracket {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.hero__scale-bracket line {
+  stroke: var(--tw-text-muted);
+  stroke-width: 1.5px;
+}
+
+.hero__scale-full {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font-size: var(--tw-font-xs);
+  line-height: 14px;
+  color: var(--tw-text-muted);
+  white-space: nowrap;
+}
+
+.hero__hover-touch {
+  display: none;
+}
+
+@media (hover: none) {
+  .hero__hover-pointer {
+    display: none;
+  }
+
+  .hero__hover-touch {
+    display: inline;
+  }
+}
+
+/* Your-report banner: the short sentence on a phone */
+
+.app__user-short {
+  display: none;
+}
+
+.cost__error--large {
+  font-weight: 700;
+  color: var(--tw-text);
+}
+
+@media (max-width: 900px) {
+  /* Sliders, then the result and the chart, then the explanation of the two bases. */
+  .whatif__inputs {
+    display: contents;
+  }
+
+  .whatif__bases {
+    order: 1;
+  }
+
+  .whatif__method {
+    order: 2;
+  }
+}
+
 @media (max-width: 520px) {
-  /* Two lines for every label, so values line up when one label wraps. */
-  .strip__label {
-    min-height: calc(var(--tw-line-xs) * 2);
+  .playback__cell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app__user-long {
+    display: none;
+  }
+
+  .app__user-short {
+    display: inline;
+  }
+
+  .app__user {
+    padding: var(--tw-space-1) var(--tw-space-3);
+  }
+
+  /* One row per metric: label, value, source file. */
+  .strip {
+    gap: var(--tw-space-1);
+    padding: var(--tw-space-1) var(--tw-space-3);
+  }
+
+  .strip__tiles {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: baseline;
+    gap: 2px var(--tw-space-3);
+  }
+
+  .strip__tile {
+    display: contents;
+  }
+
+  .strip__value {
+    font-size: var(--tw-font-md);
+    line-height: var(--tw-line-sm);
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .strip__source {
+    max-width: 124px;
+    text-align: right;
+  }
+
+  .strip__source-word,
+  .strip__unit--echo {
+    display: none;
+  }
+
+  /* The unit sits in the right half of the row, so its tooltip opens leftward. */
+  .strip__unit .tw-tooltip__bubble {
+    left: auto;
+    right: 0;
+  }
+
+  .cost__price {
+    font-size: var(--tw-font-xs);
+    line-height: var(--tw-line-xs);
+  }
+
+  .hero__scale-full {
+    display: none;
   }
 }

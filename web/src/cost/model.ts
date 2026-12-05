@@ -133,6 +133,14 @@ const HORIZONS_DAYS: readonly number[] = [
   ...[1, 2, 4, 10, 20, 30, 60, 120, 180, 360, 730, 1460, 3650],
 ];
 
+/** The next value of the form 1, 2, 4 or 5 times a power of ten, so half of it is round too. */
+export function roundUp(value: number): number {
+  if (value <= 0) return 0;
+  const power = 10 ** Math.floor(Math.log10(value));
+  const step = [1, 2, 4, 5, 10].find((m) => m * power >= value) ?? 10;
+  return step * power;
+}
+
 /**
  * Axis ranges for the payback chart. The horizon is the first round duration that is at least
  * twice the payback time, so the crossing sits in the left half and every tick is a round value.
@@ -144,7 +152,7 @@ export function paybackCurve(result: WhatIf): Curve {
   return {
     horizonDays,
     savedAtHorizon,
-    maxDollars: Math.max(result.compactionDollars, savedAtHorizon) * 1.08,
+    maxDollars: roundUp(Math.max(result.compactionDollars, savedAtHorizon) * 1.02),
   };
 }
 
