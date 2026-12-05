@@ -128,7 +128,7 @@ def build_machine(  # noqa: C901 - one nested function per rule; each is a few l
         def do_start(self, kind: OpKind, engine: int, retain: int) -> None:
             options: dict[OpKind, dict[str, Any]] = {
                 OpKind.COMPACT: {"min_input_files": 2},
-                OpKind.EXPIRE: {"older_than_ms": 0, "retain_last": retain, "allow_delete": True},
+                OpKind.EXPIRE: {"older_than_age_ms": 0, "retain_last": retain, "allow_delete": True},
                 OpKind.ORPHANS: {
                     "grace_ms": self.world.config.grace_ms,
                     "max_delete_fraction": 1.0,

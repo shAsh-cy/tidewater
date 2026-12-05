@@ -15,8 +15,11 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
+from pyiceberg.io.pyarrow import pyarrow_to_schema
+from pyiceberg.schema import Schema
 from pyiceberg.table.refs import SnapshotRefType
 from pyiceberg.table.snapshots import Snapshot
+from pyiceberg.types import StructType
 
 from tidewater.core.errors import ObjectNotFoundError, StoreError
 from tidewater.core.invariants import READER_DISAGREEMENT, InvariantId
@@ -235,6 +238,37 @@ def i6_row_lineage(format_version: int) -> list[Violation]:
 # --- I7 ---------------------------------------------------------------------------------
 
 
+def physical_schema_problems(physical: pa.Schema, schema: Schema | None) -> list[str]:
+    """How the columns of a data file differ from the table schema, by field id.
+
+    The harness never changes the schema, so every column of a file must carry the id, the
+    name and the type of a field of the table, and every required field must be there.
+    """
+    if schema is None:
+        return []
+    try:
+        written = pyarrow_to_schema(physical)
+    except (ValueError, TypeError, pa.ArrowException) as err:
+        return [f"its columns cannot be read as an Iceberg schema: {type(err).__name__}: {err}"[:300]]
+    found: list[str] = []
+    for field_id in sorted(written.field_ids):
+        field = written.find_field(field_id)
+        try:
+            expected = schema.find_field(field_id)
+        except ValueError:
+            found.append(f"column {field.name!r} has field id {field_id}, which the table schema does not have")
+            continue
+        nested = isinstance(expected.field_type, StructType) and isinstance(field.field_type, StructType)
+        if field.name != expected.name:
+            found.append(f"field id {field_id} is named {field.name!r}, the table schema says {expected.name!r}")
+        elif not nested and field.field_type != expected.field_type:
+            found.append(f"column {field.name!r} is {field.field_type}, the table schema says {expected.field_type}")
+    absent = [f.name for f in schema.fields if f.required and f.field_id not in written.field_ids]
+    if absent:
+        found.append(f"required column(s) missing: {', '.join(absent)}")
+    return found
+
+
 class FileInspector:
     """Reads data files once each to compare their contents with their manifest entries."""
 
@@ -242,15 +276,17 @@ class FileInspector:
         self._store = store
         self._verified: set[str] = set()
 
-    def problems(self, entry: Entry) -> list[str]:
-        """Empty when the file holds ``record_count`` rows, all inside the entry's partition."""
+    def problems(self, entry: Entry, schema: Schema | None = None) -> list[str]:
+        """Empty when the file holds ``record_count`` rows, all inside the entry's partition,
+        in columns that carry the field ids, names and types of ``schema``."""
         if entry.path in self._verified:
             return []
         try:
-            table = pq.read_table(io.BytesIO(self._store.get(entry.path)), columns=["ts"])
+            file = pq.ParquetFile(io.BytesIO(self._store.get(entry.path)))
+            table = file.read(columns=["ts"])
         except (StoreError, pa.ArrowException, OSError) as err:
             return [f"{entry.path}: cannot be read: {type(err).__name__}"]
-        found: list[str] = []
+        found = [f"{entry.path}: {problem}" for problem in physical_schema_problems(file.schema_arrow, schema)]
         if table.num_rows != entry.record_count:
             found.append(f"{entry.path}: entry says {entry.record_count} rows, the file holds {table.num_rows}")
         expected = dict(entry.partition).get(PARTITION_FIELD_NAME)
@@ -403,16 +439,18 @@ def summary_problems(snapshot: Snapshot, files: SnapshotFiles) -> list[str]:
 def i7_metadata_validity(
     step: int, state: TableState, snapshot_files: Sequence[SnapshotFiles], inspector: FileInspector
 ) -> list[Violation]:
-    """Sequence numbers, entries, summary counts, path uniqueness and partition values."""
+    """Sequence numbers, entries, summary counts, path uniqueness, partition values and the
+    physical schema of every data file."""
     problems = sequence_problems(state)
     paths: list[str] = []
+    schema = state.metadata.schema()
     for files in snapshot_files:
         snapshot = state.metadata.snapshot_by_id(files.snapshot_id)
         problems.extend(entry_problems(files))
         if snapshot is not None:
             problems.extend(summary_problems(snapshot, files))
         for entry in files.data_files:
-            found = inspector.problems(entry)
+            found = inspector.problems(entry, schema)
             problems.extend(found)
             if found:
                 paths.append(entry.path)
@@ -439,13 +477,32 @@ class ObservedRun:
     lists_snapshots: bool = True
     """False for a black-box engine whose adapter cannot name the snapshots a run committed.
     A ``committed`` outcome of such an engine is then not asked to list them."""
+    removed_refs: frozenset[str] = frozenset()
+    """Refs that were in the table before the run and are not after it."""
+    foreign_deletes: frozenset[str] = frozenset()
+    """Existing objects the run deleted that it had not written itself."""
+    ambiguous_fired: bool = False
+    """Whether a fault that leaves a commit's fate unknown fired during the run."""
 
     def has_effect(self) -> bool:
         if self.op in _SNAPSHOT_OPS:
             return bool(self.created_snapshots)
         if self.op is OpKind.EXPIRE:
-            return bool(self.removed_snapshots)
+            return bool(self.removed_snapshots or self.removed_refs)
         return bool(self.deleted_paths)
+
+
+_QUIET_OUTCOMES = frozenset(
+    {
+        OutcomeKind.NOTHING_TO_DO,
+        OutcomeKind.CONFLICT,
+        OutcomeKind.VALIDATION,
+        OutcomeKind.REFUSED,
+        OutcomeKind.UNSUPPORTED,
+    }
+)
+"""Outcomes that say the run changed nothing in the table. A safety abort is not one of
+them: it may stop a run after its commit and before its file cleanup, and says so."""
 
 
 def _reported_snapshots(outcome: Outcome) -> set[int]:
@@ -462,8 +519,13 @@ def i8_honest_outcome(step: int, outcome: Outcome, observed: ObservedRun) -> lis
     """The outcome says what happened: no silent no-op, no phantom commit, no denied commit.
 
     A ``failed`` outcome makes no claim about the table (for example after an ambiguous
-    commit), so a snapshot that landed anyway is not held against it. The same holds per
-    group: each group reported as ``failed`` excuses one snapshot the outcome does not list.
+    commit), so a snapshot that landed anyway is not held against it. Per group the same
+    holds only when a fault that leaves a commit's fate unknown fired during the run: each
+    group reported as ``failed`` then excuses one snapshot the outcome does not list.
+
+    An outcome that says nothing changed (nothing to do, conflict, validation, refused,
+    unsupported) is contradicted by a removed snapshot and by the deletion of an existing
+    object the run had not written itself.
     """
     problems: list[str] = []
     committed = outcome.kind is OutcomeKind.COMMITTED
@@ -477,7 +539,8 @@ def i8_honest_outcome(step: int, outcome: Outcome, observed: ObservedRun) -> lis
     if phantom:
         problems.append(f"{outcome.op.value} reports snapshot(s) {phantom} that the run did not commit")
     denied = sorted(observed.created_snapshots - reported)
-    unknown_groups = sum(1 for group in outcome.groups if group.kind is OutcomeKind.FAILED)
+    failed_groups = sum(1 for group in outcome.groups if group.kind is OutcomeKind.FAILED)
+    unknown_groups = failed_groups if observed.ambiguous_fired else 0
     unlisted = committed and not observed.lists_snapshots
     if len(denied) > unknown_groups and outcome.kind is not OutcomeKind.FAILED and not unlisted:
         problems.append(
@@ -485,9 +548,21 @@ def i8_honest_outcome(step: int, outcome: Outcome, observed: ObservedRun) -> lis
         )
     if observed.still_present:
         problems.append(f"{len(observed.still_present)} file(s) reported as deleted are still in storage")
+    quiet = outcome.kind in _QUIET_OUTCOMES
+    if quiet and observed.removed_snapshots:
+        problems.append(
+            f"{outcome.op.value} reported {outcome.kind.value} but removed "
+            f"{len(observed.removed_snapshots)} snapshot(s)"
+        )
+    if quiet and observed.foreign_deletes:
+        problems.append(
+            f"{outcome.op.value} reported {outcome.kind.value} but deleted "
+            f"{len(observed.foreign_deletes)} existing file(s) it had not written"
+        )
     if not problems:
         return []
-    paths = tuple(sorted(observed.still_present)[:MAX_REPORTED_PATHS])
+    listed = [*sorted(observed.still_present), *(sorted(observed.foreign_deletes) if quiet else [])]
+    paths = tuple(listed[:MAX_REPORTED_PATHS])
     return [Violation(InvariantId.I8.value, step, "; ".join(problems), paths=paths)]
 
 
@@ -499,7 +574,7 @@ def find_leaks(
 ) -> list[ObjectInfo]:
     """Stored objects that nothing references, created at or before ``cutoff_ms``.
 
-    Keys ending in ``/`` are the empty directory markers some S3 clients create, not files.
+    Zero-byte keys ending in ``/`` are the directory markers some S3 clients create, not files.
     """
     return [
         info
@@ -507,7 +582,7 @@ def find_leaks(
         if info.path not in reachable_paths
         and info.path not in in_flight
         and info.created_ms <= cutoff_ms
-        and not info.path.endswith("/")
+        and not (info.path.endswith("/") and info.size_bytes == 0)
     ]
 
 

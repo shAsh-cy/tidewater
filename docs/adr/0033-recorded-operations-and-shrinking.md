@@ -40,3 +40,10 @@ valid run.
 CLI is to offer the machine, Hypothesis has to become a runtime or optional dependency
 (request to the lead). Delta debugging replays cost one warehouse each, so the budget is
 capped (120 replays by default).
+
+## Update after the test-quality review
+
+The recorded operations now include `move-ref`, `drop-ref`, `rollback`, `plant`,
+`drop-files`, `neighbour` and `hostile`, and `arm` carries `then`, `late_loads`, `action`
+and `status` (ADRs 0038, 0039). They replay and shrink like the others. The mutant runner
+shrinks on the mutant's expected invariant, not on any violation.

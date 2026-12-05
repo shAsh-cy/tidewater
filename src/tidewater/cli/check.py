@@ -8,11 +8,15 @@ from pathlib import Path
 from tidewater.cli.common import Subparsers
 from tidewater.cli.published import timestamp, write_document
 from tidewater.core.errors import UsageError
+from tidewater.core.outcome import EXIT_INVARIANT_VIOLATION, EXIT_OK
 from tidewater.harness import documents
 from tidewater.harness.check import CheckOptions, CheckResult, run_check
 from tidewater.harness.engine_check import EngineCheckOptions, EngineCheckResult, run_engine_check
 from tidewater.harness.engine_world import ENGINES
+from tidewater.harness.machine import MachineConfig, MachineResult, run_machine
 from tidewater.harness.reference import REFERENCE_SPEC
+from tidewater.harness.run import load_factory, primary
+from tidewater.harness.scenarios import DEFAULT_SCALE, PUBLISHED_SIZING, Sizing
 from tidewater.store.clock import SystemClock
 
 REFERENCE_ENGINE = "tidewater"
@@ -29,6 +33,15 @@ def register(subparsers: Subparsers) -> None:
     parser.add_argument("--out", type=Path, default=Path("out"), help="directory for reproductions and failures")
     parser.add_argument("--evidence", type=Path, default=Path("evidence"), help="evidence directory")
     parser.add_argument("--publish", action="store_true", help="write the results under the evidence directory")
+    parser.add_argument("--scale", type=int, default=DEFAULT_SCALE, help="how many operations a scenario has")
+    parser.add_argument("--row-factor", type=int, default=1, help="multiplies the rows of every append")
+    parser.add_argument("--target-file-size", type=int, metavar="BYTES", help="target of the scenarios' compactions")
+    parser.add_argument(
+        "--published-size", action="store_true", help="the scale, row factor and target of the published runs"
+    )
+    parser.add_argument(
+        "--machine", type=int, default=0, metavar="N", help="run N examples of the state machine (model tier)"
+    )
     parser.set_defaults(handler=run)
 
 
@@ -52,15 +65,50 @@ def run(args: argparse.Namespace) -> int:
     return _model_tier(args, scenarios)
 
 
+def sizing(args: argparse.Namespace) -> Sizing:
+    if args.published_size:
+        return PUBLISHED_SIZING
+    return Sizing(args.scale, args.row_factor, args.target_file_size)
+
+
 def _model_tier(args: argparse.Namespace, scenarios: tuple[str, ...] | None) -> int:
-    options = CheckOptions(engine_specs=(REFERENCE_SPEC, REFERENCE_SPEC), out_dir=args.out)
+    size = sizing(args)
+    options = CheckOptions(
+        engine_specs=(REFERENCE_SPEC, REFERENCE_SPEC),
+        out_dir=args.out,
+        scale=size.scale,
+        row_factor=size.row_factor,
+        target_file_size_bytes=size.target_file_size_bytes,
+    )
     result = run_check(None, scenarios, args.seeds, documents.TIER_MODEL, args.faults, options=options)
     for line in model_lines(result):
         print(line)
     if args.publish:
         for name, document in result.scenario_documents().items():
             print(f"wrote {write_document(args.evidence / 'scenarios' / f'{name}.json', document)}")
+    if args.machine > 0 and result.exit_code == EXIT_OK:
+        return _machine(args.machine)
     return result.exit_code
+
+
+def _machine(examples: int) -> int:
+    """The Hypothesis state machine against the reference engine, ``examples`` examples."""
+    engines = [load_factory(REFERENCE_SPEC), load_factory(REFERENCE_SPEC)]
+    result = run_machine(engines, MachineConfig(max_examples=examples))
+    for line in machine_lines(result):
+        print(line)
+    return EXIT_OK if result.failure is None else EXIT_INVARIANT_VIOLATION
+
+
+def machine_lines(result: MachineResult) -> list[str]:
+    if result.failure is None:
+        return [f"  state machine: {result.examples} example(s), pass"]
+    violation = primary(result.failure.violations)
+    told = f"{violation.invariant}: {violation.summary}" if violation is not None else "unknown"
+    return [
+        f"  state machine: VIOLATION {told}",
+        f"    {len(result.failure.ops)} operation(s) after shrinking",
+    ]
 
 
 def model_lines(result: CheckResult) -> list[str]:
@@ -68,15 +116,27 @@ def model_lines(result: CheckResult) -> list[str]:
     for checked in (*result.scenarios, *result.seeded):
         violation = checked.result.violation
         verdict = "pass" if violation is None else f"VIOLATION {violation.invariant}: {violation.summary}"
+        if checked.missing:
+            verdict = f"NOT EXERCISED, the subject did not occur: {', '.join(checked.missing)}"
         lines.append(f"  {checked.name}: {len(checked.result.steps)} steps, {verdict}")
         if checked.repro_dir is not None:
             lines.append(f"    reproduction: {checked.repro_dir}")
     lines.append(f"{len(result.failures)} of {len(result.scenarios) + len(result.seeded)} runs violated an invariant")
+    if result.not_exercised:
+        lines.append(f"{len(result.not_exercised)} scenario(s) did not exercise their subject")
     return lines
 
 
 def _engine_tier(args: argparse.Namespace, names: tuple[str, ...], scenarios: tuple[str, ...] | None) -> int:
-    result = run_engine_check(EngineCheckOptions(engines=names, scenarios=scenarios))
+    size = sizing(args)
+    options = EngineCheckOptions(
+        engines=names,
+        scenarios=scenarios,
+        scale=size.scale,
+        row_factor=size.row_factor,
+        target_file_size_bytes=size.target_file_size_bytes,
+    )
+    result = run_engine_check(options)
     for line in engine_lines(result):
         print(line)
     if args.publish:
@@ -87,4 +147,8 @@ def _engine_tier(args: argparse.Namespace, names: tuple[str, ...], scenarios: tu
 def engine_lines(result: EngineCheckResult) -> list[str]:
     lines = [f"  {cell.engine} / {cell.scenario.name}: {cell.status} ({cell.reason})" for cell in result.cells]
     lines.append(f"{len(result.findings)} of {len(result.cells)} cells are findings")
+    for status in (documents.STATUS_OBSERVED, documents.STATUS_NOT_EXERCISED):
+        count = sum(1 for cell in result.cells if cell.status == status)
+        if count:
+            lines.append(f"{count} of {len(result.cells)} cells are {status}, which is not a pass")
     return lines

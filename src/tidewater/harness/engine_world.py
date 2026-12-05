@@ -24,6 +24,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -37,10 +38,12 @@ from tidewater.adapters.readers import DuckDBReader as StackDuckDBReader
 from tidewater.adapters.readers import PyIcebergReader as StackPyIcebergReader
 from tidewater.adapters.writers import DuckDBWriter, PyIcebergWriter
 from tidewater.adapters.zamboni import ZamboniEngine
-from tidewater.core.errors import EnvironmentProblemError, ReaderUnsupportedError, UsageError
+from tidewater.core.errors import EnvironmentProblemError, ReaderUnsupportedError, ReadFailedError, UsageError
 from tidewater.core.fakes import NullMeter, SeededIds
 from tidewater.core.outcome import Outcome
 from tidewater.core.protocols import (
+    OPTION_OLDER_THAN_AGE_MS,
+    OPTION_OLDER_THAN_TIMESTAMP_MS,
     Clock,
     DeleteMode,
     MaintenanceEngine,
@@ -52,6 +55,7 @@ from tidewater.core.protocols import (
     WriteResult,
 )
 from tidewater.core.types import ObjectInfo, OpKind, Phase
+from tidewater.harness import ops as more_ops
 from tidewater.harness.canonical import KEY
 from tidewater.harness.checker import Checker
 from tidewater.harness.faults import FaultInjector, FaultKind, SkewedClock
@@ -59,7 +63,7 @@ from tidewater.harness.invariants import Violation
 from tidewater.harness.journal import Deletion, RequestTally
 from tidewater.harness.manifests import ManifestStore
 from tidewater.harness.ops import VIA_PYICEBERG
-from tidewater.harness.readers import DuckDBReader, ReadFailedError, ReferenceReader, ReferenceScan
+from tidewater.harness.readers import DuckDBReader, ReferenceReader, ReferenceScan
 from tidewater.harness.reference import reference_engine
 from tidewater.harness.rng import derive_seed
 from tidewater.harness.run import RunResult, Script, result_of
@@ -91,6 +95,8 @@ ENGINE_CLIENT = "engine"
 WRITER_CLIENT = "writer"
 READER_CLIENT = "reader"
 TIDEWATER = "tidewater"
+TIMESTAMP_ONLY = frozenset({"pyiceberg"})
+"""Engines whose adapter takes the expiry cutoff as an absolute time only."""
 HELD_STEPS = 8
 """How many ``step`` calls leave a parked run parked. The next call releases it."""
 HOLD_TIMEOUT_S = 600.0
@@ -98,10 +104,14 @@ PARK_WAIT_S = 300.0
 RUN_TIMEOUT_S = 900.0
 REFUSE_EVERY_COMMIT = 1000
 READ_ATTEMPTS = 2
+UNKNOWN_STATE_STATUS = 500
+"""The REST specification's "commit state is unknown" answers are 500, 502 and 504 (docs/adr/0039)."""
+FACT_CRASH_AS_CONFLICT = "engine-tier:crash-as-conflict"
+_CRASH_KINDS = frozenset({FaultKind.CRASH_AFTER_DATA, FaultKind.CRASH_AFTER_MANIFESTS, FaultKind.CRASH_AFTER_COMMIT})
 _REQUIRED = ("k", "ts", "rev")
 _COMMIT_FAULTS: Mapping[FaultKind, tuple[ProxyFault, int, str]] = {
     FaultKind.CONFLICT: (ProxyFault.DEFINITE_CONFLICT, 1, "the next commit is answered 409"),
-    FaultKind.AMBIGUOUS_COMMIT: (ProxyFault.AMBIGUOUS_STATUS, 1, "the next commit is applied and answered 503"),
+    FaultKind.AMBIGUOUS_COMMIT: (ProxyFault.AMBIGUOUS_STATUS, 1, "the next commit is applied and answered"),
     FaultKind.AMBIGUOUS_THEN_OUTAGE: (
         ProxyFault.AMBIGUOUS_DROP,
         1,
@@ -258,11 +268,15 @@ class _Links:
     duckdb_writer: DuckDBWriter
     pyiceberg_writer: PyIcebergWriter
     duckdb_reader: StackDuckDBReader
-    faults: list[Fault] = field(default_factory=list)
+    faults: list[tuple[FaultKind, Fault]] = field(default_factory=list)
+    fired: list[FaultKind] = field(default_factory=list)
+    """The armed faults that changed at least one exchange, read before each is cancelled."""
     born: dict[str, ObjectInfo] = field(default_factory=dict)
     records_seen: int = 0
     active: _Maintainer | None = None
     offset_ms: int = 0
+    deletes_seen: dict[int, int] = field(default_factory=dict)
+    """Per launched run: how many journal deletions had been attributed when it was last observed."""
     attributed: set[int] = field(default_factory=set)
     """Snapshots already attributed to a maintenance run."""
 
@@ -295,6 +309,8 @@ class EngineWorld(World):
             if self._opened is not None:
                 stack.drop_warehouse(warehouse_name)
             raise
+        for op in (more_ops.OP_NEIGHBOUR, more_ops.OP_HOSTILE):
+            self._handlers[op] = partial(self._other_tier, op)
 
     @property
     def _links(self) -> _Links:
@@ -516,23 +532,55 @@ class EngineWorld(World):
         effect = Effect(LANE_STORAGE, _FAULT_STEP_OPS[kind], maintainer.engine.name)
         if kind not in _COMMIT_FAULTS:
             return effect.skip(f"{kind.value} cannot be injected into a black-box engine")
+        if args.get("action") is not None or args.get("then"):
+            return effect.skip("nothing can be placed between a black-box engine's load and its commit")
         proxy_kind, count, meaning = _COMMIT_FAULTS[kind]
+        status = int(args.get("status") or UNKNOWN_STATE_STATUS)
         links = self._links
-        links.faults.append(links.stack.catalog_proxy.arm(ENGINE_CLIENT, proxy_kind, table=TABLE, count=count))
+        armed = links.stack.catalog_proxy.arm(ENGINE_CLIENT, proxy_kind, table=TABLE, count=count, status=status)
+        links.faults.append((kind, armed))
         effect.reason = f"armed: {kind.value}: {meaning}"
+        if proxy_kind is ProxyFault.AMBIGUOUS_STATUS:
+            effect.reason += f" {status}"
+        if kind in _CRASH_KINDS:
+            self.facts[FACT_CRASH_AS_CONFLICT] = self.facts.get(FACT_CRASH_AS_CONFLICT, 0) + 1
         return effect
 
     def _clear_faults(self) -> None:
-        for fault in self._links.faults:
+        """Read whether each armed fault fired, then cancel it."""
+        links = self._links
+        for kind, fault in links.faults:
+            if fault.fired > 0:
+                links.fired.append(kind)
             fault.cancel()
-        self._links.faults.clear()
+        links.faults.clear()
+
+    def _faults_fired(self, maintainer: _Maintainer) -> int:
+        del maintainer
+        return len(self._links.fired)
+
+    def _fired_since(self, run: _Run) -> list[FaultKind]:
+        return list(self._links.fired[run.faults_mark :])
+
+    def _written_by(self, run: _Run) -> frozenset[str] | None:
+        """Writes are not attributed in this tier: the engine's files are not known by name."""
+        del run
+        return None
+
+    def _settle(self, run: _Run) -> None:
+        del run
+
+    def _other_tier(self, op: str, args: Mapping[str, Any]) -> Effect:
+        del args
+        return Effect(LANE_STORAGE, op, "harness").skip("model tier only: the stack's catalog holds one table per run")
 
     # --- maintenance -------------------------------------------------------------------------
 
     def _for_engine(self, engine: MaintenanceEngine, request: MaintenanceRequest) -> MaintenanceRequest:
         """The request with its age thresholds shortened by the time advanced so far.
 
-        Tidewater takes ``older_than_ms`` as an age; the black-box adapters take a cutoff time.
+        An expiry age goes to the engine as an age (``older_than_age_ms``), so an age of zero
+        arrives as zero. The PyIceberg adapter takes only an absolute time and gets one.
         """
         options = dict(request.options)
         offset = self._links.offset_ms
@@ -541,9 +589,12 @@ class EngineWorld(World):
             options["grace_ms"] = max(0, int(options["grace_ms"]) - offset)
             if own and options["grace_ms"] < MS_PER_DAY:
                 options["unsafe_short_grace"] = True
-        if "older_than_ms" in options:
-            age = max(0, int(options["older_than_ms"]) - offset)
-            options["older_than_ms"] = age if own else self._real.now_ms() - age
+        if "older_than_age_ms" in options:
+            age = max(0, int(options.pop("older_than_age_ms")) - offset)
+            if engine.name in TIMESTAMP_ONLY:
+                options[OPTION_OLDER_THAN_TIMESTAMP_MS] = self._real.now_ms() - age
+            else:
+                options[OPTION_OLDER_THAN_AGE_MS] = age
         if not own:
             options.pop("max_delete_fraction", None)
         return MaintenanceRequest(table=request.table, op=request.op, partitions=request.partitions, options=options)
@@ -556,7 +607,9 @@ class EngineWorld(World):
         hold = links.stack.s3_proxy.hold(ENGINE_CLIENT, first_write(request.op), timeout_s=HOLD_TIMEOUT_S)
         parked_phase = Phase.WRITE if request.op is OpKind.COMPACT else Phase.CLEANUP
         before = frozenset(snapshot.snapshot_id for snapshot in self.state().metadata.snapshots)
-        return GatedRun(lambda: run_to_end(engine, translated), hold, parked_phase, before)
+        gated = GatedRun(lambda: run_to_end(engine, translated), hold, parked_phase, before)
+        links.deletes_seen[id(gated)] = len(self.journal.deletions)
+        return gated
 
     def _observe(self, run: _Run, before: set[int], mark: int, effect: Effect) -> None:
         self._links.active = run.maintainer
@@ -564,8 +617,16 @@ class EngineWorld(World):
         gated = run.run
         launched = set(gated.snapshots_before) if isinstance(gated, GatedRun) else before
         attributed = self._links.attributed
+        # Deletes are attributed from the launch on: a record may be read from the proxy by
+        # the check of an earlier step, before the phase that observes it began.
+        seen = self._links.deletes_seen
+        mark = min(mark, seen.get(id(gated), mark))
         super()._observe(run, launched | (attributed - run.created), mark, effect)
+        seen[id(gated)] = len(self.journal.deletions)
         attributed |= run.created
+        # A snapshot attributed to an earlier run may be long gone; this run removed only
+        # what existed when it was launched.
+        run.removed &= launched
         if isinstance(gated, GatedRun) and gated.parked:
             effect.reason = "parked at its first write"
 

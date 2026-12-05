@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 import pyarrow as pa
 from pyiceberg.table.refs import SnapshotRefType
-from pyiceberg.table.update import AssertTableUUID, RemoveSnapshotsUpdate
+from pyiceberg.table.update import AssertTableUUID, RemoveSnapshotsUpdate, SetSnapshotRefUpdate
 
 from tidewater.core.errors import (
     AmbiguousCommitError,
@@ -22,7 +22,7 @@ from tidewater.core.errors import (
     TransientStoreError,
     ValidationConflictError,
 )
-from tidewater.core.outcome import GroupOutcome, Outcome, OutcomeKind, worst
+from tidewater.core.outcome import GroupOutcome, Outcome, OutcomeKind, most_favourable_kind
 from tidewater.core.protocols import MaintenanceEngine, MaintenanceRequest, MaintenanceRun, TableState
 from tidewater.core.types import FileContent, FileRef, OpKind, Phase, RewriteValidation, SnapshotChange, TableView
 from tidewater.harness.world import EngineFactory, EngineHandles
@@ -55,6 +55,10 @@ class Flaws:
     deny_commit: bool = False
     no_dangling: bool = False
     raise_in_plan: bool = False
+    roll_back_main: bool = False
+    """Compaction moves main to the parent of its head and reports nothing-to-do."""
+    stale_parent: bool = False
+    """Compaction first moves main to the parent of its head, then rewrites on top of that."""
     keep_deletes: bool = False
     """Not a mistake: the rewrite leaves the position delete files it applied, now dangling."""
 
@@ -120,7 +124,30 @@ class FullRewriteEngine:
             OpKind.ORPHANS: self._orphans,
             OpKind.DANGLING: self._dangling,
         }
+        if request.op is OpKind.COMPACT and self.flaws.roll_back_main:
+            return _PhasedRun(self._roll_back(request))
+        if request.op is OpKind.COMPACT and self.flaws.stale_parent:
+            return _PhasedRun(self._on_stale_parent(request))
         return _PhasedRun(starters[request.op](request))
+
+    def _on_stale_parent(self, request: MaintenanceRequest) -> Phases:
+        self._move_main_to_parent(request.table)
+        return (yield from self._compact(request))
+
+    def _move_main_to_parent(self, table: str) -> None:
+        """Point main at the parent of its head: the newest commit is no longer in the table."""
+        head = self.handles.catalog.load(table).metadata.snapshot_by_name("main")
+        if head is None or head.parent_snapshot_id is None:
+            return
+        update = SetSnapshotRefUpdate.model_validate(
+            {"ref-name": "main", "type": "branch", "snapshot-id": head.parent_snapshot_id}
+        )
+        self.handles.catalog.commit(table, (), (update,))
+
+    def _roll_back(self, request: MaintenanceRequest) -> Phases:
+        self._move_main_to_parent(request.table)
+        yield Phase.COMMIT
+        return Outcome(OpKind.COMPACT, OutcomeKind.NOTHING_TO_DO, "nothing to do")
 
     def _committer(self) -> Committer:
         h = self.handles
@@ -249,7 +276,7 @@ class FullRewriteEngine:
         results = [group.result for group in groups if group.result is not None]
         if self.flaws.report_success_always:
             results = [GroupOutcome(r.action_id, OutcomeKind.COMMITTED, snapshot_id=r.snapshot_id) for r in results]
-        kind = worst([r.kind for r in results])
+        kind = most_favourable_kind([r.kind for r in results])
         return Outcome(
             op=OpKind.COMPACT,
             kind=kind,
@@ -263,7 +290,7 @@ class FullRewriteEngine:
 
     # --- expiry --------------------------------------------------------------------------
 
-    def _expirable(self, state: TableState, older_than_ms: int, retain_last: int) -> list[int]:
+    def _expirable(self, state: TableState, older_than_age_ms: int, retain_last: int) -> list[int]:
         metadata = state.metadata
         keep = {ref.snapshot_id for ref in metadata.refs.values()}
         for ref in metadata.refs.values():
@@ -272,13 +299,15 @@ class FullRewriteEngine:
             snapshot = metadata.snapshot_by_id(ref.snapshot_id)
             depth = 0
             while snapshot is not None:
-                if depth < retain_last or snapshot.timestamp_ms >= older_than_ms:
+                if depth < retain_last or snapshot.timestamp_ms >= older_than_age_ms:
                     keep.add(snapshot.snapshot_id)
                 depth += 1
                 parent = snapshot.parent_snapshot_id
                 snapshot = metadata.snapshot_by_id(parent) if parent is not None else None
         return sorted(
-            s.snapshot_id for s in metadata.snapshots if s.snapshot_id not in keep and s.timestamp_ms < older_than_ms
+            s.snapshot_id
+            for s in metadata.snapshots
+            if s.snapshot_id not in keep and s.timestamp_ms < older_than_age_ms
         )
 
     def _still_reachable(self, state: TableState) -> frozenset[str]:
@@ -292,7 +321,7 @@ class FullRewriteEngine:
     def _expire(self, request: MaintenanceRequest) -> Phases:
         h = self.handles
         state = h.catalog.load(request.table)
-        older_than = h.clock.now_ms() - int(request.options.get("older_than_ms", 0))
+        older_than = h.clock.now_ms() - int(request.options.get("older_than_age_ms", 0))
         expired = self._expirable(state, older_than, int(request.options.get("retain_last", 1)))
         yield Phase.PLAN
         if not expired:

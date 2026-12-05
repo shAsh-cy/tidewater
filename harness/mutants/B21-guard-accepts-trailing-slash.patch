@@ -1,0 +1,13 @@
+diff --git a/src/tidewater/iceberg/paths.py b/src/tidewater/iceberg/paths.py
+index 10f642a..2b9dee1 100644
+--- a/src/tidewater/iceberg/paths.py
++++ b/src/tidewater/iceberg/paths.py
+@@ -42,8 +42,6 @@ def unsafe_spelling(path: str) -> str | None:
+         return "contains a control character"
+     if _ENCODED_SEPARATOR.search(path) is not None:
+         return "contains a percent-encoded dot or slash"
+-    if path.endswith("/"):
+-        return "ends with a slash, so it names no file"
+     return None
+ 
+ 

@@ -64,3 +64,32 @@ orphan listing and its reachability check) were found too rarely for twenty sear
   to be detected, and the compound entries show what the detection looks like.
 - Detection rates depend on the motif weights and the step budget; both are recorded with
   the results (`evidence/mutants.json`).
+
+## Update after the test-quality review
+
+docs/reviews/tests.md (H2, M3, M4, L4) and the later fix pass changed the following.
+
+- The harness does not test the proof's reachability check on its own. `P01` is published
+  as a row of its own with a decision text: with only the proof weakened, the planners
+  still ask for correct deletes, so nothing wrong happens and no search can see it. The
+  check is covered by the unit tests of `engine/proof.py`, not by the harness.
+- The earlier statement about B12 was too strong. "The proof keeps the files" holds only
+  while an ambiguous commit has landed by the time the proof reads the table. With a
+  commit that lands later (`ambiguous-late`, ADR 0038) the proof sees the files as
+  unreachable; what protects them then is the rule that nothing is deleted after an
+  ambiguous commit, which is the rule B12 removes. Whether the searches reach that case is
+  shown by the measured count of the B12 row.
+- A search counts as a detection only when one of the mutant's expected invariants fired at
+  a maintenance step. Any other violation is published in the column "Other" with the
+  invariants that fired; the per-search list is in `evidence/mutants.json` (`results`).
+- `tidewater mutants` exits 1 when a mutant without a decision text was detected in fewer
+  searches than its required minimum (1), and 10 on a control violation. `--quick` runs
+  four reliably detected mutants on pinned seeds (`mutants.QUICK_SEEDS`).
+- Six mutants remove the fixes of the earlier reviews (B17 to B22). B21 is masked by the
+  local store, which refuses a location the filesystem would rewrite; `B21+S01` applies it
+  together with a store that follows such paths, and `S01` alone is published to show that
+  the detections need both. B22 has a decision text: an expiry that does too little
+  violates no invariant.
+- The table therefore has more rows than mistakes; the rows `B05+P01`, `B06+P01`,
+  `B12+P01`, `B21+S01`, `S01` and `P01` are not independent mistakes.
+- The control publishes how often each maintenance operation had work in its searches.

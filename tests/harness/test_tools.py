@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import subprocess
@@ -239,6 +240,24 @@ class TestCheck:
         assert result.scenario_documents()[f"{result.engine}-fragment-and-heal"]["frames"]
         assert list((tmp_path / "work").iterdir()) == []
         assert not (tmp_path / "out" / "failures").exists()
+
+    def test_a_clean_scenario_that_missed_its_subject_is_not_a_pass(self, tmp_path: Path) -> None:
+        options = CheckOptions(CORRECT_SPECS, out_dir=tmp_path / "out", work_dir=tmp_path / "work", scale=2)
+        result = run_check(None, ["race-the-merge"], 0, options=options)
+        (checked,) = result.scenarios
+        scenario = checked.scenario
+        assert scenario is not None
+        assert checked.missing == []
+        assert result.cells()[0]["subject"] == scenario.subject
+        wanting = dataclasses.replace(scenario, needs=("compact:raced", "expire:removed-snapshot>=2"))
+        result.scenarios = [dataclasses.replace(checked, scenario=wanting)]
+        assert result.not_exercised == result.scenarios
+        assert result.exit_code == 1
+        (cell,) = result.cells()
+        assert cell["status"] == "not_exercised"
+        assert cell["missing"] == ["expire:removed-snapshot>=2"]
+        assert "did not occur" in cell["reason"]
+        validate_document(result.matrix_document(generated_at="2026-01-01T00:00:00Z"))
 
     def test_failing_check_keeps_evidence(self, tmp_path: Path) -> None:
         options = CheckOptions(

@@ -14,7 +14,13 @@ from enum import StrEnum
 
 from pyiceberg.table.update import TableRequirement, TableUpdate
 
-from tidewater.core.errors import AmbiguousCommitError, PermanentStoreError, TransientStoreError, UsageError
+from tidewater.core.errors import (
+    AmbiguousCommitError,
+    CommitConflictError,
+    PermanentStoreError,
+    TransientStoreError,
+    UsageError,
+)
 from tidewater.core.protocols import Catalog, Clock, StoreOp, TableState
 
 METADATA_MARKER = "/metadata/"
@@ -31,12 +37,28 @@ class FaultKind(StrEnum):
     CRASH_AFTER_COMMIT = "crash-after-commit"
     AMBIGUOUS_COMMIT = "ambiguous-commit"
     AMBIGUOUS_THEN_OUTAGE = "ambiguous-commit-outage"
+    AMBIGUOUS_LOST = "ambiguous-lost"
+    AMBIGUOUS_LATE = "ambiguous-late"
+    COMMIT_ERROR = "commit-error"
     CONFLICT = "conflict"
     STORE_TRANSIENT = "store-transient"
     STORE_PERMANENT = "store-permanent"
     CLOCK_SKEW = "clock-skew"
 
 
+AMBIGUOUS_KINDS: frozenset[FaultKind] = frozenset(
+    {
+        FaultKind.AMBIGUOUS_COMMIT,
+        FaultKind.AMBIGUOUS_THEN_OUTAGE,
+        FaultKind.AMBIGUOUS_LOST,
+        FaultKind.AMBIGUOUS_LATE,
+    }
+)
+"""Faults after which the engine cannot know from the answer whether its commit is in the table."""
+COMMIT_KINDS: frozenset[FaultKind] = AMBIGUOUS_KINDS | {FaultKind.COMMIT_ERROR, FaultKind.CONFLICT}
+"""Faults that may stand in an ordered sequence, one per commit attempt."""
+LATE_AFTER_LOADS = 1
+"""A late commit is invisible to this many loads of the maintainer and applied before the next one."""
 _STORE_ERRORS: Mapping[FaultKind, type[Exception]] = {
     FaultKind.STORE_TRANSIENT: TransientStoreError,
     FaultKind.STORE_PERMANENT: PermanentStoreError,
@@ -55,6 +77,10 @@ class ArmedFault:
     remaining: int = 1
     op: StoreOp | None = None
     path_part: str = ""
+    then: tuple[FaultKind, ...] = ()
+    """Faults for the commit attempts that follow the one this fault fires on, in order."""
+    late_loads: int = LATE_AFTER_LOADS
+    """For a late commit: loads of the maintainer that do not see it yet."""
 
 
 class FaultInjector:
@@ -70,6 +96,10 @@ class FaultInjector:
         self._armed: list[ArmedFault] = []
         self._data_puts = 0
         self._outage = False
+        self._sequence: list[FaultKind] = []
+        self._held: Callable[[], object] | None = None
+        self._loads_before_late = 0
+        self._late_loads = LATE_AFTER_LOADS
         self.fired: list[FaultKind] = []
 
     def arm(self, fault: ArmedFault) -> None:
@@ -77,11 +107,24 @@ class FaultInjector:
             raise UsageError("a fault must be armed to fire at least once")
         if fault.kind is FaultKind.CLOCK_SKEW:
             raise UsageError("clock skew is set on the SkewedClock, not armed")
+        if fault.then and (fault.kind not in COMMIT_KINDS or not set(fault.then) <= COMMIT_KINDS):
+            raise UsageError("only commit faults can be ordered over successive commit attempts")
+        if FaultKind.AMBIGUOUS_LATE in (fault.kind, *fault.then):
+            self._late_loads = max(fault.late_loads, 0)
         self._armed.append(fault)
 
     def disarm(self) -> None:
         self._armed.clear()
+        self._sequence.clear()
         self._data_puts = 0
+        self._outage = False
+        self._held = None
+
+    def run_ended(self) -> None:
+        """The maintainer's run is over: a late commit still held lands now, and the rest of an
+        ordered sequence is dropped."""
+        self._land_late(force=True)
+        self._sequence.clear()
         self._outage = False
 
     def armed(self) -> Sequence[ArmedFault]:
@@ -96,7 +139,42 @@ class FaultInjector:
                 self._consume(fault)
                 raise _STORE_ERRORS[fault.kind](f"injected {fault.kind.value} on {op.value} {path}")
 
-    def before_commit(self) -> None:
+    def commit(self, apply: Callable[[], TableState]) -> TableState:
+        """One commit attempt of the maintainer: fire what is due around ``apply``, the real commit."""
+        if self._sequence:
+            kind = self._sequence.pop(0)
+            self.fired.append(kind)
+            return self._attempt(kind, apply)
+        self._before_commit()
+        for kind in (FaultKind.AMBIGUOUS_LOST, FaultKind.AMBIGUOUS_LATE, FaultKind.COMMIT_ERROR):
+            if self._take(kind):
+                return self._attempt(kind, apply)
+        state = apply()
+        self._after_commit()
+        return state
+
+    def _attempt(self, kind: FaultKind, apply: Callable[[], TableState]) -> TableState:
+        """A commit attempt under exactly one commit fault, which has been counted as fired."""
+        if kind is FaultKind.CONFLICT:
+            if self._interloper is not None:
+                self._interloper()
+            return apply()
+        if kind is FaultKind.COMMIT_ERROR:
+            raise TransientStoreError("injected: the catalog answered the commit with an error and did not apply it")
+        if kind is FaultKind.AMBIGUOUS_LOST:
+            raise AmbiguousCommitError("injected: the commit was not applied and the response was lost")
+        if kind is FaultKind.AMBIGUOUS_LATE:
+            self._held = apply
+            self._loads_before_late = self._late_loads
+            raise AmbiguousCommitError("injected: the response was lost; the commit is applied later")
+        apply()
+        self._data_puts = 0
+        if kind is FaultKind.AMBIGUOUS_THEN_OUTAGE:
+            self._outage = True
+            raise AmbiguousCommitError("injected: the commit was applied, then the catalog became unreachable")
+        raise AmbiguousCommitError("injected: the commit was applied but the response was lost")
+
+    def _before_commit(self) -> None:
         if self._data_puts and self._take(FaultKind.CRASH_AFTER_DATA):
             raise SimulatedCrash("crash after data files were written, before the commit")
         if self._take(FaultKind.CRASH_AFTER_MANIFESTS):
@@ -104,7 +182,7 @@ class FaultInjector:
         if self._take(FaultKind.CONFLICT) and self._interloper is not None:
             self._interloper()
 
-    def after_commit(self) -> None:
+    def _after_commit(self) -> None:
         self._data_puts = 0
         if self._take(FaultKind.CRASH_AFTER_COMMIT):
             raise SimulatedCrash("crash after the commit, before cleanup")
@@ -115,9 +193,25 @@ class FaultInjector:
             raise AmbiguousCommitError("injected: the commit was applied, then the catalog became unreachable")
 
     def before_load(self) -> None:
-        """While an outage lasts, the maintainer cannot reload the table."""
+        """While an outage lasts, the maintainer cannot reload the table. A held late commit
+        lands before the load after next."""
         if self._outage:
             raise TransientStoreError("injected: the catalog is unreachable")
+        self._land_late(force=False)
+
+    def _land_late(self, *, force: bool) -> None:
+        held = self._held
+        if held is None:
+            return
+        if self._loads_before_late > 0 and not force:
+            self._loads_before_late -= 1
+            return
+        self._held = None
+        try:
+            held()
+        except CommitConflictError:
+            # The table moved on while the commit was held: the catalog rejects it for good.
+            return
 
     def end_outage(self) -> None:
         """The harness ends the outage when the phase in which it began is over."""
@@ -139,6 +233,7 @@ class FaultInjector:
     def _consume(self, fault: ArmedFault) -> None:
         fault.remaining -= 1
         self.fired.append(fault.kind)
+        self._sequence.extend(fault.then)
         if fault.remaining <= 0:
             self._armed.remove(fault)
 
@@ -147,7 +242,9 @@ class FaultyCatalog:
     """A Catalog that asks the injector before and after each commit.
 
     An ambiguous commit is a real one: the inner catalog applies it, then the caller sees
-    AmbiguousCommitError. A definite conflict is also real: the injector lets another writer
+    AmbiguousCommitError. Its two other forms are a commit that is never applied
+    (``ambiguous-lost``) and one that is applied later, before the maintainer's load after
+    next (``ambiguous-late``). A definite conflict is also real: the injector lets another writer
     commit first, and the inner catalog then rejects the stale requirement.
     """
 
@@ -165,10 +262,7 @@ class FaultyCatalog:
         requirements: Sequence[TableRequirement],
         updates: Sequence[TableUpdate],
     ) -> TableState:
-        self._injector.before_commit()
-        state = self._inner.commit(identifier, requirements, updates)
-        self._injector.after_commit()
-        return state
+        return self._injector.commit(lambda: self._inner.commit(identifier, requirements, updates))
 
     def table_locations(self) -> Mapping[str, str]:
         return self._inner.table_locations()

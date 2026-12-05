@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import importlib
-from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +57,10 @@ class RunResult:
     violations: tuple[Violation, ...]
     evidence: Evidence | None
     snapshots_read: int = 0
+    facts: Mapping[str, int] = field(default_factory=dict)
+    """What happened in the run that a scenario's subject may require."""
+    observations: tuple[str, ...] = ()
+    """Things seen that are not violations, in the harness's words."""
 
     @property
     def violation(self) -> Violation | None:
@@ -79,6 +83,8 @@ def result_of(world: World) -> RunResult:
         violations=tuple(world.violations),
         evidence=world.checker.evidence,
         snapshots_read=world.checker.snapshots_read,
+        facts=dict(world.facts),
+        observations=tuple(world.observations),
     )
 
 

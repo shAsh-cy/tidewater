@@ -78,7 +78,13 @@ export interface Step {
     | "advance-clock"
     | "tag"
     | "branch"
-    | "read";
+    | "read"
+    | "move-ref"
+    | "drop-ref"
+    | "rollback"
+    | "plant"
+    | "neighbour"
+    | "hostile";
   /**
    * Engine or writer name, for example DuckDB or tidewater.
    */
@@ -153,7 +159,10 @@ export interface Cell {
   engine: string;
   scenario: string;
   tier: Tier;
-  status: "pass" | "finding" | "unsupported" | "not_run";
+  /**
+   * observed: a violation that did not repeat; its playback is kept. not_exercised: no violation, but the scenario's declared subject did not occur. Neither is a pass.
+   */
+  status: "pass" | "finding" | "observed" | "not_exercised" | "unsupported" | "not_run";
   reason: string;
   invariant?: InvariantId | null;
   /**
@@ -165,6 +174,31 @@ export interface Cell {
    * File name under evidence/playbacks/ without extension.
    */
   playback?: string | null;
+  /**
+   * What the scenario exists to test for this cell.
+   */
+  subject?: string;
+  /**
+   * Parts of the subject that did not occur.
+   */
+  missing?: string[];
+  /**
+   * For scenarios that run their faults separately: one entry per fault.
+   */
+  faults?: {
+    fault: string;
+    /**
+     * What the REST specification lets a client conclude from this answer to a commit.
+     */
+    meaning: "unknown" | "failure";
+    fired: boolean;
+    /**
+     * Runs of this fault that ended with a violation.
+     */
+    violated: number;
+    runs?: number;
+    invariant?: InvariantId | null;
+  }[];
 }
 export interface Playback {
   schema_version: SchemaVersion;
@@ -261,6 +295,18 @@ export interface Mutants {
   generated_at?: string;
   searches_per_mutant: number;
   budget_steps: number;
+  control?: {
+    searches: number;
+    violations: number;
+    /**
+     * Per maintenance operation in the control searches: finished runs and runs that had work.
+     */
+    work: {
+      op: string;
+      runs: number;
+      with_work: number;
+    }[];
+  };
   mutants: Mutant[];
 }
 export interface Mutant {
@@ -271,7 +317,27 @@ export interface Mutant {
   status: "ran" | "not_applicable";
   searches: number;
   detected: number;
+  /**
+   * Every invariant that fired in the detecting searches, most frequent first.
+   */
   fired: InvariantId[];
+  /**
+   * Searches with a violation that is not a detection: no expected invariant fired, or not at a maintenance step.
+   */
+  other?: number;
+  other_fired?: InvariantId[];
+  /**
+   * Detecting searches below which the run exits non-zero.
+   */
+  required?: number;
+  results?: {
+    seed: number;
+    counted: "detected" | "other" | "clean";
+    invariants: InvariantId[];
+    lane?: string | null;
+    op?: string | null;
+    steps: number;
+  }[];
   median_steps_to_detect?: number | null;
   median_seconds_to_detect?: number | null;
   /**

@@ -7,13 +7,14 @@ deleted or overwritten since. Every reader still reads every state that is check
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import pyarrow as pa
 from pyiceberg.table.snapshots import Snapshot
 
-from tidewater.core.errors import StoreError
+from tidewater.core.errors import StoreError, TidewaterError
 from tidewater.core.invariants import InvariantId
 from tidewater.core.protocols import ObjectStore, Reader, TableState
 from tidewater.harness.canonical import diff_rows
@@ -74,6 +75,10 @@ class Checker:
         self._manifests = manifests
         self._inspector = FileInspector(store)
         self._verified: set[int] = set()
+        self._parents: dict[int, int | None] = {}
+        self._ignored: set[int] = set()
+        self._intermediate: dict[int, int] = {}
+        self._last_location: str | None = None
         self.evidence: Evidence | None = None
         self.snapshots_read = 0
         self.thorough_reads = 0
@@ -82,13 +87,83 @@ class Checker:
     def reader_names(self) -> tuple[str, ...]:
         return self._panel.names
 
-    def adopt(self, state: TableState, step: int) -> None:
-        """Give every snapshot the model does not know the rows of its parent."""
+    def _ever_held(self, state: TableState, snapshot_id: int) -> bool:
+        """Whether a ref pointed at the snapshot in a metadata version since the last check.
+        A version that cannot be read counts as one that did."""
+        for entry in reversed(state.metadata.metadata_log):
+            if entry.metadata_file == self._last_location:
+                return False
+            try:
+                document = json.loads(self._store.get(entry.metadata_file))
+            except (TidewaterError, OSError, ValueError):
+                return True
+            targets = {ref.get("snapshot-id") for ref in (document.get("refs") or {}).values()}
+            targets.add(document.get("current-snapshot-id"))
+            if snapshot_id in targets:
+                return True
+        return False
+
+    def ancestors(self, snapshot_id: int | None) -> set[int]:
+        """The snapshot and everything before it, by the parent pointers seen so far; snapshots
+        that expiry has removed since are included."""
+        found: set[int] = set()
+        current = snapshot_id
+        while current is not None and current not in found:
+            found.add(current)
+            current = self._parents.get(current)
+        return found
+
+    def ignore(self, snapshot_id: int) -> None:
+        """A snapshot the harness crafted so that it cannot be read: its rows are not checked."""
+        self._ignored.add(snapshot_id)
+
+    @property
+    def intermediate(self) -> Mapping[int, int]:
+        """Snapshots classified as intermediate, with the step at which each was first seen."""
+        return dict(self._intermediate)
+
+    def adopt(self, state: TableState, step: int) -> list[int]:
+        """Give every snapshot the model does not know the rows of its parent.
+
+        Returns the new snapshots that are intermediate: written by maintenance, the parent of
+        a snapshot that arrived with them, and held by no ref in the current metadata or in any
+        metadata version committed since the last check. Such a snapshot exists only inside
+        one catalog commit; no reader could ever have been pointed at it, so its rows are not
+        compared (I2 stays strict for every other snapshot).
+        """
+        fresh = [s for s in by_sequence(state) if not self._model.knows(s.snapshot_id)]
         for snapshot in by_sequence(state):
-            if not self._model.knows(snapshot.snapshot_id):
-                parent = snapshot.parent_snapshot_id
-                known_parent = parent if parent is not None and self._model.knows(parent) else None
-                self._model.adopt(snapshot.snapshot_id, known_parent, step)
+            self._parents.setdefault(snapshot.snapshot_id, snapshot.parent_snapshot_id)
+        for snapshot in fresh:
+            parent = snapshot.parent_snapshot_id
+            known_parent = parent if parent is not None and self._model.knows(parent) else None
+            self._model.adopt(snapshot.snapshot_id, known_parent, step)
+        held = {ref.snapshot_id for ref in state.metadata.refs.values()}
+        parents_of_fresh = {s.parent_snapshot_id for s in fresh}
+        candidates = [s.snapshot_id for s in fresh if s.snapshot_id not in held and s.snapshot_id in parents_of_fresh]
+        found = [snapshot_id for snapshot_id in candidates if not self._ever_held(state, snapshot_id)]
+        self._last_location = state.metadata_location
+        for snapshot_id in found:
+            self._intermediate[snapshot_id] = step
+        return found
+
+    def lineage(self, state: TableState, step: int) -> list[Violation]:
+        """Main is the model's anchor (the last writer commit) or descends from it through
+        maintenance snapshots only. Parent pointers are remembered, so expiry cannot hide the path."""
+        anchor = self._model.anchor
+        head = head_snapshot_id(state)
+        if anchor is None:
+            return []
+        current = head
+        while current is not None and current != anchor and not self._model.is_writer(current):
+            current = self._parents.get(current)
+        if current == anchor:
+            return []
+        summary = (
+            f"main is at snapshot {head}, which does not contain the last writer commit {anchor}: "
+            "a committed change was dropped from the table"
+        )
+        return [Violation(InvariantId.I1.value, step, summary)]
 
     def files(self, state: TableState, step: int) -> tuple[dict[int, SnapshotFiles], list[Violation]]:
         """Manifest contents of every snapshot; unreadable metadata is an I3 violation."""
@@ -112,7 +187,13 @@ class Checker:
         """
         files, violations = self.files(state, step)
         head = head_snapshot_id(state)
-        targets = [s for s in by_sequence(state) if reread_all or s.snapshot_id not in self._verified]
+        violations.extend(self.lineage(state, step))
+        skipped = self._ignored | set(self._intermediate)
+        targets = [
+            s
+            for s in by_sequence(state)
+            if (reread_all or s.snapshot_id not in self._verified) and s.snapshot_id not in skipped
+        ]
         for snapshot in targets:
             is_new = snapshot.snapshot_id not in self._verified
             thorough = thorough_all or (thorough_new and is_new)
@@ -120,7 +201,8 @@ class Checker:
             if not found:
                 self._verified.add(snapshot.snapshot_id)
             violations.extend(found)
-        violations.extend(i3_live_files_present(step, reachable_objects(state, files.values()), self._store))
+        real = [found for snapshot_id, found in files.items() if snapshot_id not in self._ignored]
+        violations.extend(i3_live_files_present(step, reachable_objects(state, real), self._store))
         violations.extend(i6_row_lineage(state.metadata.format_version))
         checked = [files[s.snapshot_id] for s in targets if s.snapshot_id in files]
         violations.extend(i7_metadata_validity(step, state, checked, self._inspector))
@@ -133,7 +215,7 @@ class Checker:
         read = self._panel.read(state, snapshot_id, thorough=thorough)
         self.snapshots_read += 1
         self.thorough_reads += 1 if thorough else 0
-        expected = self._model.state_at(snapshot_id)
+        expected = self._model.live if is_head else self._model.state_at(snapshot_id)
         violations = failed_reads(step, read, is_head=is_head)
         for name in sorted(read.tables):
             actual = read.tables[name]

@@ -107,7 +107,7 @@
         "lane": { "type": "string", "enum": ["writer", "maintainer", "storage"] },
         "op": {
           "type": "string",
-          "enum": ["append", "delete", "upsert", "merge", "compact", "expire", "orphans", "dangling", "crash", "ambiguous-commit", "conflict", "store-fault", "advance-clock", "tag", "branch", "read"]
+          "enum": ["append", "delete", "upsert", "merge", "compact", "expire", "orphans", "dangling", "crash", "ambiguous-commit", "conflict", "store-fault", "advance-clock", "tag", "branch", "read", "move-ref", "drop-ref", "rollback", "plant", "neighbour", "hostile"]
         },
         "by": { "type": "string", "description": "Engine or writer name, for example DuckDB or tidewater." },
         "phase": { "type": ["string", "null"], "description": "Maintenance phase when the step is one phase of a run." },
@@ -172,12 +172,31 @@
         "engine": { "type": "string" },
         "scenario": { "type": "string" },
         "tier": { "$ref": "#/definitions/Tier" },
-        "status": { "type": "string", "enum": ["pass", "finding", "unsupported", "not_run"] },
+        "status": { "type": "string", "enum": ["pass", "finding", "observed", "not_exercised", "unsupported", "not_run"], "description": "observed: a violation that did not repeat; its playback is kept. not_exercised: no violation, but the scenario's declared subject did not occur. Neither is a pass." },
         "reason": { "type": "string" },
         "invariant": { "anyOf": [{ "$ref": "#/definitions/InvariantId" }, { "type": "null" }] },
         "finding_status": { "type": ["string", "null"], "description": "For findings: pending report, reported, fixed." },
         "seeds": { "type": "integer" },
-        "playback": { "type": ["string", "null"], "description": "File name under evidence/playbacks/ without extension." }
+        "playback": { "type": ["string", "null"], "description": "File name under evidence/playbacks/ without extension." },
+        "subject": { "type": "string", "description": "What the scenario exists to test for this cell." },
+        "missing": { "type": "array", "items": { "type": "string" }, "description": "Parts of the subject that did not occur." },
+        "faults": {
+          "type": "array",
+          "description": "For scenarios that run their faults separately: one entry per fault.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["fault", "meaning", "fired", "violated"],
+            "properties": {
+              "fault": { "type": "string" },
+              "meaning": { "type": "string", "enum": ["unknown", "failure"], "description": "What the REST specification lets a client conclude from this answer to a commit." },
+              "fired": { "type": "boolean" },
+              "violated": { "type": "integer", "description": "Runs of this fault that ended with a violation." },
+              "runs": { "type": "integer" },
+              "invariant": { "anyOf": [{ "$ref": "#/definitions/InvariantId" }, { "type": "null" }] }
+            }
+          }
+        }
       }
     },
     "Matrix": {
@@ -323,7 +342,26 @@
         "status": { "type": "string", "enum": ["ran", "not_applicable"] },
         "searches": { "type": "integer" },
         "detected": { "type": "integer" },
-        "fired": { "type": "array", "items": { "$ref": "#/definitions/InvariantId" } },
+        "fired": { "type": "array", "items": { "$ref": "#/definitions/InvariantId" }, "description": "Every invariant that fired in the detecting searches, most frequent first." },
+        "other": { "type": "integer", "description": "Searches with a violation that is not a detection: no expected invariant fired, or not at a maintenance step." },
+        "other_fired": { "type": "array", "items": { "$ref": "#/definitions/InvariantId" } },
+        "required": { "type": "integer", "description": "Detecting searches below which the run exits non-zero." },
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["seed", "counted", "invariants", "steps"],
+            "properties": {
+              "seed": { "type": "integer" },
+              "counted": { "type": "string", "enum": ["detected", "other", "clean"] },
+              "invariants": { "type": "array", "items": { "$ref": "#/definitions/InvariantId" } },
+              "lane": { "type": ["string", "null"] },
+              "op": { "type": ["string", "null"] },
+              "steps": { "type": "integer" }
+            }
+          }
+        },
         "median_steps_to_detect": { "type": ["number", "null"] },
         "median_seconds_to_detect": { "type": ["number", "null"] },
         "decision": { "type": "string", "description": "For misses and not-applicable mutants: the recorded decision." },
@@ -340,6 +378,25 @@
         "generated_at": { "type": "string" },
         "searches_per_mutant": { "type": "integer" },
         "budget_steps": { "type": "integer" },
+        "control": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["searches", "violations", "work"],
+          "properties": {
+            "searches": { "type": "integer" },
+            "violations": { "type": "integer" },
+            "work": {
+              "type": "array",
+              "description": "Per maintenance operation in the control searches: finished runs and runs that had work.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["op", "runs", "with_work"],
+                "properties": { "op": { "type": "string" }, "runs": { "type": "integer" }, "with_work": { "type": "integer" } }
+              }
+            }
+          }
+        },
         "mutants": { "type": "array", "items": { "$ref": "#/definitions/Mutant" } }
       }
     },

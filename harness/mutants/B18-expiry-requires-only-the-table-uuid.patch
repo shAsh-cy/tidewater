@@ -1,0 +1,22 @@
+diff --git a/src/tidewater/engine/expiry.py b/src/tidewater/engine/expiry.py
+index 5ecca23..6917f5f 100644
+--- a/src/tidewater/engine/expiry.py
++++ b/src/tidewater/engine/expiry.py
+@@ -354,7 +354,7 @@ class ExpiryOperation:
+         if current.empty:
+             return None
+         self._attempted = (state, current)
+-        requirements = (AssertTableUUID(uuid=state.metadata.table_uuid), *ref_requirements(state.metadata))
++        requirements = (AssertTableUUID(uuid=state.metadata.table_uuid),)
+         return requirements, removal_updates(current, state.metadata)
+ 
+     def _commit(self) -> Sequence[Step]:
+@@ -364,7 +364,7 @@ class ExpiryOperation:
+             return DONE
+         self._after = result.state
+         before, selection = self._attempted
+-        self._surprise = commit_surprise(before, selection, result.state)
++        self._surprise = None
+         now_ms = self._ctx.clock.now_ms()
+         records = [AuditRecord(now_ms, self._run_id, ACTION_REMOVE_REF, name) for name in selection.removed_refs]
+         records += [

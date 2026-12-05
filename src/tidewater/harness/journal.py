@@ -32,6 +32,8 @@ class StorageJournal:
     """Deletions and overwrites seen on the journaled handles."""
 
     deletions: list[Deletion] = field(default_factory=list)
+    puts: list[tuple[str, str]] = field(default_factory=list)
+    """Every object written through a journaled handle: path and who wrote it."""
     mutations: int = 0
     """Counts deletes and overwrites of existing objects; plain new objects do not count."""
 
@@ -56,6 +58,7 @@ class JournalStore:
     def put(self, path: str, data: bytes) -> None:
         existed = self._inner.exists(path)
         self._inner.put(path, data)
+        self._journal.puts.append((path, self._by))
         if existed:
             self._journal.record_overwrite()
 

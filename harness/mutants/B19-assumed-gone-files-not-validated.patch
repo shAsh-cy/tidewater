@@ -1,0 +1,13 @@
+diff --git a/src/tidewater/iceberg/validation.py b/src/tidewater/iceberg/validation.py
+index 2ea7f43..8a09b45 100644
+--- a/src/tidewater/iceberg/validation.py
++++ b/src/tidewater/iceberg/validation.py
+@@ -82,7 +82,7 @@ def check_assumed_gone(deltas: Sequence[SnapshotDelta], validation: RewriteValid
+     a snapshot between the two removed them and no later one added them back. A branch
+     rolled back to the starting snapshot has no snapshot in between, so nothing is gone.
+     """
+-    if not validation.assumed_gone_paths:
++    if validation.assumed_gone_paths is not None:
+         return
+     gone: set[str] = set()
+     for delta in deltas:

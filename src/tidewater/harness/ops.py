@@ -33,6 +33,13 @@ from tidewater.harness.workloads import (
 )
 
 OP_FINISH = "finish"
+OP_MOVE_REF = "move-ref"
+OP_DROP_REF = "drop-ref"
+OP_ROLLBACK = "rollback"
+OP_PLANT = "plant"
+OP_DROP_FILES = "drop-files"
+OP_NEIGHBOUR = "neighbour"
+OP_HOSTILE = "hostile"
 VIA_DIRECT = "direct"
 VIA_PYICEBERG = "pyiceberg"
 KINDS: frozenset[str] = frozenset(
@@ -50,8 +57,19 @@ KINDS: frozenset[str] = frozenset(
         OP_BRANCH,
         OP_ARM,
         OP_READ,
+        OP_MOVE_REF,
+        OP_DROP_REF,
+        OP_ROLLBACK,
+        OP_PLANT,
+        OP_DROP_FILES,
+        OP_NEIGHBOUR,
+        OP_HOSTILE,
     }
 )
+INTERLOPER_KINDS: frozenset[str] = frozenset(
+    {OP_APPEND, OP_DELETE, OP_UPSERT, OP_TAG, OP_BRANCH, OP_MOVE_REF, OP_DROP_REF, OP_ROLLBACK}
+)
+"""What another client may do between a maintainer's load and its commit."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,7 +139,7 @@ def start(
     options: Mapping[str, Any] | None = None,
 ) -> Op:
     """Start a maintenance run. Option names are those of ``tidewater.engine.config.EngineConfig``;
-    ``older_than_ms`` is an age, as it is there."""
+    ``older_than_age_ms`` is an age, as it is there."""
     return Op(
         OP_START,
         {
@@ -150,13 +168,58 @@ def advance(ms: int, *, force: bool = False) -> Op:
     return Op(OP_ADVANCE, {"ms": ms, "force": True} if force else {"ms": ms})
 
 
-def tag(name: str, *, back: int = 0) -> Op:
-    """Tag the snapshot ``back`` commits behind the head of main."""
-    return Op(OP_TAG, {"name": name, "back": back})
+def _ref_args(name: str, back: int, max_age_ms: int | None) -> dict[str, Any]:
+    args: dict[str, Any] = {"name": name, "back": back}
+    if max_age_ms is not None:
+        args["max_age_ms"] = max_age_ms
+    return args
 
 
-def branch(name: str, *, back: int = 0) -> Op:
-    return Op(OP_BRANCH, {"name": name, "back": back})
+def tag(name: str, *, back: int = 0, max_age_ms: int | None = None) -> Op:
+    """Tag the snapshot ``back`` commits behind the head of main. With ``max_age_ms`` the tag
+    carries ``max-ref-age-ms``, so an expiry may remove it once its snapshot is that old."""
+    return Op(OP_TAG, _ref_args(name, back, max_age_ms))
+
+
+def branch(name: str, *, back: int = 0, max_age_ms: int | None = None) -> Op:
+    return Op(OP_BRANCH, _ref_args(name, back, max_age_ms))
+
+
+def move_ref(name: str, *, back: int = 0) -> Op:
+    """Point an existing tag or branch at the snapshot ``back`` commits behind the head of main."""
+    return Op(OP_MOVE_REF, {"name": name, "back": back})
+
+
+def drop_ref(name: str) -> Op:
+    return Op(OP_DROP_REF, {"name": name})
+
+
+def rollback(back: int = 1) -> Op:
+    """Move main ``back`` commits back. The model follows: the rows of that snapshot are live again."""
+    return Op(OP_ROLLBACK, {"back": back})
+
+
+def plant(name: str) -> Op:
+    """Write a file under the table's data directory that no metadata references."""
+    return Op(OP_PLANT, {"name": name})
+
+
+def drop_files(partition: int = 0) -> Op:
+    """A writer removes the data files of one partition and keeps the delete files that
+    pointed into them. ``partition`` picks among the partitions that have delete files."""
+    return Op(OP_DROP_FILES, {"partition": partition})
+
+
+def neighbour(relation: str) -> Op:
+    """Create another table whose location is ``nested`` in the table's, is ``containing`` it,
+    or is the same (``clone``: registered from the table's current metadata file)."""
+    return Op(OP_NEIGHBOUR, {"relation": relation})
+
+
+def hostile(variant: str, *, file: int = 0) -> Op:
+    """Leave an unreferenced snapshot that names a live data file under another spelling
+    (``trailing-slash``, ``dot-dot``, ``scheme``) or a file ``outside`` the table location."""
+    return Op(OP_HOSTILE, {"variant": variant, "file": file})
 
 
 def arm(  # noqa: PLR0913 - one keyword per fault parameter; all but the kind are optional
@@ -170,13 +233,35 @@ def arm(  # noqa: PLR0913 - one keyword per fault parameter; all but the kind ar
     rows: int = 1,
     skew_ms: int = 0,
     delete_keys: Sequence[int] = (),
+    then: Sequence[FaultKind] = (),
+    late_loads: int | None = None,
+    action: Op | None = None,
+    status: int | None = None,
 ) -> Op:
     """Arm a fault on one maintainer. ``first_key`` and ``rows`` describe the append another
     writer commits when a conflict fault fires, or ``delete_keys`` the rows it deletes instead;
-    ``skew_ms`` is the offset for clock skew."""
+    ``skew_ms`` is the offset for clock skew.
+
+    ``then`` lists the faults of the commit attempts that follow the one this fault fires on,
+    in order. ``late_loads`` is how many loads of the maintainer do not see a late commit.
+    ``action`` is what the other client does when a conflict fault fires, in place of the
+    append: any operation of ``INTERLOPER_KINDS``; it need not conflict with the maintainer's
+    commit. ``status`` is the HTTP status an applied commit is answered with in the engine tier."""
+    if action is not None and action.kind not in INTERLOPER_KINDS:
+        raise UsageError(f"{action.kind!r} is not something another client does between load and commit")
+    extra: dict[str, Any] = {}
+    if then:
+        extra["then"] = [kind.value for kind in then]
+    if late_loads is not None:
+        extra["late_loads"] = late_loads
+    if action is not None:
+        extra["action"] = action.to_json()
+    if status is not None:
+        extra["status"] = status
     return Op(
         OP_ARM,
         {
+            **extra,
             "fault": fault.value,
             "engine": engine,
             "count": count,

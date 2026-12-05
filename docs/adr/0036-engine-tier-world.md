@@ -77,3 +77,31 @@ the invariant checks are shared.
 - The PyIceberg recipe commits two snapshots per rewrite; the first one is an empty table
   and stays in the history. The harness reports it under I2, since a retained snapshot then
   differs from the table's contents.
+
+## Update after the test-quality review
+
+docs/reviews/tests.md (H3 to H6, M6) changed the following; ADRs 0037 and 0039 have the
+reasons.
+
+- Crash replacement, corrected: "every commit of the next run is answered 409" is a
+  definite conflict, not a crash. The engine is told that its commit failed and may clean
+  up what it wrote; a crashed engine cannot. The engine tier therefore tests a failed run
+  in `crash-mid-rewrite`, and the cell's reason says so. Crashes are tested in the model
+  tier only.
+- `ambiguous-commit` answers 500 by default, and the scenario's faults are also run one at
+  a time (ADR 0039).
+- The expiry age goes to every engine that takes an age as an age
+  (`older_than_age_ms`, ADR 0077), shortened by the time advanced so far; an age of zero
+  arrives as zero. The PyIceberg adapter takes only an absolute time and gets
+  `older_than_timestamp_ms`. There is no translation back and forth any more.
+- Zamboni still takes whole days, rounded up by its adapter. An age or a grace window that
+  is not zero after shortening is at least one day for Zamboni, so on files that are
+  seconds old it does nothing; the subject check then reports `not_exercised`.
+- Statuses: a violation that did not repeat is `observed` and keeps the playback of the
+  violating run; a clean run whose subject did not occur is `not_exercised`. The earlier
+  rule (pass when the rerun was clean, `not_run` when reruns disagreed) is gone.
+- Whether an armed fault fired is read from the proxy before the fault is cancelled.
+- The first snapshot of the PyIceberg recipe's two is an intermediate snapshot (ADR 0037):
+  it is reported once in the engine's note and no longer ends the scenario.
+- The harness plants stray files through its own S3 client; the `neighbour` and `hostile`
+  operations are skipped in this tier.

@@ -23,8 +23,8 @@ from pyiceberg.table import StaticTable
 from tidewater.core.errors import (
     EnvironmentProblemError,
     ReaderUnsupportedError,
+    ReadFailedError,
     StoreError,
-    TidewaterError,
     UsageError,
 )
 from tidewater.core.protocols import ObjectStore, Reader, TableState
@@ -43,10 +43,6 @@ POS_COLUMN = "_pos"
 MIN_READERS = 2
 _MAX_CACHED_FILES = 4096
 _EQUALITY_DELETES_MARKER = "equality deletes"
-
-
-class ReadFailedError(TidewaterError):
-    """A reader could not read a table state it claims to support (for example a missing file)."""
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,0 +1,15 @@
+diff --git a/src/tidewater/engine/config.py b/src/tidewater/engine/config.py
+index 5235378..91dcf46 100644
+--- a/src/tidewater/engine/config.py
++++ b/src/tidewater/engine/config.py
+@@ -68,7 +68,9 @@ class EngineConfig:
+         """The expiry cutoff as an age at ``now_ms``, or None when no option gives one."""
+         if self.older_than_timestamp_ms is not None:
+             return now_ms - self.older_than_timestamp_ms
+-        return self.older_than_age_ms if self.older_than_age_ms is not None else self.older_than_ms
++        if self.older_than_age_ms is not None:
++            return now_ms - self.older_than_age_ms
++        return self.older_than_ms
+ 
+     def retry_policy(self) -> RetryPolicy:
+         return RetryPolicy(

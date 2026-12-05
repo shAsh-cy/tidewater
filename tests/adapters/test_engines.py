@@ -127,6 +127,15 @@ TRACEBACK = 'Traceback (most recent call last):\n  File "x.py", line 1, in <modu
             OutcomeKind.COMMITTED,
         ),
         (OpKind.DANGLING, finished(0, "ns.t2: no delete files\n"), OutcomeKind.NOTHING_TO_DO),
+        (OpKind.DANGLING, finished(0, "ns.t2: 16 delete file(s), 0 dangling\n"), OutcomeKind.NOTHING_TO_DO),
+        (
+            OpKind.DANGLING,
+            finished(
+                0, "ns.t2: 49 delete file(s), 3 dangling\n  3 dangling file(s) retained: their manifest also holds\n"
+            ),
+            OutcomeKind.NOTHING_TO_DO,
+        ),
+        (OpKind.COMPACT, finished(0, "ns.t2: 16 delete file(s), 0 dangling\n"), OutcomeKind.FAILED),
     ],
 )
 def test_zamboni_classification(op: OpKind, result: ProcessResult, kind: OutcomeKind) -> None:

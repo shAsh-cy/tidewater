@@ -5,9 +5,13 @@ UV ?= uv
 NPM ?= npm
 PW_SYSLIBS := $(HOME)/.cache/ms-playwright/syslibs/root/usr/lib/x86_64-linux-gnu
 SEEDS ?= 25
+MACHINE ?= 20
+SOAK_SECONDS ?= 600
+SOAK_STEPS ?= 20000
 
 .PHONY: setup hooks types fmt lint typecheck test-py test-web dup check-fast harness-smoke mutants-quick \
-        engine-smoke e2e evidence-budget check mutants-full engines bench screenshots report linkcheck full demo clean
+        engine-smoke e2e evidence-budget check mutants-full engines bench screenshots report linkcheck full demo clean \
+        test-engine test-slow engine-required soak
 
 setup: hooks
 	$(UV) sync --frozen
@@ -51,8 +55,26 @@ check-fast: lint typecheck test-py test-web dup
 harness-smoke:
 	$(UV) run tidewater check --engine tidewater --tier model --seeds $(SEEDS) --faults
 
+# The tests the fast gate leaves out. test-engine needs the local stack (see engine-required).
+test-engine:
+	$(UV) run pytest -m engine_tier --no-cov
+
+test-slow:
+	$(UV) run pytest -m "slow and not engine_tier" --no-cov
+
+# engine-smoke exits 0 with a "skipped:" line when the stack binaries are missing. In `full`
+# that is a failed precondition, not a pass: the engine tier would publish not_run cells.
+engine-required:
+	@mkdir -p out
+	$(UV) run python tools/engine_smoke.py | tee out/engine-smoke.txt
+	@if grep -q '^skipped:' out/engine-smoke.txt; then \
+	  echo "full: failed precondition: the engine smoke was skipped, so the engine tier cannot run"; exit 1; fi
+
+soak:
+	$(UV) run tidewater soak --max-seconds $(SOAK_SECONDS) --max-steps $(SOAK_STEPS) --publish
+
 mutants-quick:
-	$(UV) run tidewater mutants --only B01,B03,B06,B12 --searches 3 --no-publish
+	$(UV) run tidewater mutants --quick
 
 engine-smoke:
 	$(UV) run python tools/engine_smoke.py
@@ -71,8 +93,8 @@ mutants-full:
 	$(UV) run tidewater mutants --searches 20
 
 engines:
-	$(UV) run tidewater check --engine tidewater --tier model --publish
-	$(UV) run tidewater check --engine all --tier engine --publish
+	$(UV) run tidewater check --engine tidewater --tier model --published-size --machine $(MACHINE) --publish
+	$(UV) run tidewater check --engine all --tier engine --published-size --publish
 
 bench:
 	$(UV) run tidewater bench all --runs 5
@@ -87,11 +109,11 @@ report:
 linkcheck:
 	$(UV) run python tools/linkcheck.py
 
-full: check mutants-full engines bench report screenshots linkcheck
+full: engine-required check test-slow test-engine mutants-full engines soak bench report screenshots linkcheck
 	@echo "full: ok"
 
 demo:
-	$(UV) run tidewater check --engine tidewater --scenario fragment-and-heal --tier model --publish
+	$(UV) run tidewater check --engine tidewater --scenario fragment-and-heal --tier model --published-size --publish
 	cd web && $(NPM) run build && $(NPM) run preview
 
 clean:

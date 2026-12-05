@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import dataclasses
+import io
 
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from tests.harness.conftest import WorldMaker
-from tidewater.core.errors import EnvironmentProblemError, ReaderUnsupportedError, UsageError
+from tidewater.core.errors import EnvironmentProblemError, ReaderUnsupportedError, ReadFailedError, UsageError
 from tidewater.core.invariants import READER_DISAGREEMENT
 from tidewater.core.outcome import GroupOutcome, Outcome, OutcomeKind
 from tidewater.core.protocols import DeleteMode, TableState
@@ -18,7 +20,7 @@ from tidewater.harness import ops, workloads
 from tidewater.harness.canonical import RowDiff, canonicalize, diff_rows, version_id
 from tidewater.harness.journal import Deletion
 from tidewater.harness.manifests import ManifestStore
-from tidewater.harness.readers import PanelRead, ReaderPanel, ReadFailedError
+from tidewater.harness.readers import PanelRead, ReaderPanel
 from tidewater.harness.world import World
 
 DAY = workloads.MS_PER_DAY
@@ -157,10 +159,12 @@ class TestHonestOutcome:
         assert inv.i8_honest_outcome(2, failed, observed) == []
         unknown = GroupOutcome("compact:p", OutcomeKind.FAILED, "commit outcome unknown")
         partial = Outcome(OpKind.COMPACT, OutcomeKind.COMMITTED, snapshot_ids=(6,), groups=(unknown,))
-        both = inv.ObservedRun(OpKind.COMPACT, created_snapshots=frozenset({5, 6}))
+        both = inv.ObservedRun(OpKind.COMPACT, created_snapshots=frozenset({5, 6}), ambiguous_fired=True)
         assert inv.i8_honest_outcome(2, partial, both) == []
-        three = inv.ObservedRun(OpKind.COMPACT, created_snapshots=frozenset({5, 6, 7}))
+        three = inv.ObservedRun(OpKind.COMPACT, created_snapshots=frozenset({5, 6, 7}), ambiguous_fired=True)
         assert inv.i8_honest_outcome(2, partial, three) != []
+        no_fault = inv.ObservedRun(OpKind.COMPACT, created_snapshots=frozenset({5, 6}))
+        assert inv.i8_honest_outcome(2, partial, no_fault) != []
 
     def test_black_box_commit_need_not_list_its_snapshots(self) -> None:
         unnamed = inv.ObservedRun(OpKind.COMPACT, created_snapshots=frozenset({5}), lists_snapshots=False)
@@ -275,6 +279,34 @@ class TestStorageAndMetadata:
         other_day = tuple((name, value + 1) for name, value in entry.partition)
         misfiled = dataclasses.replace(entry, partition=other_day)
         assert inv.FileInspector(world.store).problems(misfiled)
+
+    def test_i7_compares_the_columns_of_a_data_file_with_the_table_schema(self, make_world: WorldMaker) -> None:
+        world = make_world()
+        state = _small_table(world)
+        schema = state.metadata.schema()
+        entry = ManifestStore(world.store).snapshot(state.metadata.snapshots[0]).data_files[0]
+        assert inv.FileInspector(world.store).problems(entry, schema) == []
+        physical = pq.ParquetFile(io.BytesIO(world.store.get(entry.path))).schema_arrow
+        assert inv.physical_schema_problems(physical, schema) == []
+        assert inv.physical_schema_problems(physical, None) == []
+
+        def with_field(index: int, field: pa.Field) -> pa.Schema:
+            return physical.set(index, field.with_metadata(physical.field(index).metadata))
+
+        wider = with_field(physical.get_field_index("rev"), pa.field("rev", pa.int64(), nullable=False))
+        (problem,) = inv.physical_schema_problems(wider, schema)
+        assert problem == "column 'rev' is long, the table schema says int"
+        renamed = with_field(physical.get_field_index("name"), pa.field("label", pa.string()))
+        (problem,) = inv.physical_schema_problems(renamed, schema)
+        assert problem == "field id 3 is named 'label', the table schema says 'name'"
+        unknown = physical.append(pa.field("extra", pa.int32(), metadata={"PARQUET:field_id": "99"}))
+        (problem,) = inv.physical_schema_problems(unknown, schema)
+        assert "field id 99, which the table schema does not have" in problem
+        shorter = physical.remove(physical.get_field_index("k"))
+        assert inv.physical_schema_problems(shorter, schema) == ["required column(s) missing: k"]
+        no_ids = pa.schema([pa.field("k", pa.int64())])
+        (problem,) = inv.physical_schema_problems(no_ids, schema)
+        assert "cannot be read as an Iceberg schema" in problem
 
     def test_sequence_problems_on_a_real_table(self, make_world: WorldMaker) -> None:
         world = make_world()

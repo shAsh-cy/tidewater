@@ -52,6 +52,10 @@ _WORK_DONE: Mapping[OpKind, re.Pattern[str]] = {
     OpKind.DANGLING: re.compile(r"removed (\d+) delete file\(s\)"),
 }
 _NOTHING_MARKERS: tuple[str, ...] = ("no delete files", "is disabled in the table config", "dry run --")
+_DANGLING_COUNTED = re.compile(r"\d+ delete file\(s\), \d+ dangling\b")
+"""Zamboni 0.8.1 counts the delete files and stops there when none is dangling, or when it
+retains every dangling one (its manifest also holds a delete file that still applies). With
+no "removed N delete file(s)" line after it, the run changed nothing."""
 _GROUPS = re.compile(r"across (\d+) compaction group\(s\)")
 _DOCUMENTED_BLOCKERS = re.compile(r"\[blocker\] (format-version-1|format-version-3|equality-deletes)\b")
 _UNSUPPORTED_OPERATION = re.compile(r"[\w.-]+ cannot \w")
@@ -130,7 +134,8 @@ def _classify_success(op: OpKind, result: ProcessResult, reason: str) -> Outcome
     if done is not None and int(done[1]) > 0 and "dry run --" not in result.stdout:
         groups = _GROUPS.search(result.stdout)
         return Outcome(op, OutcomeKind.COMMITTED, reason=reason, planned_actions=int(groups[1]) if groups else 1)
-    if done is not None or any(marker in result.stdout for marker in _NOTHING_MARKERS):
+    nothing_dangling = op is OpKind.DANGLING and _DANGLING_COUNTED.search(result.stdout) is not None
+    if done is not None or nothing_dangling or any(marker in result.stdout for marker in _NOTHING_MARKERS):
         return Outcome(op, OutcomeKind.NOTHING_TO_DO, reason=reason)
     return Outcome(op, OutcomeKind.FAILED, reason=f"unrecognized output; {reason}")
 

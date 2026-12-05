@@ -159,7 +159,7 @@ class OpGenerator:
                 partitions = rng.sample(known, rng.randint(1, len(known)))
         elif kind is OpKind.EXPIRE:
             options = {
-                "older_than_ms": rng.choice(_EXPIRY_AGES),
+                "older_than_age_ms": rng.choice(_EXPIRY_AGES),
                 "retain_last": rng.randint(1, 3),
                 "allow_delete": True,
             }

@@ -16,7 +16,7 @@ from tidewater.harness.readers import ReaderPanel
 from tidewater.harness.reference import REFERENCE_SPEC, reference_engine
 from tidewater.harness.rng import SeededRng
 from tidewater.harness.run import load_factory
-from tidewater.harness.scenarios import SCENARIOS, Driver, scenario_named
+from tidewater.harness.scenarios import DEFAULT_SCALE, PUBLISHED_SIZING, SCENARIOS, Driver, Sizing, scenario_named
 from tidewater.harness.workloads import MS_PER_DAY
 from tidewater.harness.world import WorldConfig
 
@@ -33,6 +33,30 @@ class TestReferenceEngine:
         assert result.violations == ()
         assert result.engine == "tidewater"
 
+    @pytest.mark.parametrize("name", [scenario.name for scenario in SCENARIOS])
+    def test_every_scenario_exercises_its_subject(self, run: Runner, name: str) -> None:
+        """A scenario whose subject does not occur on the reference engine proves nothing."""
+        scenario = scenario_named(name)
+        result = run(scenario.script(DEFAULT_SCALE), REFERENCE)
+        assert result.violations == ()
+        assert scenario.missing(result.facts) == []
+
+    def test_a_scenario_can_be_run_with_more_rows_and_its_own_target(self, run: Runner) -> None:
+        scenario = scenario_named("fragment-and-heal")
+        sizing = Sizing(scale=2, row_factor=40, target_file_size_bytes=48 * 1024)
+        result = run(scenario.script(sizing), REFERENCE, config=WorldConfig(seed=1, record_frames=True))
+        assert result.violations == ()
+        assert scenario.missing(result.facts) == []
+        appended = [op.args["rows"] for op in result.ops if op.kind == "append"]
+        assert appended == [160, 200, 160, 200]
+        (compaction,) = [op for op in result.ops if op.kind == "start" and op.args["op"] == "compact"]
+        assert compaction.args["options"] == {"target_file_size_bytes": 48 * 1024}
+        sizes = [size for part in result.frames[-1]["partitions"] for _id, size, *_rest in part["files"]]
+        assert len(sizes) == 2
+        assert all(size > 2_000 for size in sizes)
+        assert PUBLISHED_SIZING.compact_options == {"target_file_size_bytes": 192 * 1024}
+        assert Sizing().compact_options == {}
+
     def test_expiry_removes_snapshots_and_deletes_files(self, make_world: WorldMaker) -> None:
         world = make_world(REFERENCE)
         for first_key in (1, 5, 9):
@@ -41,7 +65,9 @@ class TestReferenceEngine:
         world.apply(ops.finish(1))
         before = len(world.state().metadata.snapshots)
         world.apply(ops.advance(MS_PER_DAY))
-        world.apply(ops.start(2, OpKind.EXPIRE, options={"older_than_ms": 0, "retain_last": 1, "allow_delete": True}))
+        world.apply(
+            ops.start(2, OpKind.EXPIRE, options={"older_than_age_ms": 0, "retain_last": 1, "allow_delete": True})
+        )
         step = world.apply(ops.finish(2)).step
         assert step["outcome"] == "committed"
         assert step["deleted_objects"] > 0
@@ -59,14 +85,14 @@ class TestReferenceEngine:
                 if step["lane"] == "maintainer" and step["outcome"] == "committed":
                     committed[step["op"]] = committed.get(step["op"], 0) + 1
                     deleted[step["op"]] = deleted.get(step["op"], 0) + step["deleted_objects"]
-        assert set(committed) == {"compact", "expire", "orphans"}
+        assert set(committed) == {"compact", "expire", "orphans", "dangling"}
         assert deleted["expire"] > 0
         assert deleted["orphans"] > 0
 
     def test_dangling_pass_commits_after_another_engine_left_deletes(self, make_world: WorldMaker) -> None:
-        """The reference compaction drops the deletes it applied, so no scenario leaves it a
-        dangling delete. A second engine that rewrites data files and keeps the delete files
-        does; the reference engine's pass must then remove them."""
+        """The reference compaction drops the deletes it applied. A second engine that rewrites
+        data files and keeps the delete files leaves them dangling; the reference engine's
+        pass must then remove them. (In merge-pressure a writer leaves them.)"""
         world = make_world((flawed(keep_deletes=True), reference_engine))
         world.apply(ops.append(1, 8, days=[0], files=3))
         world.apply(ops.append(9, 4, days=[0], files=2))
@@ -88,8 +114,8 @@ class TestReferenceEngine:
         assert [op.to_json() for op in first.ops] == [op.to_json() for op in second.ops]
         assert [step["outcome"] for step in first.steps] == [step["outcome"] for step in second.steps]
 
-    def test_every_motif_runs_against_a_plain_engine(self, make_world: WorldMaker) -> None:
-        world = make_world()
+    def test_every_motif_runs_and_the_reference_engine_stays_clean(self, make_world: WorldMaker) -> None:
+        world = make_world([reference_engine, reference_engine])
         search = Search(Driver(world), SeededRng(5))
         for motif, _weight in MOTIFS:
             motif(search)

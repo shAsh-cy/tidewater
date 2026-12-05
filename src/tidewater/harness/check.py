@@ -22,7 +22,13 @@ from tidewater.harness.readers import DuckDBReader
 from tidewater.harness.repro import ReproSpec, emit_repro
 from tidewater.harness.retention import Retention
 from tidewater.harness.run import RunResult, invariants_of, load_factory, run_script
-from tidewater.harness.scenarios import DEFAULT_SCALE, SCENARIOS, Scenario, scenario_named
+from tidewater.harness.scenarios import (
+    DEFAULT_SCALE,
+    SCENARIOS,
+    Scenario,
+    Sizing,
+    scenario_named,
+)
 from tidewater.harness.scheduler import SchedulerConfig, scheduled_script
 from tidewater.harness.workloads import PROFILES
 from tidewater.harness.world import EngineFactory, World, WorldConfig
@@ -41,6 +47,8 @@ class CheckOptions:
     out_dir: Path = Path("out")
     work_dir: Path | None = None
     scale: int = DEFAULT_SCALE
+    row_factor: int = 1
+    target_file_size_bytes: int | None = None
     steps_per_seed: int = 60
     first_seed: int = 1
     profiles: tuple[str, ...] = tuple(sorted(PROFILES))
@@ -63,6 +71,17 @@ class CheckedRun:
     def playback_name(self) -> str:
         return f"{self.result.engine}-{self.name}"
 
+    @property
+    def missing(self) -> list[str]:
+        """The parts of the scenario's declared subject that did not occur in the run."""
+        if self.scenario is None or not self.result.passed:
+            return []
+        return self.scenario.missing(self.result.facts)
+
+
+EXIT_NOT_EXERCISED = 1
+"""No invariant was violated, but a scenario's subject did not occur: the run proves nothing."""
+
 
 @dataclass(slots=True)
 class CheckResult:
@@ -72,14 +91,22 @@ class CheckResult:
     scenarios: list[CheckedRun] = field(default_factory=list)
     seeded: list[CheckedRun] = field(default_factory=list)
     not_run: dict[str, str] = field(default_factory=dict)
+    target_file_size_bytes: int = documents.DEFAULT_TARGET_FILE_SIZE_BYTES
+    """The target the scenarios' compactions asked for; published with the time-lapse."""
 
     @property
     def failures(self) -> list[CheckedRun]:
         return [run for run in (*self.scenarios, *self.seeded) if not run.result.passed]
 
     @property
+    def not_exercised(self) -> list[CheckedRun]:
+        return [run for run in self.scenarios if run.missing]
+
+    @property
     def exit_code(self) -> int:
-        return EXIT_INVARIANT_VIOLATION if self.failures else EXIT_OK
+        if self.failures:
+            return EXIT_INVARIANT_VIOLATION
+        return EXIT_NOT_EXERCISED if self.not_exercised else EXIT_OK
 
     def cells(self) -> list[dict[str, Any]]:
         """Matrix cells: one per scenario, plus one for all seeded runs together."""
@@ -98,7 +125,15 @@ class CheckResult:
         violation = run.result.violation
         if violation is None:
             reason = f"no invariant violated in {len(run.result.steps)} steps"
-            return documents.cell(self.engine, scenario, documents.STATUS_PASS, reason, tier=self.tier, seeds=seeds)
+            status = documents.STATUS_NOT_EXERCISED if run.missing else documents.STATUS_PASS
+            if run.missing:
+                reason = f"the subject of the scenario did not occur ({', '.join(run.missing)}); {reason}"
+            cell = documents.cell(self.engine, scenario, status, reason, tier=self.tier, seeds=seeds)
+            if run.scenario is not None:
+                cell["subject"] = run.scenario.subject
+            if run.missing:
+                cell["missing"] = run.missing
+            return cell
         fired = ", ".join(invariants_of(run.result.violations))
         return documents.cell(
             self.engine,
@@ -140,6 +175,7 @@ class CheckResult:
                 title=run.scenario.title,
                 description=run.scenario.description,
                 focus_partition=run.scenario.focus_partition,
+                target_file_size_bytes=self.target_file_size_bytes,
                 tier=self.tier,
             )
             for run in self.scenarios
@@ -240,8 +276,9 @@ def _run(
         result = CheckResult(probe.result.engine, probe.result.engine_version, tier)
         result.not_run = {scenario.name: ENGINE_TIER_REASON for scenario in chosen}
         return result
+    sizing = Sizing(options.scale, options.row_factor, options.target_file_size_bytes)
     runs = [
-        runner.run(scenario.name, scenario, options.first_seed, scenario.script(options.scale), frames=True)
+        runner.run(scenario.name, scenario, options.first_seed, scenario.script(sizing), frames=True)
         for scenario in chosen
     ]
     seeded: list[CheckedRun] = []

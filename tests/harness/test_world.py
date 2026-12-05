@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -10,7 +10,7 @@ from tests.harness.conftest import Runner, WorldMaker
 from tests.harness.engines import correct_engine, flawed, second_engine
 from tidewater.core.errors import PermanentStoreError, TransientStoreError, UsageError
 from tidewater.core.fakes import ManualClock
-from tidewater.core.protocols import DeleteMode, StoreOp
+from tidewater.core.protocols import DeleteMode, StoreOp, TableState
 from tidewater.core.types import OpKind
 from tidewater.harness import ops, workloads
 from tidewater.harness.faults import ArmedFault, FaultInjector, FaultKind, SimulatedCrash, SkewedClock
@@ -134,7 +134,7 @@ class TestMaintenance:
         assert maintain(world, 1, OpKind.COMPACT)["outcome"] == "committed"
         assert maintain(world, 2, OpKind.DANGLING)["outcome"] == "committed"
         world.apply(ops.advance(workloads.MS_PER_HOUR))
-        assert maintain(world, 3, OpKind.EXPIRE, older_than_ms=0, retain_last=1)["outcome"] == "committed"
+        assert maintain(world, 3, OpKind.EXPIRE, older_than_age_ms=0, retain_last=1)["outcome"] == "committed"
         world.apply(ops.advance(4 * workloads.MS_PER_DAY))
         cleanup = maintain(world, 4, OpKind.ORPHANS, grace_ms=world.config.grace_ms, **CLEAN)
         assert cleanup["outcome"] in {"committed", "nothing-to-do"}
@@ -290,11 +290,18 @@ class TestFaults:
         with pytest.raises(PermanentStoreError):
             injector.before(StoreOp.LIST, "s3://b/")
         injector.arm(ArmedFault(FaultKind.CRASH_AFTER_COMMIT, 1))
+        applied: list[int] = []
+
+        def apply() -> TableState:
+            applied.append(len(applied))
+            return cast(TableState, None)
+
         with pytest.raises(SimulatedCrash):
-            injector.after_commit()
+            injector.commit(apply)
         injector.arm(ArmedFault(FaultKind.CONFLICT, 1))
-        injector.before_commit()
+        injector.commit(apply)
         assert interloped == [1]
+        assert applied == [0, 1]
         injector.arm(ArmedFault(FaultKind.CRASH_AFTER_DATA, 1))
         injector.disarm()
         assert injector.armed() == ()
@@ -389,3 +396,34 @@ class TestRunHelpers:
         ):
             with pytest.raises(UsageError):
                 load_factory(bad)
+
+
+class TestLostCommits:
+    """The head of main is judged against the writer operations, not against the table's own parents."""
+
+    SCRIPT = (
+        ops.append(1, 6, days=[0], files=2),
+        ops.append(7, 6, days=[0], files=2),
+        ops.delete([2, 3]),
+        ops.start(1, OpKind.COMPACT),
+        ops.finish(1),
+    )
+
+    def test_rollback_reported_as_nothing_to_do_is_caught_at_the_maintenance_step(self, run: Runner) -> None:
+        result = run(list(self.SCRIPT), [flawed(roll_back_main=True)])
+        assert result.steps[-1]["outcome"] == "nothing-to-do"
+        assert len(result.steps) == len(self.SCRIPT)
+        assert {violation.step for violation in result.violations} == {4}
+        assert "I1" in invariants_of(result.violations)
+        assert any("does not contain the last writer commit" in v.summary for v in result.violations)
+
+    def test_rewrite_committed_on_a_stale_parent_is_caught_at_the_maintenance_step(self, run: Runner) -> None:
+        result = run(list(self.SCRIPT), [flawed(stale_parent=True)])
+        assert result.steps[-1]["outcome"] == "committed"
+        assert {violation.step for violation in result.violations} == {4}
+        fired = invariants_of(result.violations)
+        assert "I1" in fired
+        assert "I5" in fired
+
+    def test_the_same_script_is_clean_for_the_correct_engine(self, run: Runner) -> None:
+        assert run(list(self.SCRIPT), [correct_engine]).violations == ()

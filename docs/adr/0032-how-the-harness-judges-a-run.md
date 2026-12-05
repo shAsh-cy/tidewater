@@ -74,3 +74,26 @@ in the list.
 An engine that reports `failed` for everything is never caught by I8; it is caught by I9
 and by the matrix cell reason, which shows the outcome. The clock rule means a schedule
 cannot test a writer slower than half the grace window.
+
+## Update after the test-quality review
+
+docs/reviews/tests.md (H1, M1, L1, L2, L3) changed these rules; ADR 0037 has the reasons.
+
+- Expected rows of `main` come from writer operations alone, and the head must descend
+  from the last writer snapshot (I1). The sentence "each rule was chosen so that the
+  correct in-test engine passes" no longer describes how the expected state is obtained.
+- In flight (I4, I9): the code counts the files of staged writes, and the files written by
+  another maintainer's run that has not finished. A run's own files are not in flight for
+  that run: an engine may delete what it wrote. In the engine tier writes are not
+  attributed to a run, so only staged writes count there.
+- I8: snapshots or refs removed, and files deleted that the run did not write, are a
+  violation under `nothing-to-do`, `conflict`, `validation`, `refused` and `unsupported`.
+  The allowance of one unreported snapshot per group that ended unknown applies only when
+  an ambiguous fault fired in that run. An expiry is `committed` with an effect when it
+  removed a snapshot or a ref.
+- I9: a key ending in `/` is ignored only when its size is zero.
+- I7 also compares the columns of every data file with the table schema by field id: id,
+  name and type must match and required fields must be present. The harness never evolves
+  the schema, so any difference is a rewrite that changed physical types.
+- Refs the harness set must stay where they were set (I2), with the exception described in
+  ADR 0038; an expiry with an age must not remove younger history (I2).

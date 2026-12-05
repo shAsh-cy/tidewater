@@ -1,0 +1,16 @@
+diff --git a/src/tidewater/engine/proof.py b/src/tidewater/engine/proof.py
+index 6b8c687..27185aa 100644
+--- a/src/tidewater/engine/proof.py
++++ b/src/tidewater/engine/proof.py
+@@ -97,9 +97,8 @@ def shared_location_problem(ctx: EngineContext, state: TableState) -> str | None
+     the other table's live files, so no path passes. Only tables of the same catalog are seen.
+     """
+     nested = nested_tables(state.metadata.location, ctx.catalog.table_locations(), own_identifier=state.identifier)
+-    if not nested:
+-        return None
+-    return f"{REASON_SHARED_LOCATION}: {', '.join(nested)}"
++    del nested
++    return None
+ 
+ 
+ def same_object(guard: PathGuard, normalized: str | None, info: ObjectInfo) -> bool:

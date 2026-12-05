@@ -12,6 +12,8 @@ from dataclasses import dataclass
 
 import pyarrow as pa
 import pyarrow.compute as pc
+from pyiceberg.manifest import DataFile, DataFileContent, FileFormat
+from pyiceberg.typedef import Record
 
 from tidewater.core.errors import AmbiguousCommitError, CommitConflictError, UsageError
 from tidewater.core.protocols import Clock, DeleteMode, IdSource, Meter, ObjectStore, TableState, WriteResult
@@ -108,6 +110,39 @@ class HarnessWriter:
     def commit_prepared(self, table: str, prepared: PreparedWrite) -> WriteResult:
         self.last_op_id = prepared.op_id
         return self._commit(table, prepared.change)
+
+    def drop_files(self, table: str, paths: Sequence[str]) -> WriteResult:
+        """One commit that removes the data files ``paths`` and nothing else: delete files that
+        pointed into them stay in the table."""
+        op_id = self._next_op()
+        change = SnapshotChange(operation="delete", remove=tuple(paths), summary={OP_ID_PROPERTY: op_id})
+        return self._commit(table, change)
+
+    def commit_reference(self, table: str, ref: FileRef, branch: str) -> WriteResult:
+        """Commit a snapshot on ``branch`` that names ``ref`` exactly as it is spelled.
+
+        The project's own committer refuses misleading spellings, so the snapshot is built with
+        PyIceberg's snapshot producer, which writes the path it is given and opens no file.
+        """
+        op_id = self._next_op()
+        target = self._catalog.pyiceberg_table(table)
+        data_file = DataFile.from_args(
+            content=DataFileContent.DATA,
+            file_path=ref.path,
+            file_format=FileFormat.PARQUET,
+            partition=Record(*ref.partition),
+            record_count=ref.record_count,
+            file_size_in_bytes=ref.size_bytes,
+        )
+        data_file.spec_id = ref.spec_id
+        transaction = target.transaction()
+        with transaction.update_snapshot(
+            snapshot_properties={OP_ID_PROPERTY: op_id}, branch=branch
+        ).fast_append() as add:
+            add.append_data_file(data_file)
+        transaction.commit_transaction()
+        snapshot_id = find_op_snapshot(self._catalog.load(table), op_id)
+        return WriteResult(committed=snapshot_id is not None, snapshot_id=snapshot_id)
 
     def append_pyiceberg(self, table: str, rows: pa.Table) -> WriteResult:
         """Append through PyIceberg's own writer. File names and the snapshot id are PyIceberg's."""

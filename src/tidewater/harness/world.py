@@ -11,13 +11,13 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import pyarrow as pa
 import sqlalchemy
 from pyiceberg.catalog.sql import SqlCatalog
-from pyiceberg.table.update import SetSnapshotRefUpdate
 
 from tidewater.core.errors import StoreError, TidewaterError, UsageError
 from tidewater.core.fakes import ManualClock, NullMeter, SeededIds
@@ -39,10 +39,21 @@ from tidewater.core.protocols import (
     WriteResult,
 )
 from tidewater.core.types import OpKind
+from tidewater.harness import ops as more_ops
 from tidewater.harness import workloads as op_kinds
+from tidewater.harness import worldops
 from tidewater.harness.canonical import KEY, REV
 from tidewater.harness.checker import Checker, by_sequence, head_snapshot_id
-from tidewater.harness.faults import ArmedFault, FaultInjector, FaultKind, FaultyCatalog, SimulatedCrash, SkewedClock
+from tidewater.harness.faults import (
+    AMBIGUOUS_KINDS,
+    LATE_AFTER_LOADS,
+    ArmedFault,
+    FaultInjector,
+    FaultKind,
+    FaultyCatalog,
+    SimulatedCrash,
+    SkewedClock,
+)
 from tidewater.harness.invariants import (
     ObservedRun,
     Violation,
@@ -96,6 +107,9 @@ _FAULT_STEP_OPS: Mapping[FaultKind, str] = {
     FaultKind.CRASH_AFTER_COMMIT: "crash",
     FaultKind.AMBIGUOUS_COMMIT: "ambiguous-commit",
     FaultKind.AMBIGUOUS_THEN_OUTAGE: "ambiguous-commit",
+    FaultKind.AMBIGUOUS_LOST: "ambiguous-commit",
+    FaultKind.AMBIGUOUS_LATE: "ambiguous-commit",
+    FaultKind.COMMIT_ERROR: "store-fault",
     FaultKind.CONFLICT: "conflict",
     FaultKind.STORE_TRANSIENT: "store-fault",
     FaultKind.STORE_PERMANENT: "store-fault",
@@ -164,6 +178,17 @@ class _Run:
     created: set[int] = field(default_factory=set)
     removed: set[int] = field(default_factory=set)
     deleted: list[Deletion] = field(default_factory=list)
+    puts_mark: int = 0
+    """Length of the journal's list of written objects when the run started."""
+    faults_mark: int = 0
+    """How many faults the maintainer's injector had fired when the run started."""
+    writer_commits: int = 0
+    """How many writer snapshots existed when the run started."""
+    overlapped: bool = False
+    refs_seen: frozenset[str] = frozenset()
+    """Ref names of the table when the run was last observed."""
+    removed_refs: set[str] = field(default_factory=set)
+    """Whether a run of another maintainer was in flight at the same time."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,7 +198,12 @@ class _Staged:
     at_ms: int
 
 
-_Interloper = tuple[int, int, tuple[int, ...]]
+_Interloper = tuple[int, int, tuple[int, ...], Op | None]
+_WORK_OUTCOMES = frozenset(
+    {OutcomeKind.COMMITTED.value, OutcomeKind.CONFLICT.value, OutcomeKind.VALIDATION.value, OUTCOME_CRASHED}
+)
+"""Outcomes of a run that found work, whether or not the work reached the table."""
+_CLEAN_OUTCOMES = frozenset({OutcomeKind.COMMITTED.value, OutcomeKind.NOTHING_TO_DO.value})
 
 
 def _relax_sqlite(connection: Any, _record: Any) -> None:
@@ -233,6 +263,17 @@ class World:
         self.frames: list[dict[str, Any]] = []
         self.ops: list[Op] = []
         self.violations: list[Violation] = []
+        self.table = TABLE
+        self.refs: dict[str, worldops.TrackedRef] = {}
+        self.ref_times: dict[int, int] = {}
+        self.planted: dict[str, int] = {}
+        """Files the harness wrote that nothing references: path and the time of writing."""
+        self.neighbours: list[worldops.Neighbour] = []
+        self.hostile_variants: set[str] = set()
+        self.foreign_files: set[str] = set()
+        self.facts: dict[str, int] = {}
+        """What happened in this run that a scenario's subject may require (docs/adr/0037)."""
+        self.observations: list[str] = []
         self._open(root, duckdb_reader, extra_readers)
         self._checks = 0
         self._maintainers = [self._maintainer(index, factory) for index, factory in enumerate(engines)]
@@ -245,7 +286,16 @@ class World:
         self._next_key = 1
         self._step_index = 0
         self._notes: list[str] = []
-        self._handlers: Mapping[str, Callable[[Mapping[str, Any]], Effect]] = {
+        self._lane = LANE_STORAGE
+        self._outcome = ""
+        self._handlers: dict[str, Callable[[Mapping[str, Any]], Effect]] = {
+            more_ops.OP_MOVE_REF: partial(worldops.move_ref, self),
+            more_ops.OP_DROP_REF: partial(worldops.drop_ref, self),
+            more_ops.OP_ROLLBACK: partial(worldops.rollback, self),
+            more_ops.OP_PLANT: partial(worldops.plant, self),
+            more_ops.OP_DROP_FILES: partial(worldops.drop_files, self),
+            more_ops.OP_NEIGHBOUR: partial(worldops.neighbour, self),
+            more_ops.OP_HOSTILE: partial(worldops.hostile, self),
             op_kinds.OP_APPEND: self._append,
             op_kinds.OP_STAGE: self._stage,
             op_kinds.OP_COMMIT_STAGED: self._commit_staged,
@@ -374,6 +424,7 @@ class World:
         try:
             effect = self._handlers[op.kind](op.args)
             by_maintainer = effect.lane == LANE_MAINTAINER
+            self._lane, self._outcome = effect.lane, effect.outcome
             violations = [*effect.violations, *self._check(index, force=effect.force_check, thorough=by_maintainer)]
             state = self.state()
             counts = self._counts(state, effect.snapshot_id)
@@ -403,7 +454,8 @@ class World:
         state = self.state()
         for snapshot in by_sequence(state):
             self._snapshot_order.setdefault(snapshot.snapshot_id, len(self._snapshot_order) + 1)
-        self.checker.adopt(state, step)
+        for snapshot_id in self.checker.adopt(state, step):
+            self._intermediate_seen(snapshot_id, step)
         fingerprint = (state.metadata_location, self.journal.mutations)
         mutated = self._checked is not None and self._checked[1] != self.journal.mutations
         reread_all = force or self.config.full_checks or mutated
@@ -414,8 +466,20 @@ class World:
         violations = self.checker.check(
             state, step, reread_all=reread_all, thorough_new=thorough or sampled_in, thorough_all=force
         )
+        violations.extend(worldops.check_refs(self, state, step, self._lane, self._outcome))
+        if self.neighbours and (mutated or force or self._checked is None):
+            violations.extend(worldops.check_neighbours(self, step))
         self._checked = fingerprint
         return violations
+
+    def _intermediate_seen(self, snapshot_id: int, step: int) -> None:
+        """Record once per engine that it leaves intermediate snapshots in the metadata."""
+        self.facts["intermediate-snapshots"] = self.facts.get("intermediate-snapshots", 0) + 1
+        if self.facts["intermediate-snapshots"] == 1:
+            self.observations.append(
+                f"step {step}: snapshot {snapshot_id} was committed together with a later snapshot of the same "
+                "catalog commit and never headed a ref; its rows are not compared with the model"
+            )
 
     def _counts(self, state: TableState, snapshot_id: int | None) -> SnapshotCounts:
         snapshot = state.metadata.snapshot_by_id(snapshot_id) if snapshot_id is not None else None
@@ -534,10 +598,13 @@ class World:
         return build_rows(current.column(KEY).to_pylist(), revs, day_ordinals(current).to_pylist())
 
     def _interlope(self, conflict_appends: list[_Interloper]) -> None:
-        """Another writer commits first: called by the injector inside the maintainer's commit."""
+        """Another client acts first: called by the injector inside the maintainer's commit."""
         if not conflict_appends:
             return
-        first_key, count, delete_keys = conflict_appends.pop(0)
+        first_key, count, delete_keys, action = conflict_appends.pop(0)
+        if action is not None:
+            self._interloping_action(action)
+            return
         writer = self._writers[INTERLOPER]
         if delete_keys:
             self._interloping_delete(writer, delete_keys)
@@ -548,6 +615,13 @@ class World:
         effect = Effect(LANE_WRITER, "append", writer.name)
         self._appended(writer, writer.append_files(TABLE, rows, 1), rows, effect)
         self._notes.append(f"conflict injected: {writer.name} committed snapshot {effect.snapshot_id} first")
+
+    def _interloping_action(self, action: Op) -> None:
+        """Any writer or ref operation, done by the other client; the model follows as usual."""
+        args = {**action.args, "writer": INTERLOPER} if "writer" in action.args else action.args
+        effect = self._handlers[action.kind](args)
+        what = effect.reason or effect.outcome
+        self._notes.append(f"between load and commit, another client did {action.kind}: {what}")
 
     def _interloping_delete(self, writer: HarnessWriter, delete_keys: tuple[int, ...]) -> None:
         keys = self._live({"keys": delete_keys})
@@ -573,35 +647,11 @@ class World:
         self.clock.advance(amount)
         return effect
 
-    def _ref(self, args: Mapping[str, Any], kind: str) -> Effect:
-        effect = Effect(LANE_WRITER, kind, "harness")
-        state = self.state()
-        name = str(args["name"])
-        snapshot = state.metadata.snapshot_by_name("main")
-        if snapshot is None or name in state.metadata.refs:
-            return effect.skip("no snapshot to point at, or the name is taken")
-        for _ in range(int(args.get("back", 0))):
-            parent = (
-                state.metadata.snapshot_by_id(snapshot.parent_snapshot_id)
-                if snapshot.parent_snapshot_id is not None
-                else None
-            )
-            if parent is None:
-                break
-            snapshot = parent
-        update = SetSnapshotRefUpdate.model_validate(
-            {"ref-name": name, "type": kind, "snapshot-id": snapshot.snapshot_id}
-        )
-        self.catalog.commit(TABLE, (), (update,))
-        effect.snapshot_id = snapshot.snapshot_id
-        effect.reason = name
-        return effect
-
     def _tag(self, args: Mapping[str, Any]) -> Effect:
-        return self._ref(args, "tag")
+        return worldops.set_ref(self, args, "tag")
 
     def _branch(self, args: Mapping[str, Any]) -> Effect:
-        return self._ref(args, "branch")
+        return worldops.set_ref(self, args, "branch")
 
     def _arm(self, args: Mapping[str, Any]) -> Effect:
         kind = FaultKind(args["fault"])
@@ -612,12 +662,26 @@ class World:
             maintainer.clock.set_skew(max(-bound, min(bound, int(args.get("skew_ms", 0)))))
             effect.reason = f"clock skew set to {maintainer.clock.skew_ms} ms"
             return effect
-        if kind is FaultKind.CONFLICT:
+        then = tuple(FaultKind(name) for name in args.get("then") or ())
+        for _ in range((kind, *then).count(FaultKind.CONFLICT)):
             deletes = tuple(int(key) for key in args.get("delete_keys") or ())
-            maintainer.conflict_appends.append((int(args["first_key"]), int(args.get("rows", 1)), deletes))
-            self._next_key = max(self._next_key, int(args["first_key"]) + int(args.get("rows", 1)))
+            action = Op.from_json(args["action"]) if args.get("action") else None
+            first_key = int(args.get("first_key", self._next_key))
+            maintainer.conflict_appends.append((first_key, int(args.get("rows", 1)), deletes, action))
+            self._next_key = max(self._next_key, first_key + int(args.get("rows", 1)))
         store_op = StoreOp(args["store_op"]) if args.get("store_op") else None
-        maintainer.injector.arm(ArmedFault(kind, int(args.get("count", 1)), store_op, str(args.get("path_part", ""))))
+        maintainer.injector.arm(
+            ArmedFault(
+                kind,
+                int(args.get("count", 1)),
+                store_op,
+                str(args.get("path_part", "")),
+                then,
+                int(args.get("late_loads", LATE_AFTER_LOADS)),
+            )
+        )
+        if then:
+            effect.reason += ", then " + ", ".join(name.value for name in then)
         return effect
 
     def _read(self, args: Mapping[str, Any]) -> Effect:
@@ -648,15 +712,39 @@ class World:
             effect.outcome = OUTCOME_FAILED
             effect.reason = f"start raised {type(err).__name__}: {err}"
             return effect
-        self._runs[run_id] = _Run(
+        started = _Run(
             run_id,
             maintainer,
             request,
             run,
             self.clock.now_ms(),
             self._reachable_now() if kind is OpKind.ORPHANS else frozenset(),
+            puts_mark=len(self.journal.puts),
+            faults_mark=self._faults_fired(maintainer),
+            writer_commits=len(self._writer_snapshots),
+            refs_seen=frozenset(self.state().metadata.refs),
         )
+        for other in self._runs.values():
+            if other.maintainer is not maintainer:
+                other.overlapped = started.overlapped = True
+        self._runs[run_id] = started
         return effect
+
+    def _faults_fired(self, maintainer: _Maintainer) -> int:
+        return len(maintainer.injector.fired)
+
+    def _fired_since(self, run: _Run) -> list[FaultKind]:
+        """The faults that fired on the run's maintainer since the run started."""
+        return list(run.maintainer.injector.fired[run.faults_mark :])
+
+    def _written_by(self, run: _Run) -> frozenset[str] | None:
+        """Objects the run's maintainer wrote since the run started; None when writes are not seen."""
+        label = run.maintainer.label
+        return frozenset(path for path, by in self.journal.puts[run.puts_mark :] if by == label)
+
+    def _settle(self, run: _Run) -> None:
+        """The run is over: what its faults still hold is resolved before the run is observed."""
+        run.maintainer.injector.run_ended()
 
     def _launch(self, maintainer: _Maintainer, request: MaintenanceRequest) -> MaintenanceRun:
         """Hand the request to the engine under test."""
@@ -690,15 +778,21 @@ class World:
             phase = run.run.step()
             outcome = run.run.outcome() if phase is None else None
         except SimulatedCrash as crash:
+            self._settle(run)
             self._observe(run, before, mark, effect)
+            self._note_facts(run, OUTCOME_CRASHED)
             self._abandon(run, effect, OUTCOME_CRASHED, str(crash))
             return True
         except Exception as err:  # noqa: BLE001 - the engine under test may raise anything; it is recorded
+            self._settle(run)
             self._observe(run, before, mark, effect)
+            self._note_facts(run, OUTCOME_FAILED)
             self._abandon(run, effect, OUTCOME_FAILED, f"{type(err).__name__}: {err}")
             return True
         finally:
             run.maintainer.injector.end_outage()
+        if phase is None:
+            self._settle(run)
         self._observe(run, before, mark, effect)
         if phase is not None:
             effect.phase = phase.value
@@ -713,21 +807,38 @@ class World:
         created = now - before - self._writer_snapshots
         run.created |= created
         run.removed |= before - now
+        refs_now = frozenset(self.state().metadata.refs)
+        run.removed_refs |= run.refs_seen - refs_now
+        run.refs_seen = refs_now
         mine = [d for d in self.journal.deletions[mark:] if d.by == run.maintainer.label]
         run.deleted.extend(mine)
         effect.deleted_objects += sum(1 for d in mine if d.created_ms is not None)
         if created:
             effect.snapshot_id = max(created, key=self._sequence_of)
-        in_flight = {path: staged.at_ms for staged in self._staged.values() for path in staged.prepared.paths}
         effect.violations.extend(
             i4_orphan_safety(
                 self._step_index,
                 mine,
                 orphan_run=run.request.op is OpKind.ORPHANS,
                 grace_ms=self._grace(run) - self.config.max_skew_ms,
-                in_flight=in_flight,
+                in_flight=self._in_flight(run),
             )
         )
+        location = self.state().metadata.location
+        effect.violations.extend(
+            worldops.outside_deletes(self._step_index, mine, location, frozenset(self.foreign_files))
+        )
+
+    def _in_flight(self, run: _Run) -> dict[str, int]:
+        """Files of work that has not committed yet: staged appends, and what the other
+        maintenance runs in flight have written (docs/adr/0032)."""
+        in_flight = {path: staged.at_ms for staged in self._staged.values() for path in staged.prepared.paths}
+        for other in self._runs.values():
+            if other is run or other.maintainer is run.maintainer:
+                continue
+            for path in self._written_by(other) or ():
+                in_flight.setdefault(path, other.started_ms)
+        return in_flight
 
     def _sequence_of(self, snapshot_id: int) -> int:
         snapshot = self.state().metadata.snapshot_by_id(snapshot_id)
@@ -748,18 +859,47 @@ class World:
         self._runs.pop(run.run_id, None)
         effect.outcome = outcome.kind.value
         effect.reason = outcome.reason
+        written = self._written_by(run)
+        existing = frozenset(d.path for d in run.deleted if d.created_ms is not None)
+        owns_files = run.request.op in (OpKind.COMPACT, OpKind.DANGLING)
         observed = ObservedRun(
             op=run.request.op,
             created_snapshots=frozenset(run.created),
             removed_snapshots=frozenset(run.removed),
+            removed_refs=frozenset(run.removed_refs),
             deleted_paths=frozenset(d.path for d in run.deleted),
             still_present=frozenset(path for path in outcome.files_deleted if self.store.exists(path)),
             lists_snapshots=self._lists_snapshots(run.maintainer.engine),
+            foreign_deletes=(existing - written) if written is not None else (frozenset() if owns_files else existing),
+            ambiguous_fired=any(kind in AMBIGUOUS_KINDS for kind in self._fired_since(run)),
         )
+        self._note_facts(run, outcome.kind.value)
+        if run.request.op is OpKind.EXPIRE:
+            effect.violations.extend(worldops.young_expired(self, run.removed, run.request.options, run.started_ms))
         effect.violations.extend(i8_honest_outcome(self._step_index, outcome, observed))
         cleaned = outcome.kind in (OutcomeKind.COMMITTED, OutcomeKind.NOTHING_TO_DO)
         if run.request.op is OpKind.ORPHANS and cleaned and run.request.options.get("allow_delete", True):
             effect.violations.extend(self._reclamation(run))
+
+    def _note_facts(self, run: _Run, outcome: str) -> None:
+        """Count what the finished run did, for the subject checks of scenarios."""
+        op = run.request.op.value
+        worked = bool(run.created) or outcome in _WORK_OUTCOMES
+        names = [f"fault:{kind.value}" for kind in self._fired_since(run)]
+        names += [f"{op}:committed"] if run.created else []
+        names += [f"{op}:removed-snapshot"] if run.removed else []
+        names += [f"{op}:deleted"] if any(d.created_ms is not None for d in run.deleted) else []
+        names += [f"{op}:raced"] if worked and len(self._writer_snapshots) > run.writer_commits else []
+        names += ["maintainers:overlapped"] if worked and run.overlapped else []
+        if run.request.op is OpKind.ORPHANS:
+            gone = {d.path for d in run.deleted if d.created_ms is not None}
+            names += ["orphans:removed-planted"] if gone & set(self.planted) else []
+            grace = self._grace(run) - self.config.max_skew_ms
+            young = [path for path, at_ms in self.planted.items() if run.started_ms - at_ms < grace]
+            kept = [path for path in young if path not in gone and self.store.exists(path)]
+            names += ["orphans:kept-planted"] if kept and outcome in _CLEAN_OUTCOMES else []
+        for name in names:
+            self.facts[name] = self.facts.get(name, 0) + 1
 
     def _lists_snapshots(self, engine: MaintenanceEngine) -> bool:
         """Whether the engine's outcomes name the snapshots a run committed."""
