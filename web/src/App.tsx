@@ -16,7 +16,7 @@ const VIEWS: readonly TabItem<ViewId>[] = [
   { id: "timelapse", label: "Time-lapse" },
   { id: "matrix", label: "Matrix" },
   { id: "cost", label: "Cost" },
-  { id: "teeth", label: "Teeth" },
+  { id: "teeth", label: "Injected bugs" },
 ];
 
 function FilePicker() {
@@ -71,6 +71,10 @@ function DropError() {
         <code>{error.fileName}</code>: {error.reason}
       </p>
       <p>The page accepts a Tidewater report document or bundle, as JSON, up to 20 MB.</p>
+      <p>
+        Nothing was loaded from this file. The summary above and the other tabs still show the published
+        evidence.
+      </p>
       <Button
         icon="back"
         onClick={() => {

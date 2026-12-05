@@ -23,9 +23,11 @@
   background: var(--tw-surface-raised);
 }
 
+/* Disabled stays legible: muted text at 4.5:1 and a dashed border at 3:1 (see tokens.test.ts). */
 .tw-button:disabled {
   color: var(--tw-text-muted);
-  border-color: var(--tw-border);
+  border-color: var(--tw-border-strong);
+  border-style: dashed;
   cursor: not-allowed;
 }
 
@@ -127,14 +129,17 @@
   white-space: nowrap;
 }
 
+/* One row at every width: a strip that does not fit scrolls sideways instead of wrapping. */
 .tw-tabs {
   display: flex;
-  flex-wrap: wrap;
   gap: var(--tw-space-1);
+  overflow-x: auto;
   border-bottom: 1px solid var(--tw-border);
 }
 
 .tw-tabs__tab {
+  flex: none;
+  white-space: nowrap;
   padding: var(--tw-space-2) var(--tw-space-3);
   border: 0;
   border-bottom: 3px solid transparent;
@@ -282,6 +287,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+.tw-table__more {
+  display: none;
+}
+
+/* On the wide layout a number and its unit stay on one line; the table scrolls sideways if it must. */
+@media (min-width: 761px) {
+  .tw-table .tw-table__num .tw-table__cell {
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 760px) {
   .tw-table-wrap {
     border: 0;
@@ -310,22 +326,28 @@
 
   .tw-table tbody tr {
     display: block;
-    margin-bottom: var(--tw-space-3);
+    margin-bottom: var(--tw-space-2);
     padding: var(--tw-space-2) var(--tw-space-3);
     border: 1px solid var(--tw-border);
     border-radius: 8px;
     background: var(--tw-surface);
   }
 
-  .tw-table tbody th,
   .tw-table tbody td,
   .tw-table tbody .tw-table__num {
     display: grid;
     grid-template-columns: minmax(96px, 36%) minmax(0, 1fr);
     gap: var(--tw-space-2);
-    padding: var(--tw-space-1) 0;
+    padding: 2px 0;
     border: 0;
     text-align: left;
+  }
+
+  /* The row header is the title of the card, so it carries no column label. */
+  .tw-table tbody th {
+    display: block;
+    padding: 0 0 var(--tw-space-1);
+    border: 0;
   }
 
   .tw-table tbody [data-label]::before {
@@ -338,6 +360,26 @@
 
   .tw-table__cell {
     min-width: 0;
+  }
+
+  .tw-table tbody td.tw-table__more {
+    display: block;
+    padding-top: var(--tw-space-1);
+  }
+
+  .tw-table__more label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--tw-space-1);
+    min-height: 24px;
+    font-size: var(--tw-font-xs);
+    line-height: var(--tw-line-xs);
+    color: var(--tw-text-muted);
+    cursor: pointer;
+  }
+
+  .tw-table tbody tr:not(:has(.tw-table__more input:checked)) > .tw-table__detail {
+    display: none;
   }
 }
 
@@ -386,5 +428,135 @@
 @keyframes tw-pulse {
   50% {
     opacity: 0.3;
+  }
+}
+
+/* Small tab strips are a choice inside a view, drawn as pills so they do not read as navigation. */
+.tw-tabs--sm {
+  gap: var(--tw-space-2);
+  padding-bottom: var(--tw-space-1);
+  border-bottom: 0;
+}
+
+.tw-tabs--sm .tw-tabs__tab {
+  margin-bottom: 0;
+  border: 1px solid var(--tw-border-strong);
+  border-radius: 999px;
+}
+
+.tw-tabs--sm .tw-tabs__tab[aria-selected="true"] {
+  border-color: var(--tw-accent);
+  background: var(--tw-accent);
+  color: var(--tw-accent-text);
+}
+
+/*
+ * A tab strip that does not fit scrolls sideways. The shadow at an edge shows only while there
+ * is more to scroll to on that side: the first two layers move with the content and cover it.
+ */
+.tw-tabs {
+  background:
+    linear-gradient(to right, var(--tw-bg) 40%, transparent) left / 32px 100% no-repeat local,
+    linear-gradient(to left, var(--tw-bg) 40%, transparent) right / 32px 100% no-repeat local,
+    linear-gradient(to right, color-mix(in srgb, var(--tw-text) 35%, transparent), transparent) left / 12px
+      100% no-repeat scroll,
+    linear-gradient(to left, color-mix(in srgb, var(--tw-text) 35%, transparent), transparent) right / 12px
+      100% no-repeat scroll;
+}
+
+/* The fold checkbox is drawn here, so an empty box looks empty in both themes. */
+.tw-table__more input {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 2px solid var(--tw-border-strong);
+  border-radius: 4px;
+  background: var(--tw-surface);
+  cursor: pointer;
+}
+
+.tw-table__more input:checked {
+  border-color: var(--tw-accent);
+  background: var(--tw-accent);
+}
+
+.tw-table__more input:checked::after {
+  content: "";
+  width: 10px;
+  height: 5px;
+  border-left: 2px solid var(--tw-accent-text);
+  border-bottom: 2px solid var(--tw-accent-text);
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+.tw-table__more input:focus-visible {
+  outline: 2px solid var(--tw-focus);
+  outline-offset: 2px;
+}
+
+/* Touch sizes: every control a finger must hit is at least 44 by 44 CSS pixels. */
+@media (max-width: 760px) {
+  .tw-button,
+  .tw-toggle,
+  select {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .tw-tabs__tab,
+  .tw-tabs--sm .tw-tabs__tab {
+    min-height: 44px;
+  }
+
+  .tw-table__more label {
+    min-width: 44px;
+    min-height: 44px;
+    gap: var(--tw-space-2);
+  }
+
+  input[type="range"] {
+    appearance: none;
+    height: 44px;
+    background: transparent;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--tw-border-strong);
+  }
+
+  input[type="range"]::-moz-range-track {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--tw-border-strong);
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    width: 28px;
+    height: 28px;
+    margin-top: -11px;
+    border: 2px solid var(--tw-surface);
+    border-radius: 50%;
+    background: var(--tw-accent);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+    border: 2px solid var(--tw-surface);
+    border-radius: 50%;
+    background: var(--tw-accent);
+  }
+
+  input[type="range"]::-moz-range-progress {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--tw-accent);
   }
 }

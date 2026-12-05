@@ -3,67 +3,137 @@
 import { useId } from "react";
 import { useController } from "../app/controller";
 import { Slider, StatePanel } from "../design/components";
-import { formatBytes, formatCount, formatDecimal, formatDollars, formatDuration } from "../format/format";
-import type { Cost, PriceTable } from "../generated/report";
+import {
+  formatBytes,
+  formatCount,
+  formatDecimal,
+  formatDollars,
+  formatDuration,
+  orNotAvailable,
+  plural,
+} from "../format/format";
+import type { Benchmarks, Cost, CostOperation, PriceTable } from "../generated/report";
 import { useStore } from "../state/store";
 import {
   baselineFrom,
   daysToMs,
   paybackCurve,
   READS_PER_DAY,
+  requestDollars,
   TARGET_SIZES_MB,
   whatIf,
+  type Baseline,
   type WhatIf,
 } from "./model";
 
-const CHART_W = 100;
-const CHART_H = 50;
+/** Gridlines and tick labels sit at these shares of each axis. */
+const TICKS: readonly number[] = [0, 0.5, 1];
 
+function percent(share: number): string {
+  return `${(share * 100).toFixed(2)}%`;
+}
+
+// Drawn with percentage coordinates and no viewBox, so lines stretch with the box while the
+// label text keeps its size.
 function PaybackChart({ result }: { result: WhatIf }) {
   const curve = paybackCurve(result);
-  const y = (dollars: number) => CHART_H - (dollars / curve.maxDollars) * CHART_H;
-  const paybackX = result.paybackDays === null ? null : (result.paybackDays / curve.horizonDays) * CHART_W;
+  const y = (dollars: number) => percent(1 - dollars / curve.maxDollars);
+  const crossing = result.paybackDays === null ? null : result.paybackDays / curve.horizonDays;
+  const payback = result.paybackDays === null ? null : formatDuration(daysToMs(result.paybackDays));
   return (
     <figure className="payback">
       <figcaption>Payback curve: cumulative request dollars against time after compaction</figcaption>
       <div className="payback__plot">
+        <p className="payback__y-title" aria-hidden="true">
+          cumulative request dollars
+        </p>
         <div className="payback__y" aria-hidden="true">
-          <span>{formatDollars(curve.maxDollars)}</span>
-          <span>$0</span>
+          {[...TICKS].reverse().map((share) => (
+            <span key={share}>{formatDollars(curve.maxDollars * share)}</span>
+          ))}
         </div>
         <svg
-          viewBox={`0 0 ${CHART_W} ${CHART_H}`}
-          preserveAspectRatio="none"
           role="img"
           aria-label={
-            result.paybackDays === null
+            payback === null
               ? "The saving stays at zero, below the compaction cost."
-              : `Cumulative saving crosses the compaction cost after ${formatDuration(daysToMs(result.paybackDays))}.`
+              : `Cumulative saving crosses the compaction cost after ${payback}.`
           }
         >
-          <line className="payback__grid" x1="0" x2={CHART_W} y1={CHART_H} y2={CHART_H} />
-          <line className="payback__grid" x1="0" x2="0" y1="0" y2={CHART_H} />
+          {TICKS.map((share) => (
+            <line
+              key={`h${share}`}
+              className="payback__grid"
+              x1="0"
+              x2="100%"
+              y1={percent(share)}
+              y2={percent(share)}
+            />
+          ))}
+          {TICKS.map((share) => (
+            <line
+              key={`v${share}`}
+              className="payback__grid"
+              x1={percent(share)}
+              x2={percent(share)}
+              y1="0"
+              y2="100%"
+            />
+          ))}
           <line
             className="payback__cost"
             x1="0"
-            x2={CHART_W}
+            x2="100%"
             y1={y(result.compactionDollars)}
             y2={y(result.compactionDollars)}
           />
-          <line className="payback__saving" x1="0" x2={CHART_W} y1={CHART_H} y2={y(curve.savedAtHorizon)} />
-          {paybackX === null ? null : (
-            <line className="payback__marker" x1={paybackX} x2={paybackX} y1="0" y2={CHART_H} />
+          <line className="payback__saving" x1="0" x2="100%" y1="100%" y2={y(curve.savedAtHorizon)} />
+          {crossing === null || payback === null ? null : (
+            <>
+              <line
+                className="payback__marker"
+                x1={percent(crossing)}
+                x2={percent(crossing)}
+                y1="0"
+                y2="100%"
+              />
+              <circle
+                className="payback__point"
+                cx={percent(crossing)}
+                cy={y(result.compactionDollars)}
+                r="4"
+              />
+              <text
+                className="payback__label"
+                x={percent(crossing)}
+                y={y(result.compactionDollars)}
+                dx={crossing > 0.6 ? -8 : 8}
+                dy="16"
+                textAnchor={crossing > 0.6 ? "end" : "start"}
+              >
+                paid back after {payback}, at {formatDollars(result.compactionDollars)}
+              </text>
+            </>
           )}
         </svg>
         <div className="payback__x" aria-hidden="true">
-          <span>0 after compaction</span>
-          <span>{formatDuration(daysToMs(curve.horizonDays))} after</span>
+          {TICKS.map((share) => (
+            <span key={share}>{share === 0 ? "0" : formatDuration(daysToMs(curve.horizonDays * share))}</span>
+          ))}
         </div>
+        <p className="payback__x-title" aria-hidden="true">
+          time after compaction
+        </p>
       </div>
+      {payback === null ? null : (
+        <p className="payback__crossing">
+          Crossing: paid back after {payback}, at {formatDollars(result.compactionDollars)}.
+        </p>
+      )}
       <ul className="payback__legend">
         <li>
           <span className="payback__key payback__key--cost" aria-hidden="true" />
-          one-time compaction cost ({formatDollars(result.compactionDollars)})
+          one-time compaction cost in this model ({formatDollars(result.compactionDollars)})
         </li>
         <li>
           <span className="payback__key payback__key--saving" aria-hidden="true" />
@@ -78,21 +148,34 @@ function PaybackChart({ result }: { result: WhatIf }) {
   );
 }
 
-function Results({ result }: { result: WhatIf }) {
+interface ResultsProps {
+  readonly result: WhatIf;
+  readonly baseline: Baseline;
+  readonly readsPerDay: number;
+}
+
+function Results({ result, baseline, readsPerDay }: ResultsProps) {
   return (
     <dl className="whatif__results">
       <div className="whatif__headline">
-        <dt>Payback</dt>
+        <dt>Payback in this model</dt>
         <dd>
           {result.paybackDays === null || result.paybackReads === null
             ? "never: this target does not reduce the file count"
-            : `${formatDuration(daysToMs(result.paybackDays))} (${formatCount(Math.ceil(result.paybackReads))} full reads)`}
+            : `${plural(Math.ceil(result.paybackReads), "full read")}, which is ${formatDuration(daysToMs(result.paybackDays))} at ${plural(readsPerDay, "read")} per day`}
         </dd>
       </div>
       <div>
         <dt>Data files</dt>
         <dd>
-          {formatCount(result.filesBefore)} before, {formatCount(result.filesAfter)} after
+          {formatCount(result.filesBefore)} before ({baseline.source === "recorded" ? "recorded" : "estimate"}
+          ), {formatCount(result.filesAfter)} after at this target
+          {baseline.recordedFilesAfter === null ? null : (
+            <span className="whatif__recorded">
+              {" "}
+              (the run itself ended with {formatCount(baseline.recordedFilesAfter)})
+            </span>
+          )}
         </dd>
       </div>
       <div>
@@ -110,7 +193,53 @@ function Results({ result }: { result: WhatIf }) {
   );
 }
 
-export function WhatIfPanel({ cost, table }: { cost: Cost; table: PriceTable }) {
+/** Says in one place why the table's payback and this panel's payback are different numbers. */
+function TwoBases({
+  operation,
+  result,
+  table,
+}: {
+  operation: CostOperation;
+  result: WhatIf;
+  table: PriceTable;
+}) {
+  return (
+    <div className="whatif__bases">
+      <h4>Two payback figures, two bases</h4>
+      <dl>
+        <div>
+          <dt>Report, as measured</dt>
+          <dd>
+            {orNotAvailable(operation.payback_reads, (v) => plural(v, "full read"))}, for{" "}
+            {formatDollars(requestDollars(operation.measured, table))} of requests
+          </dd>
+        </div>
+        <div>
+          <dt>This model, at your settings</dt>
+          <dd>
+            {orNotAvailable(result.paybackReads, (v) => plural(Math.ceil(v), "full read"))}, for{" "}
+            {formatDollars(result.compactionDollars)} of requests
+          </dd>
+        </div>
+      </dl>
+      <p>
+        The report figure is the harness's own, for the run as it happened: every request the rewrite sent, at
+        the target size it ran with. The model figure recomputes cost and saving from the per-file
+        coefficients for the target size you choose and counts only data file reads and writes, so the two
+        agree only where the model matches the run.
+      </p>
+    </div>
+  );
+}
+
+interface WhatIfPanelProps {
+  readonly cost: Cost;
+  readonly table: PriceTable;
+  /** The benchmarks document, when there is one: its engine comparison records file counts. */
+  readonly benchmarks: Benchmarks | null;
+}
+
+export function WhatIfPanel({ cost, table, benchmarks }: WhatIfPanelProps) {
   const controller = useController();
   const selectId = useId();
   const state = useStore((s) => s.cost);
@@ -123,7 +252,7 @@ export function WhatIfPanel({ cost, table }: { cost: Cost; table: PriceTable }) 
       </StatePanel>
     );
   }
-  const baseline = baselineFrom(operation, cost.coefficients);
+  const baseline = baselineFrom(operation, cost.coefficients, benchmarks);
   const targetIndex = Math.min(state.targetIndex, TARGET_SIZES_MB.length - 1);
   const readsIndex = Math.min(state.readsIndex, READS_PER_DAY.length - 1);
   const targetMb = TARGET_SIZES_MB[targetIndex] ?? 128;
@@ -148,8 +277,9 @@ export function WhatIfPanel({ cost, table }: { cost: Cost; table: PriceTable }) 
             ))}
           </select>
           <p className="tw-muted">
-            {formatBytes(baseline.rewrittenBytes)} rewritten, about {formatCount(baseline.filesBefore)} input
-            files
+            {baseline.source === "recorded"
+              ? `${formatBytes(baseline.rewrittenBytes)} rewritten from ${plural(baseline.filesBefore, "input file")}, the count recorded for this run in the engine comparison below.`
+              : `${formatBytes(baseline.rewrittenBytes)} rewritten from an estimated ${plural(baseline.filesBefore, "input file")}. No document here records the input file count of this run, so it is measured Class B requests divided by requests per file read. The real count can differ, because that divisor is an average and a rewrite also reads delete files and manifests.`}
           </p>
         </div>
         <Slider
@@ -167,14 +297,15 @@ export function WhatIfPanel({ cost, table }: { cost: Cost; table: PriceTable }) 
           min={0}
           max={READS_PER_DAY.length - 1}
           value={readsIndex}
-          valueText={`${formatCount(readsPerDay)} reads per day`}
+          valueText={`${plural(readsPerDay, "read")} per day`}
           onChange={(value) => {
             controller.patchCost({ readsIndex: value });
           }}
         />
+        <TwoBases operation={operation} result={result} table={table} />
       </div>
       <div className="whatif__output" aria-live="polite">
-        <Results result={result} />
+        <Results result={result} baseline={baseline} readsPerDay={readsPerDay} />
         <PaybackChart result={result} />
       </div>
       <details className="whatif__method">
@@ -186,8 +317,9 @@ export function WhatIfPanel({ cost, table }: { cost: Cost; table: PriceTable }) 
           table. Each full read saves (files before - files after) x{" "}
           {formatDecimal(cost.coefficients.requests_per_file_read)} Class B requests and{" "}
           {formatDecimal(cost.coefficients.per_file_open_ms)} ms per file it no longer opens. Payback =
-          compaction cost / saving per read. Files before is estimated as measured Class B requests / requests
-          per file read. Free allowances and storage dollars are left out.
+          compaction cost / saving per read. Files before is the count recorded in the engine comparison when
+          it holds this run, and otherwise an estimate: measured Class B requests / requests per file read.
+          Free allowances and storage dollars are left out.
         </p>
         <p>
           Coefficients from the cost file: file open {formatDecimal(cost.coefficients.per_file_open_ms)} ms,

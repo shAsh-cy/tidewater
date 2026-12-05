@@ -224,6 +224,8 @@ for (const theme of THEMES) {
           await page.goto(`/${shot.hash}`);
           await shot.arrange(page);
           await page.evaluate(() => document.fonts.ready);
+          // Park the pointer in a corner, so no control is captured in its hover state.
+          await page.mouse.move(0, 0);
           await page.screenshot({ path: `${outDir}${shot.name}-${size}-${theme}.png`, fullPage: true });
         });
       }

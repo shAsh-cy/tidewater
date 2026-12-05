@@ -3,7 +3,11 @@
 const integer = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const oneDecimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 const twoDecimals = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
-const significant = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 2 });
+const cents = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const significant = new Intl.NumberFormat("en-US", {
+  minimumSignificantDigits: 2,
+  maximumSignificantDigits: 2,
+});
 
 export const NOT_AVAILABLE = "n/a";
 
@@ -29,12 +33,16 @@ export function formatBytes(bytes: number): string {
   return `${text} ${BYTE_UNITS[unit] ?? "B"}`;
 }
 
-/** Dollars with two significant digits below one dollar, so request costs do not round to zero. */
+/**
+ * Dollars at one precision rule everywhere: cents from one dollar up ("$4.50"), and exactly two
+ * significant digits below it ("$0.36", "$0.00040"), so request costs do not round to zero.
+ */
 export function formatDollars(dollars: number): string {
   if (dollars === 0) return "$0";
   const sign = dollars < 0 ? "-" : "";
   const abs = Math.abs(dollars);
-  if (abs >= 1) return `${sign}$${twoDecimals.format(abs)}`;
+  // From 0.995 up the value rounds to a dollar or more, so it is shown in cents.
+  if (abs >= 0.995) return `${sign}$${cents.format(abs)}`;
   if (abs < 0.000001) return `${sign}$${abs.toExponential(1)}`;
   return `${sign}$${significant.format(abs).replace(/,/g, "")}`;
 }

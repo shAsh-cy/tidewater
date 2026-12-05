@@ -20,15 +20,24 @@ const textPairs: [keyof Palette, keyof Palette][] = [
   ["warning", "surfaceRaised"],
   ["critical", "surfaceRaised"],
 ];
+const SIZE_KEYS = ["sizeTiny", "sizeSmall", "sizeNear", "sizeOver"] as const;
+const MUTED_KEYS = ["sizeTinyMuted", "sizeSmallMuted", "sizeNearMuted", "sizeOverMuted"] as const;
+const FILL_KEYS = [...SIZE_KEYS, ...MUTED_KEYS];
+
 const graphicPairs: [keyof Palette, keyof Palette][] = [
   ["borderStrong", "surface"],
+  ["borderStrong", "surfaceRaised"],
   ["focus", "surface"],
   ["focus", "bg"],
   ["seriesA", "surface"],
   ["seriesB", "surface"],
-  ["sizeSmall", "surface"],
-  ["sizeNear", "surface"],
-  ["sizeOver", "surface"],
+  ["seriesA", "surfaceRaised"],
+  ["seriesB", "surfaceRaised"],
+  // File fills against the band track (also the color of the gap between files) and the legend surface.
+  ...FILL_KEYS.flatMap((fill): [keyof Palette, keyof Palette][] => [
+    [fill, "surfaceRaised"],
+    [fill, "surface"],
+  ]),
 ];
 
 describe.each(["light", "dark"] as Theme[])("%s palette", (theme) => {
@@ -39,13 +48,45 @@ describe.each(["light", "dark"] as Theme[])("%s palette", (theme) => {
   it.each(graphicPairs)("%s on %s passes AA for graphics", (fg, bg) => {
     expect(contrast(p[fg], p[bg])).toBeGreaterThanOrEqual(3);
   });
-  it("keeps the smallest size class visible against the surface", () => {
-    expect(contrast(p.sizeTiny, p.surface)).toBeGreaterThanOrEqual(2);
+  it.each([SIZE_KEYS, MUTED_KEYS])(
+    "orders size classes by contrast against the track: %s first",
+    (...keys) => {
+      const steps = keys.map((key) => contrast(p[key], p.surfaceRaised));
+      expect([...steps].sort((a, b) => a - b)).toEqual(steps);
+    },
+  );
+  it.each(FILL_KEYS)("shows the delete hatch on %s", (fill) => {
+    expect(Math.max(contrast(p.hatchDark, p[fill]), contrast(p.hatchLight, p[fill]))).toBeGreaterThanOrEqual(
+      3,
+    );
   });
-  it("orders size classes by distance from the surface", () => {
-    const steps = [p.sizeTiny, p.sizeSmall, p.sizeNear, p.sizeOver].map((c) => contrast(c, p.surface));
-    expect([...steps].sort((a, b) => a - b)).toEqual(steps);
+  it("keeps adjacent size classes at least 1.25:1 apart, so two neighbors never read as one", () => {
+    for (const keys of [SIZE_KEYS, MUTED_KEYS]) {
+      keys.slice(1).forEach((key, i) => {
+        const below = keys[i];
+        if (!below) throw new Error("no neighbor");
+        expect(contrast(p[key], p[below])).toBeGreaterThanOrEqual(1.25);
+      });
+    }
   });
+  it("keeps a disabled control legible", () => {
+    expect(contrast(p.textMuted, p.surfaceRaised)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(p.borderStrong, p.surfaceRaised)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+it("draws every muted fill darker than its highlighted counterpart in the dark theme", () => {
+  const p = palettes.dark;
+  SIZE_KEYS.forEach((key, i) => {
+    const muted = MUTED_KEYS[i];
+    if (!muted) throw new Error("no muted counterpart");
+    // On the dark track a higher contrast means a brighter fill.
+    expect(contrast(p[key], p.surfaceRaised) / contrast(p[muted], p.surfaceRaised)).toBeGreaterThanOrEqual(
+      1.4,
+    );
+  });
+  // The brightest muted fill stays below the second brightest highlighted one.
+  expect(contrast(p.sizeOverMuted, p.surfaceRaised)).toBeLessThan(contrast(p.sizeNear, p.surfaceRaised));
 });
 
 it("computes known contrast ratios", () => {

@@ -1,18 +1,28 @@
 // View 5, the evidence strip shown above every view: a few numbers, each linked to its source file.
+import { readyData, TOP_LEVEL_KINDS, type Dataset, type TopLevelKind } from "../data/dataset";
 import { Tooltip } from "../design/components";
 import { formatDecimal, NOT_AVAILABLE } from "../format/format";
 import type { Metric, Summary } from "../generated/report";
 import { activeData } from "../state/selectors";
 import { useStore } from "../state/store";
 
-/** The metrics the strip shows, in order, with the label used while the value is not available. */
-export const STRIP_METRICS: readonly (readonly [string, string])[] = [
-  ["seeds_explored", "Seeds explored"],
-  ["scenarios_run", "Scenarios run"],
-  ["engines_tested", "Engines tested"],
-  ["mutants_caught", "Mutants caught"],
-  ["compaction_vs_floor", "Compaction time against floor"],
+/**
+ * The metrics the strip shows, in order: id, label and unit. The strip uses these words in every
+ * state, whatever label the summary carries, so a tile never changes its name when data arrives.
+ */
+export const STRIP_METRICS: readonly (readonly [string, string, string])[] = [
+  ["seeds_explored", "Seeds explored", "seeds"],
+  ["scenarios_run", "Scenarios run", "scenarios"],
+  ["engines_tested", "Engines tested", "engines"],
+  ["mutants_caught", "Injected bugs caught", "injected bugs"],
+  ["compaction_vs_floor", "Rewrite time over the floor", "x floor"],
 ];
+
+/** Units that need a sentence, shown as a tooltip on the unit. */
+const UNIT_NOTES: Readonly<Record<string, string>> = {
+  "x floor":
+    "Median rewrite time divided by the floor. The floor is the time a plain copy of the same files took in the same run on the same machine.",
+};
 
 function metricValue(metric: Metric): string {
   if (metric.value === null) return NOT_AVAILABLE;
@@ -20,15 +30,50 @@ function metricValue(metric: Metric): string {
   return typeof metric.of === "number" ? `${value} of ${formatDecimal(metric.of)}` : value;
 }
 
-function Tile({
-  label,
-  metric,
-  evidenceUrl,
-}: {
-  label: string;
-  metric: Metric | undefined;
-  evidenceUrl: string | null;
-}) {
+function holdsNoRows(data: Dataset, kind: TopLevelKind): boolean {
+  switch (kind) {
+    case "matrix":
+      return readyData(data.matrix)?.cells.length === 0;
+    case "mutants":
+      return readyData(data.mutants)?.mutants.length === 0;
+    case "cost":
+      return readyData(data.cost)?.operations.length === 0;
+    case "benchmarks":
+      return readyData(data.benchmarks)?.results.length === 0;
+    default:
+      return false;
+  }
+}
+
+/**
+ * Why the file a metric cites cannot back the number, or null when it can. A tile must not show a
+ * count "from" a file whose own view says it failed to load, is absent or is empty.
+ */
+export function sourceProblem(data: Dataset, source: string): string | null {
+  const kind = TOP_LEVEL_KINDS.find((k) => `${k}.json` === source);
+  if (!kind) return null;
+  const resource = data[kind];
+  if (resource.status === "error") return `${source} could not be read`;
+  if (resource.status === "missing") return `${source} has not been generated`;
+  if (holdsNoRows(data, kind)) return `${source} holds no rows`;
+  return null;
+}
+
+function Unit({ unit }: { unit: string }) {
+  const note = UNIT_NOTES[unit];
+  return <span className="strip__unit">{note ? <Tooltip text={note}>{unit}</Tooltip> : unit}</span>;
+}
+
+interface TileProps {
+  readonly label: string;
+  readonly unit: string;
+  readonly metric: Metric | undefined;
+  /** Null when the numbers come from a report the user opened. */
+  readonly evidenceUrl: string | null;
+  readonly problem: string | null;
+}
+
+function Tile({ label, unit, metric, evidenceUrl, problem }: TileProps) {
   if (!metric) {
     return (
       <li className="strip__tile strip__tile--absent">
@@ -38,14 +83,23 @@ function Tile({
       </li>
     );
   }
+  if (problem !== null) {
+    return (
+      <li className="strip__tile strip__tile--absent">
+        <span className="strip__label">{label}</span>
+        <span className="strip__value strip__value--quiet">unavailable</span>
+        <span className="strip__source">{problem}</span>
+      </li>
+    );
+  }
   return (
     <li className="strip__tile">
-      <span className="strip__label">{metric.label}</span>
+      <span className="strip__label">{label}</span>
       <span className="strip__value">
-        {metricValue(metric)} <span className="strip__unit">{metric.unit}</span>
+        {metricValue(metric)} <Unit unit={unit} />
       </span>
       {evidenceUrl === null ? (
-        <span className="strip__source">from {metric.source}</span>
+        <span className="strip__source">your report, {metric.source}</span>
       ) : (
         <a className="strip__source" href={`${evidenceUrl}${metric.source}`}>
           source: {metric.source}
@@ -56,15 +110,38 @@ function Tile({
 }
 
 function Tiles({ summary, evidenceUrl }: { summary: Summary; evidenceUrl: string | null }) {
+  const data = useStore(activeData);
   return (
     <ul className="strip__tiles">
+      {STRIP_METRICS.map(([id, label, unit]) => {
+        const metric = summary.metrics.find((m) => m.id === id);
+        // A dropped summary stands on its own: the report need not carry the files it cites.
+        const problem = metric && evidenceUrl !== null ? sourceProblem(data, metric.source) : null;
+        return (
+          <Tile
+            key={id}
+            label={label}
+            unit={unit}
+            metric={metric}
+            evidenceUrl={evidenceUrl}
+            problem={problem}
+          />
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Holds the height of the strip while the summary loads, so the page does not jump when it arrives. */
+function LoadingTiles() {
+  return (
+    <ul className="strip__tiles" aria-busy="true">
       {STRIP_METRICS.map(([id, label]) => (
-        <Tile
-          key={id}
-          label={label}
-          metric={summary.metrics.find((m) => m.id === id)}
-          evidenceUrl={evidenceUrl}
-        />
+        <li key={id} className="strip__tile strip__tile--absent">
+          <span className="strip__label">{label}</span>
+          <span className="strip__value strip__value--quiet">loading</span>
+          <span className="strip__source">reading summary.json</span>
+        </li>
       ))}
     </ul>
   );
@@ -78,23 +155,32 @@ export function EvidenceStrip({ evidenceUrl }: { evidenceUrl: string }) {
   const summary = useStore((s) => activeData(s).summary);
   const user = useStore((s) => s.user !== null);
   return (
-    <section className="strip" aria-label="Evidence summary">
+    <section
+      className={user ? "strip strip--user" : "strip"}
+      aria-label={user ? "Summary of your report" : "Evidence summary"}
+    >
       <h2 className="strip__title">
-        <Tooltip text="Every number here is read from a generated file. Nothing is typed in by hand.">
-          Evidence
-        </Tooltip>
+        {user ? (
+          <Tooltip text="These numbers are read from the report you opened, not from the published evidence.">
+            Your report
+          </Tooltip>
+        ) : (
+          <Tooltip text="Every number here is read from a generated file. Nothing is typed in by hand.">
+            Evidence
+          </Tooltip>
+        )}
       </h2>
       {summary.status === "ready" ? (
         <Tiles summary={summary.data} evidenceUrl={user ? null : evidenceUrl} />
       ) : null}
-      {summary.status === "loading" ? <Message>Loading the evidence summary</Message> : null}
+      {summary.status === "loading" ? <LoadingTiles /> : null}
       {summary.status === "error" ? (
         <Message>{`The summary could not be read: ${summary.reason}`}</Message>
       ) : null}
       {summary.status === "missing" ? (
         <Message>
           {user
-            ? "Your report has no summary document."
+            ? "Your report has no summary document, so there are no totals to show for it."
             : "No evidence has been generated yet, so there are no numbers to show."}
         </Message>
       ) : null}

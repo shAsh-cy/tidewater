@@ -22,6 +22,12 @@ export interface BandLayout {
 /** Gap between bands in CSS pixels. The partition label column uses the same gap. */
 export const BAND_GAP = 6;
 
+/** Tallest a band is drawn, in CSS pixels, so a table with few partitions is not stretched. */
+export const MAX_BAND_HEIGHT = 48;
+
+/** Width in CSS pixels kept free at the left of every band for the "changed in this frame" mark. */
+export const BAND_GUTTER = 8;
+
 // Worst aspect ratio in a row of areas (sorted descending) laid along a side of the given length.
 function worst(largest: number, smallest: number, sum: number, side: number): number {
   const s2 = side * side;
@@ -102,9 +108,14 @@ export function layoutBands(
 ): BandLayout[] {
   const n = partitions.length;
   if (n === 0) return [];
-  const bandHeight = Math.max(0, (height - BAND_GAP * (n - 1)) / n);
+  const bandHeight = Math.min(MAX_BAND_HEIGHT, Math.max(0, (height - BAND_GAP * (n - 1)) / n));
   return partitions.map((partition, i) => {
-    const band: Rect = { x: 0, y: i * (bandHeight + BAND_GAP), w: width, h: bandHeight };
+    const band: Rect = {
+      x: BAND_GUTTER,
+      y: i * (bandHeight + BAND_GAP),
+      w: Math.max(0, width - BAND_GUTTER),
+      h: bandHeight,
+    };
     const sorted = [...partition.files].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
     const filled = maxBytes > 0 ? (band.w * partitionBytes(partition)) / maxBytes : 0;
     const rects = squarify(
@@ -128,4 +139,17 @@ export function hitTest(
     return hit ? { partition: band.partition, file: hit.file } : null;
   }
   return null;
+}
+
+function fingerprint(partition: PartitionState | undefined): string {
+  return partition ? partition.files.map((f) => f.join(".")).join("|") : "";
+}
+
+/** Names of the partitions whose files differ between a frame and the one before it. */
+export function changedPartitions(scenario: Scenario, frameIndex: number): string[] {
+  const current = scenario.frames[frameIndex]?.partitions ?? [];
+  const previous = new Map((scenario.frames[frameIndex - 1]?.partitions ?? []).map((p) => [p.partition, p]));
+  return current
+    .filter((p) => fingerprint(p) !== fingerprint(previous.get(p.partition)))
+    .map((p) => p.partition);
 }

@@ -6,7 +6,17 @@ import { createStore, initialState, type AppState } from "../state/store";
 import { fixture } from "../testing/harness";
 import { recordingContext } from "../testing/setup";
 import { ready } from "../data/dataset";
-import { BAND_GAP, hitTest, layoutBands, maxPartitionBytes, squarify, type Rect } from "./layout";
+import {
+  BAND_GAP,
+  BAND_GUTTER,
+  changedPartitions,
+  hitTest,
+  layoutBands,
+  MAX_BAND_HEIGHT,
+  maxPartitionBytes,
+  squarify,
+  type Rect,
+} from "./layout";
 import { FRAME_INTERVAL_MS, Player } from "./Player";
 import { SIZE_CLASSES, sizeClass, sizeColor } from "./scale";
 import { TimelapseRenderer, type Scene } from "./TimelapseRenderer";
@@ -73,16 +83,24 @@ const partitions: PartitionState[] = [
 ];
 
 describe("layoutBands", () => {
-  const layout = layoutBands(partitions, 400, 200 + 2 * BAND_GAP, 40 * MB);
+  const layout = layoutBands(partitions, 400 + BAND_GUTTER, 120 + 2 * BAND_GAP, 40 * MB);
 
-  it("gives every partition an equal band", () => {
-    expect(layout.map((b) => b.band.h)).toEqual([200 / 3, 200 / 3, 200 / 3]);
-    expect(layout[1]?.band.y).toBeCloseTo(200 / 3 + BAND_GAP);
+  it("gives every partition an equal band to the right of the gutter", () => {
+    expect(layout.map((b) => b.band.h)).toEqual([40, 40, 40]);
+    expect(layout.map((b) => b.band.x)).toEqual([BAND_GUTTER, BAND_GUTTER, BAND_GUTTER]);
+    expect(layout.map((b) => b.band.w)).toEqual([400, 400, 400]);
+    expect(layout[1]?.band.y).toBeCloseTo(40 + BAND_GAP);
+  });
+
+  it("never draws a band taller than the cap, however much room there is", () => {
+    const roomy = layoutBands(partitions, 400, 900, 40 * MB);
+    expect(roomy.map((b) => b.band.h)).toEqual([MAX_BAND_HEIGHT, MAX_BAND_HEIGHT, MAX_BAND_HEIGHT]);
+    expect(roomy[2]?.band.y).toBe(2 * (MAX_BAND_HEIGHT + BAND_GAP));
   });
 
   it("fills each band in proportion to its bytes on one scale", () => {
     const filled = (index: number) => (layout[index]?.files ?? []).reduce((sum, f) => sum + area(f), 0);
-    expect(filled(0)).toBeCloseTo(400 * (200 / 3), 6);
+    expect(filled(0)).toBeCloseTo(400 * 40, 6);
     expect(filled(1)).toBeCloseTo(filled(0) / 2, 6);
     expect(layout[2]?.files).toEqual([]);
   });
@@ -114,6 +132,41 @@ describe("layoutBands", () => {
   });
 });
 
+describe("changedPartitions", () => {
+  const scenario = fixture("scenarios/fragment-and-heal.json", "scenario");
+
+  it("names every partition of the first frame that holds a file", () => {
+    const first = scenario.frames[0]?.partitions ?? [];
+    expect(changedPartitions(scenario, 0)).toEqual(
+      first.filter((p) => p.files.length > 0).map((p) => p.partition),
+    );
+  });
+
+  it("names exactly the partitions whose files differ from the frame before", () => {
+    scenario.frames.forEach((frame, index) => {
+      if (index === 0) return;
+      const before = new Map(scenario.frames[index - 1]?.partitions.map((p) => [p.partition, p.files]));
+      const expected = frame.partitions
+        .filter((p) => JSON.stringify(p.files) !== JSON.stringify(before.get(p.partition) ?? []))
+        .map((p) => p.partition);
+      expect(changedPartitions(scenario, index)).toEqual(expected);
+    });
+  });
+
+  it("marks the partition the narrated step names, in most frames of the sample", () => {
+    const named = scenario.frames.filter((f) => f.step.partition);
+    const agreeing = named.filter((f) =>
+      changedPartitions(scenario, scenario.frames.indexOf(f)).includes(f.step.partition ?? ""),
+    );
+    expect(named.length).toBeGreaterThan(0);
+    expect(agreeing.length).toBe(named.length);
+  });
+
+  it("returns nothing for a frame that does not exist", () => {
+    expect(changedPartitions(scenario, 10_000)).toEqual([]);
+  });
+});
+
 describe("size scale", () => {
   it("classifies files against the target", () => {
     const target = 128 * MB;
@@ -130,12 +183,26 @@ describe("size scale", () => {
     expect(new Set(colors).size).toBe(4);
     expect(new Set(SIZE_CLASSES.map((c) => c.label)).size).toBe(4);
   });
+
+  it("has a muted color per class for partitions that are not highlighted", () => {
+    for (const theme of [palettes.light, palettes.dark]) {
+      const muted = SIZE_CLASSES.map((c) => sizeColor(theme, c.id, true));
+      expect(muted).toEqual([
+        theme.sizeTinyMuted,
+        theme.sizeSmallMuted,
+        theme.sizeNearMuted,
+        theme.sizeOverMuted,
+      ]);
+      expect(new Set([...muted, ...SIZE_CLASSES.map((c) => sizeColor(theme, c.id))]).size).toBe(8);
+    }
+  });
 });
 
 function scene(overrides: Partial<Scene> = {}): Scene {
   return {
     partitions,
     focus: "p=a",
+    changed: [],
     hoverFileId: null,
     targetBytes: 32 * MB,
     maxBytes: 40 * MB,
@@ -149,7 +216,7 @@ describe("TimelapseRenderer", () => {
     const ctx = recordingContext();
     const first = vi.fn();
     const renderer = new TimelapseRenderer(ctx, first);
-    renderer.resize(400, 212, 2);
+    renderer.resize(400 + BAND_GUTTER, 132, 2);
     return { ctx, first, renderer };
   }
 
@@ -157,8 +224,19 @@ describe("TimelapseRenderer", () => {
     const { ctx, renderer } = make();
     renderer.draw(scene());
     expect(ctx.setTransform).toHaveBeenCalledWith(2, 0, 0, 2, 0, 0);
-    expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 400, 212);
+    expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 400 + BAND_GUTTER, 132);
     expect(ctx.fillRect).toHaveBeenCalledTimes(3 + 3);
+  });
+
+  it("marks each partition the frame changed with a bar in the gutter", () => {
+    const { ctx, renderer } = make();
+    renderer.draw(scene({ changed: ["p=b", "p=c"] }));
+    expect(ctx.fillRect).toHaveBeenCalledTimes(3 + 3 + 2);
+    const bars = ctx.fillRect.mock.calls.filter((call) => call[0] === 0);
+    expect(bars).toEqual([
+      [0, 40 + BAND_GAP, BAND_GUTTER - 3, 40],
+      [0, 2 * (40 + BAND_GAP), BAND_GUTTER - 3, 40],
+    ]);
   });
 
   it("hatches files with deleted rows and outlines the focused band", () => {
@@ -166,7 +244,7 @@ describe("TimelapseRenderer", () => {
     renderer.draw(scene());
     expect(ctx.clip).toHaveBeenCalledTimes(1);
     const hatchClip = ctx.rect.mock.calls[0] as number[];
-    const file2 = 200 / 3;
+    const file2 = 40;
     expect(hatchClip[3]).toBeCloseTo((file2 - 1) * 0.5, 1);
     expect(ctx.strokeRect).toHaveBeenCalledTimes(1);
   });
@@ -203,9 +281,10 @@ describe("TimelapseRenderer", () => {
   it("maps points to files and partitions", () => {
     const { renderer } = make();
     renderer.draw(scene());
-    expect(renderer.fileAt(5, 5)?.file[0]).toBe(2);
-    expect(renderer.fileAt(5, 5000)).toBeNull();
-    expect(renderer.partitionAt(100)).toBe("p=b");
+    expect(renderer.fileAt(BAND_GUTTER + 5, 5)?.file[0]).toBe(2);
+    expect(renderer.fileAt(2, 5)).toBeNull();
+    expect(renderer.fileAt(BAND_GUTTER + 5, 5000)).toBeNull();
+    expect(renderer.partitionAt(60)).toBe("p=b");
     expect(renderer.partitionAt(-5)).toBeNull();
   });
 });

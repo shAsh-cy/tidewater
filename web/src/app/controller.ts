@@ -79,6 +79,11 @@ export class Controller {
     ]);
   }
 
+  /** Fetches the published evidence again, for the "Try again" action of an error panel. */
+  retry(): void {
+    void this.start();
+  }
+
   navigate(view: ViewId): void {
     this.store.update(actions.setView(view));
   }
@@ -172,7 +177,12 @@ export class Controller {
   }
 
   async #fetchDocument<K extends DocumentKind>(path: string, kind: K): Promise<Resource<DocumentOf<K>>> {
-    const failed = (reason: string): Resource<DocumentOf<K>> => ({ status: "error", path, reason });
+    const failed = (reason: string, transient = false): Resource<DocumentOf<K>> => ({
+      status: "error",
+      path,
+      reason,
+      transient,
+    });
     try {
       const [response, validators] = await Promise.all([
         this.#deps.fetch(`${this.#deps.evidenceUrl}${path}`),
@@ -181,13 +191,13 @@ export class Controller {
       // A static host answers a missing file with 404, or with the page itself as a fallback.
       const isPage = response.headers.get("content-type")?.includes("text/html") ?? false;
       if (response.status === 404 || isPage) return missing(path);
-      if (!response.ok) return failed(`The server answered with status ${response.status}.`);
+      if (!response.ok) return failed(`The server answered with status ${response.status}.`, true);
       const result = parseDocument(await response.text(), validators);
       if (!result.ok) return failed(result.reason);
       if (result.doc.kind !== kind) return failed(`Expected a ${kind} document, found ${result.doc.kind}.`);
       return ready(result.doc as DocumentOf<K>);
     } catch (error) {
-      return failed(`The file could not be fetched (${errorText(error)}).`);
+      return failed(`The file could not be fetched (${errorText(error)}).`, true);
     }
   }
 }

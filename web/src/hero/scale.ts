@@ -22,12 +22,13 @@ export function sizeClass(bytes: number, targetBytes: number): SizeClass {
   return SIZE_CLASSES.find((c) => ratio < c.below)?.id ?? "over";
 }
 
-export function sizeColor(palette: Palette, id: SizeClass): string {
-  const colors: Record<SizeClass, string> = {
-    tiny: palette.sizeTiny,
-    small: palette.sizeSmall,
-    near: palette.sizeNear,
-    over: palette.sizeOver,
+/** Fill for a size class. Partitions that are not highlighted use the muted set. */
+export function sizeColor(palette: Palette, id: SizeClass, muted = false): string {
+  const colors: Record<SizeClass, readonly [string, string]> = {
+    tiny: [palette.sizeTiny, palette.sizeTinyMuted],
+    small: [palette.sizeSmall, palette.sizeSmallMuted],
+    near: [palette.sizeNear, palette.sizeNearMuted],
+    over: [palette.sizeOver, palette.sizeOverMuted],
   };
-  return colors[id];
+  return colors[id][muted ? 1 : 0];
 }

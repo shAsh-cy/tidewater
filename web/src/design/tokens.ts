@@ -19,6 +19,11 @@ export interface Palette {
   readonly sizeSmall: string;
   readonly sizeNear: string;
   readonly sizeOver: string;
+  /** The same four classes for partitions that are not highlighted: same order, less color. */
+  readonly sizeTinyMuted: string;
+  readonly sizeSmallMuted: string;
+  readonly sizeNearMuted: string;
+  readonly sizeOverMuted: string;
   readonly hatchDark: string;
   readonly hatchLight: string;
   readonly good: string;
@@ -43,10 +48,14 @@ export const palettes: Readonly<Record<Theme, Palette>> = {
     accent: "#1757ac",
     accentText: "#ffffff",
     focus: "#1757ac",
-    sizeTiny: "#84b9f3",
-    sizeSmall: "#338ced",
-    sizeNear: "#1b64be",
-    sizeOver: "#0e3d7e",
+    sizeTiny: "#3684dc",
+    sizeSmall: "#1f6fd0",
+    sizeNear: "#124f9f",
+    sizeOver: "#0a2f66",
+    sizeTinyMuted: "#76879f",
+    sizeSmallMuted: "#62748c",
+    sizeNearMuted: "#475970",
+    sizeOverMuted: "#2e3c4f",
     hatchDark: "#0a1a2f",
     hatchLight: "#ffffff",
     good: "#007a14",
@@ -69,10 +78,14 @@ export const palettes: Readonly<Record<Theme, Palette>> = {
     accent: "#84b9f3",
     accentText: "#0a1a2f",
     focus: "#9dc8f7",
-    sizeTiny: "#1757ac",
-    sizeSmall: "#338ced",
+    sizeTiny: "#3d8fe8",
+    sizeSmall: "#6aabf1",
     sizeNear: "#9dc8f7",
-    sizeOver: "#e2effe",
+    sizeOver: "#cfe4fd",
+    sizeTinyMuted: "#647489",
+    sizeSmallMuted: "#7a8a9f",
+    sizeNearMuted: "#929fb2",
+    sizeOverMuted: "#adb7c4",
     hatchDark: "#0a1a2f",
     hatchLight: "#ffffff",
     good: "#2fc24a",

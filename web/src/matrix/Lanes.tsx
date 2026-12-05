@@ -1,14 +1,13 @@
-// Three lanes (writer, maintainer, storage) on a shared step axis, drawn as SVG at a fixed scale.
-// On narrow screens the drawing scrolls sideways under fixed lane labels.
+// Three lanes (writer, maintainer, storage) on a shared step axis. Every step is one column, a
+// button holding one cell per lane and its step number, so the axis can never drift from the marks.
+// Columns share the full width; when there are more steps than fit, the lanes scroll sideways.
 import { narrate, stepSucceeded } from "../format/narrate";
 import type { Step } from "../generated/report";
 
 const LANES: readonly Step["lane"][] = ["writer", "maintainer", "storage"];
-const COLUMN = 40;
-const ROW = 36;
-const AXIS = 28;
-const PAD = 8;
 const FAILED = new Set(["failed", "crashed", "safety-abort"]);
+/** More steps than this may not fit a phone screen, so the scroll hint is shown. */
+const STEPS_THAT_FIT = 11;
 
 export type MarkerKind = "violation" | "done" | "failed" | "declined";
 
@@ -18,22 +17,34 @@ export function markerKind(step: Step): MarkerKind {
   return FAILED.has(step.outcome) ? "failed" : "declined";
 }
 
-function Marker({ kind, cx, cy }: { kind: MarkerKind; cx: number; cy: number }) {
-  if (kind === "violation") {
-    return (
-      <>
-        <circle className="lanes__mark lanes__mark--violation" cx={cx} cy={cy} r="11" />
-        <text className="lanes__bang" x={cx} y={cy + 4.5} textAnchor="middle">
+function Marker({ kind }: { kind: MarkerKind }) {
+  return (
+    <svg className="lanes__marker" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+      {kind === "failed" ? (
+        <rect className="lanes__mark lanes__mark--failed" x="4" y="4" width="12" height="12" />
+      ) : (
+        <circle
+          className={`lanes__mark lanes__mark--${kind}`}
+          cx="10"
+          cy="10"
+          r={kind === "violation" ? 9 : 6}
+        />
+      )}
+      {kind === "violation" ? (
+        <text className="lanes__bang" x="10" y="14.5" textAnchor="middle">
           !
         </text>
-      </>
-    );
-  }
-  if (kind === "failed") {
-    return <rect className="lanes__mark lanes__mark--failed" x={cx - 7} y={cy - 7} width="14" height="14" />;
-  }
-  return <circle className={`lanes__mark lanes__mark--${kind}`} cx={cx} cy={cy} r="7" />;
+      ) : null}
+    </svg>
+  );
 }
+
+const LEGEND: readonly (readonly [MarkerKind, string])[] = [
+  ["done", "committed or ok"],
+  ["declined", "classified refusal (conflict, validation, nothing to do)"],
+  ["failed", "failed, crashed or aborted (drawn as a square)"],
+  ["violation", "invariant violated"],
+];
 
 interface LanesProps {
   readonly steps: readonly Step[];
@@ -42,16 +53,10 @@ interface LanesProps {
 }
 
 export function Lanes({ steps, selected, onSelect }: LanesProps) {
-  const width = steps.length * COLUMN + PAD * 2;
-  const height = LANES.length * ROW + AXIS;
-  const selectedX =
-    PAD +
-    Math.max(
-      0,
-      steps.findIndex((s) => s.index === selected),
-    ) *
-      COLUMN +
-    COLUMN / 2;
+  const position = Math.max(
+    0,
+    steps.findIndex((s) => s.index === selected),
+  );
   return (
     <div className="lanes">
       <div className="lanes__labels" aria-hidden="true">
@@ -62,94 +67,53 @@ export function Lanes({ steps, selected, onSelect }: LanesProps) {
       </div>
       <div
         className="lanes__scroll"
-        tabIndex={0}
         role="group"
-        aria-label="Step lanes. Scroll sideways for more steps."
+        aria-label="Steps by lane. The step list below has the same content as text."
         ref={(element) => {
-          // Keeps the selected step in view when the lanes are wider than the screen.
-          if (element) element.scrollLeft = selectedX - element.clientWidth / 2;
+          // Keeps the selected step in view when there are more steps than fit the width.
+          if (element) {
+            element.scrollLeft =
+              ((position + 0.5) / steps.length) * element.scrollWidth - element.clientWidth / 2;
+          }
         }}
       >
-        <svg
-          width={width}
-          height={height}
-          viewBox={`0 0 ${width} ${height}`}
-          role="img"
-          aria-label="Writer, maintainer and storage steps on a shared step axis. The step list below has the same content as text."
-        >
-          {LANES.map((lane, row) => (
-            <rect
-              key={lane}
-              className="lanes__row"
-              x="0"
-              y={row * ROW + 2}
-              width={width}
-              height={ROW - 4}
-              rx="4"
-            />
-          ))}
-          {steps.map((step, column) => {
-            const cx = PAD + column * COLUMN + COLUMN / 2;
-            const cy = LANES.indexOf(step.lane) * ROW + ROW / 2;
-            const kind = markerKind(step);
-            const isSelected = step.index === selected;
-            return (
-              <g
-                key={step.index}
+        <ol className="lanes__track">
+          {steps.map((step) => (
+            <li key={step.index} className="lanes__col">
+              <button
+                type="button"
                 className="lanes__step"
+                aria-pressed={step.index === selected}
+                aria-label={`Step ${step.index}, ${step.lane}: ${narrate(step)}`}
+                title={narrate(step)}
                 onClick={() => {
                   onSelect(step.index);
                 }}
               >
-                <title>{narrate(step)}</title>
-                {isSelected ? (
-                  <rect
-                    className="lanes__selected"
-                    x={cx - COLUMN / 2 + 2}
-                    y="0"
-                    width={COLUMN - 4}
-                    height={height}
-                    rx="4"
-                  />
-                ) : null}
-                <rect className="lanes__hit" x={cx - COLUMN / 2} y="0" width={COLUMN} height={height} />
-                <Marker kind={kind} cx={cx} cy={cy} />
-                <text className="lanes__tick" x={cx} y={height - 9} textAnchor="middle">
-                  {step.index}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
+                {LANES.map((lane) => (
+                  <span key={lane} className="lanes__cell">
+                    {lane === step.lane ? <Marker kind={markerKind(step)} /> : null}
+                  </span>
+                ))}
+                <span className="lanes__tick">{step.index}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
       </div>
+      {steps.length > STEPS_THAT_FIT ? (
+        <p className="lanes__hint">
+          {steps.length} steps. If they do not all fit, the lanes scroll sideways and follow the selected
+          step.
+        </p>
+      ) : null}
       <ul className="lanes__legend">
-        <li>
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <circle className="lanes__mark lanes__mark--done" cx="8" cy="8" r="6" />
-          </svg>
-          committed or ok
-        </li>
-        <li>
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <circle className="lanes__mark lanes__mark--declined" cx="8" cy="8" r="6" />
-          </svg>
-          classified refusal (conflict, validation, nothing to do)
-        </li>
-        <li>
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <rect className="lanes__mark lanes__mark--failed" x="2" y="2" width="12" height="12" />
-          </svg>
-          failed, crashed or aborted
-        </li>
-        <li>
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <circle className="lanes__mark lanes__mark--violation" cx="8" cy="8" r="7" />
-            <text className="lanes__bang" x="8" y="12" textAnchor="middle">
-              !
-            </text>
-          </svg>
-          invariant violated
-        </li>
+        {LEGEND.map(([kind, label]) => (
+          <li key={kind}>
+            <Marker kind={kind} />
+            {label}
+          </li>
+        ))}
       </ul>
     </div>
   );

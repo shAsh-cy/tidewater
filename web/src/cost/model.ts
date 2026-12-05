@@ -1,6 +1,6 @@
 // Client-side cost arithmetic: request dollars and the what-if payback model.
 // The model is stated in the view next to its result and in docs/adr/0061-web-what-if-model.md.
-import type { Cost, CostOperation, PriceTable, Requests } from "../generated/report";
+import type { Benchmarks, Cost, CostOperation, PriceTable, Requests } from "../generated/report";
 import type { CostMeasure } from "../state/store";
 
 export const TARGET_SIZES_MB: readonly number[] = [8, 16, 32, 64, 128, 256, 512, 1024];
@@ -22,15 +22,46 @@ export function measureValue(requests: Requests, measure: CostMeasure, table: Pr
 export interface Baseline {
   /** Bytes the measured compaction rewrote. */
   readonly rewrittenBytes: number;
-  /** Input file count, estimated from the measured Class B requests. */
   readonly filesBefore: number;
+  /**
+   * Where filesBefore comes from: recorded in the engine comparison of the benchmarks document
+   * for this same run, or estimated from the measured Class B requests.
+   */
+  readonly source: "recorded" | "estimated";
+  /** Output file count of the run as it happened, when the engine comparison records it. */
+  readonly recordedFilesAfter: number | null;
 }
 
-/** Derives the starting table shape from a measured compaction. */
-export function baselineFrom(operation: CostOperation, coefficients: Cost["coefficients"]): Baseline {
+/**
+ * Derives the starting table shape from a measured compaction. The cost document does not carry
+ * file counts. The engine comparison does, and a row of it is the same run as the operation when
+ * its rewritten bytes and its Class B requests both equal the measured ones; then its counts are
+ * used. Otherwise the count is estimated from the Class B requests.
+ */
+export function baselineFrom(
+  operation: CostOperation,
+  coefficients: Cost["coefficients"],
+  benchmarks: Benchmarks | null = null,
+): Baseline {
+  const rewrittenBytes = operation.measured.bytes_written;
+  const sameRun = benchmarks?.engines.find(
+    (e) =>
+      e.status === "ran" &&
+      e.data_files_before !== undefined &&
+      e.bytes_rewritten === rewrittenBytes &&
+      e.class_b === operation.measured.class_b,
+  );
+  if (sameRun?.data_files_before !== undefined) {
+    return {
+      rewrittenBytes,
+      filesBefore: sameRun.data_files_before,
+      source: "recorded",
+      recordedFilesAfter: sameRun.data_files_after ?? null,
+    };
+  }
   const perFile = coefficients.requests_per_file_read;
   const filesBefore = perFile > 0 ? Math.max(1, Math.round(operation.measured.class_b / perFile)) : 1;
-  return { rewrittenBytes: operation.measured.bytes_written, filesBefore };
+  return { rewrittenBytes, filesBefore, source: "estimated", recordedFilesAfter: null };
 }
 
 export interface WhatIf {
@@ -92,15 +123,23 @@ export interface Curve {
 }
 
 const MS_PER_DAY = 86_400_000;
-const MIN_HORIZON_DAYS = 1 / 24;
-const MAX_HORIZON_DAYS = 3650;
+const MINUTE = 1 / 1440;
+const HOUR = 1 / 24;
 
-/** Axis ranges for the payback chart: two and a half times the payback time, between an hour and ten years. */
+/** Horizons the chart may use, in days, chosen so the middle tick is a round duration too. */
+const HORIZONS_DAYS: readonly number[] = [
+  ...[2, 4, 10, 20, 30].map((m) => m * MINUTE),
+  ...[1, 2, 4, 6, 12].map((h) => h * HOUR),
+  ...[1, 2, 4, 10, 20, 30, 60, 120, 180, 360, 730, 1460, 3650],
+];
+
+/**
+ * Axis ranges for the payback chart. The horizon is the first round duration that is at least
+ * twice the payback time, so the crossing sits in the left half and every tick is a round value.
+ */
 export function paybackCurve(result: WhatIf): Curve {
-  const horizonDays =
-    result.paybackDays === null
-      ? 30
-      : Math.min(MAX_HORIZON_DAYS, Math.max(MIN_HORIZON_DAYS, result.paybackDays * 2.5));
+  const wanted = result.paybackDays === null ? 30 : result.paybackDays * 2;
+  const horizonDays = HORIZONS_DAYS.find((d) => d >= wanted) ?? HORIZONS_DAYS.at(-1) ?? 3650;
   const savedAtHorizon = result.savedDollarsPerDay * horizonDays;
   return {
     horizonDays,

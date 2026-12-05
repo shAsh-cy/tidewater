@@ -1,12 +1,14 @@
 // Draws one frame of the table time-lapse on a canvas. A plain class: React only owns its lifecycle.
-import type { Palette } from "../design/tokens";
+import { contrast, type Palette } from "../design/tokens";
 import type { FileBox, PartitionState } from "../generated/report";
-import { hitTest, layoutBands, type BandLayout, type FileRect, type Rect } from "./layout";
+import { BAND_GUTTER, hitTest, layoutBands, type BandLayout, type FileRect, type Rect } from "./layout";
 import { sizeClass, sizeColor } from "./scale";
 
 export interface Scene {
   readonly partitions: readonly PartitionState[];
   readonly focus: string | null;
+  /** Partitions the current frame changed; each gets a mark in the gutter. */
+  readonly changed: readonly string[];
   readonly hoverFileId: number | null;
   readonly targetBytes: number;
   readonly maxBytes: number;
@@ -31,14 +33,37 @@ export type DrawContext = Pick<
   | "fillStyle"
   | "strokeStyle"
   | "lineWidth"
-  | "globalAlpha"
 >;
 
 export const FIRST_FRAME_MARK = "tidewater:hero-first-frame";
 
-const QUIET_ALPHA = 0.38;
 const HATCH_SPACING = 6;
 const MIN_HATCH_SIDE = 5;
+
+interface HatchLines {
+  readonly width: number;
+  /** Line color and its sideways shift in CSS pixels. */
+  readonly colors: readonly (readonly [string, number])[];
+}
+
+/**
+ * The highlighted band hatches with a dark and a light line, which shows on every fill. Muted
+ * bands use one thinner line, the one with more contrast against the fill, so their hatch does
+ * not outweigh the highlighted band.
+ */
+export function hatchLines(palette: Palette, fill: string, muted: boolean): HatchLines {
+  if (!muted) {
+    return {
+      width: 1.5,
+      colors: [
+        [palette.hatchDark, 0],
+        [palette.hatchLight, 1.5],
+      ],
+    };
+  }
+  const dark = contrast(palette.hatchDark, fill) >= contrast(palette.hatchLight, fill);
+  return { width: 1, colors: [[dark ? palette.hatchDark : palette.hatchLight, 0]] };
+}
 
 export class TimelapseRenderer {
   readonly #ctx: DrawContext;
@@ -87,17 +112,19 @@ export class TimelapseRenderer {
     const ctx = this.#ctx;
     const { palette } = scene;
     const focused = band.partition === scene.focus;
-    ctx.globalAlpha = 1;
     ctx.fillStyle = palette.surfaceRaised;
     ctx.fillRect(band.band.x, band.band.y, band.band.w, band.band.h);
-    ctx.globalAlpha = focused ? 1 : QUIET_ALPHA;
+    if (scene.changed.includes(band.partition)) {
+      ctx.fillStyle = palette.accent;
+      ctx.fillRect(0, band.band.y, BAND_GUTTER - 3, band.band.h);
+    }
     for (const file of band.files) {
       const inner = inset(file);
-      ctx.fillStyle = sizeColor(palette, sizeClass(file.file[1], scene.targetBytes));
+      const fill = sizeColor(palette, sizeClass(file.file[1], scene.targetBytes), !focused);
+      ctx.fillStyle = fill;
       ctx.fillRect(inner.x, inner.y, inner.w, inner.h);
-      if (file.file[3] > 0) this.#hatch(inner, file.file, palette);
+      if (file.file[3] > 0) this.#hatch(inner, file.file, hatchLines(palette, fill, !focused));
     }
-    ctx.globalAlpha = 1;
     if (focused) {
       ctx.strokeStyle = palette.text;
       ctx.lineWidth = 2;
@@ -108,7 +135,7 @@ export class TimelapseRenderer {
   }
 
   // Hatches the bottom share of a file that equals its share of deleted rows.
-  #hatch(rect: Rect, file: FileBox, palette: Palette): void {
+  #hatch(rect: Rect, file: FileBox, lines: HatchLines): void {
     if (rect.w < MIN_HATCH_SIDE || rect.h < MIN_HATCH_SIDE) return;
     const ctx = this.#ctx;
     const share = Math.min(1, file[3] / Math.max(1, file[2]));
@@ -117,11 +144,8 @@ export class TimelapseRenderer {
     ctx.beginPath();
     ctx.rect(rect.x, top, rect.w, rect.y + rect.h - top);
     ctx.clip();
-    ctx.lineWidth = 1.5;
-    for (const [color, shift] of [
-      [palette.hatchDark, 0],
-      [palette.hatchLight, 1.5],
-    ] as const) {
+    ctx.lineWidth = lines.width;
+    for (const [color, shift] of lines.colors) {
       ctx.strokeStyle = color;
       ctx.beginPath();
       for (let d = -rect.h; d < rect.w; d += HATCH_SPACING) {

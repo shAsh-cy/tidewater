@@ -17,7 +17,13 @@ export type Resource<T> =
   | { readonly status: "ready"; readonly data: T }
   /** The file does not exist: evidence not generated yet, or not part of a dropped report. */
   | { readonly status: "missing"; readonly path: string }
-  | { readonly status: "error"; readonly path: string; readonly reason: string };
+  | {
+      readonly status: "error";
+      readonly path: string;
+      readonly reason: string;
+      /** True when fetching again could succeed: a network or server failure, not a bad document. */
+      readonly transient?: boolean;
+    };
 
 export interface TopLevel {
   readonly summary: Resource<Summary>;

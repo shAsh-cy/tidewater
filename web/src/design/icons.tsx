@@ -13,7 +13,8 @@ export type IconName =
   | "moon"
   | "file"
   | "back"
-  | "info";
+  | "info"
+  | "partial";
 
 const PATHS: Readonly<Record<IconName, string>> = {
   check: "M3 8.5l3.2 3.2L13 4.8",
@@ -29,6 +30,7 @@ const PATHS: Readonly<Record<IconName, string>> = {
   file: "M4 1.5h5l3 3v10H4zM9 1.5v3h3",
   back: "M7 3L2 8l5 5M2 8h12",
   info: "M8 2a6 6 0 100 12A6 6 0 008 2zM8 7.2v4M8 4.8v.2",
+  partial: "M8 2a6 6 0 100 12A6 6 0 008 2zM8 2v12M10.5 2.6v10.8M12.8 4.4v7.2",
 };
 
 export function Icon({ name }: { name: IconName }) {

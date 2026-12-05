@@ -3,11 +3,10 @@ import { useContext, useEffect, useRef } from "react";
 import { useController } from "../app/controller";
 import { palettes } from "../design/tokens";
 import { formatBytes, plural } from "../format/format";
-import { stepLabel } from "../format/narrate";
 import type { Scenario } from "../generated/report";
 import { heroFocus, heroFrame } from "../state/selectors";
 import { StoreContext, useStore } from "../state/store";
-import { maxPartitionBytes } from "./layout";
+import { changedPartitions, maxPartitionBytes } from "./layout";
 import { FIRST_FRAME_MARK, TimelapseRenderer } from "./TimelapseRenderer";
 
 export function HeroCanvas({ scenario }: { scenario: Scenario }) {
@@ -15,6 +14,7 @@ export function HeroCanvas({ scenario }: { scenario: Scenario }) {
   const store = useContext(StoreContext);
   const controller = useController();
   const frame = useStore(heroFrame);
+  const index = useStore((s) => s.hero.frame);
 
   // Reason: the canvas renderer, its resize observer and pointer listeners live outside React.
   useEffect(() => {
@@ -35,6 +35,7 @@ export function HeroCanvas({ scenario }: { scenario: Scenario }) {
       renderer.draw({
         partitions: current.partitions,
         focus: heroFocus(state),
+        changed: changedPartitions(scenario, state.hero.frame),
         hoverFileId: state.hero.hover?.file[0] ?? null,
         targetBytes: scenario.target_file_size_bytes,
         maxBytes,
@@ -83,7 +84,7 @@ export function HeroCanvas({ scenario }: { scenario: Scenario }) {
   }, [scenario, store, controller]);
 
   const label = frame
-    ? `Table state at ${stepLabel(frame.step).toLowerCase()}: ${plural(frame.totals.data_files, "data file")}, ${formatBytes(frame.totals.bytes)}, in ${plural(frame.partitions.length, "partition")}. The side panel and the narration below carry the same information as text.`
+    ? `Table state at frame ${index + 1} of ${scenario.frames.length}: ${plural(frame.totals.data_files, "data file")}, ${formatBytes(frame.totals.bytes)}, in ${plural(frame.partitions.length, "partition")}. The side panel, the file list in it and the narration below carry the same information as text.`
     : "Table state";
   return (
     <div className="hero__canvas-box">

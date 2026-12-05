@@ -115,27 +115,62 @@ it("ties a tooltip to its anchor", () => {
   expect(screen.getByText("Evidence").getAttribute("tabindex")).toBe("0");
 });
 
-it("renders a table whose cells repeat their column header for the stacked layout", () => {
+interface FileRow {
+  readonly name: string;
+  readonly size: number;
+  readonly rows: number;
+}
+
+const FILE_ROWS: readonly FileRow[] = [
+  { name: "a.parquet", size: 10, rows: 3 },
+  { name: "b.parquet", size: 20, rows: 4 },
+];
+
+it("renders a table whose cells repeat their column label for the stacked layout", () => {
   render(
     <DataTable
       caption="Files"
       columns={[
-        { key: "name", header: "Name", rowHeader: true, cell: (r: { name: string; size: number }) => r.name },
-        { key: "size", header: "Size", numeric: true, cell: (r) => `${r.size} B` },
+        { key: "name", header: "Name", rowHeader: true, cell: (r: FileRow) => r.name },
+        { key: "size", header: "Size on disk", cardLabel: "Size", numeric: true, cell: (r) => `${r.size} B` },
       ]}
-      rows={[
-        { name: "a.parquet", size: 10 },
-        { name: "b.parquet", size: 20 },
-      ]}
+      rows={FILE_ROWS}
       rowKey={(r) => r.name}
     />,
   );
   const table = screen.getByRole("table", { name: "Files" });
   expect(within(table).getAllByRole("row")).toHaveLength(3);
-  expect(within(table).getByRole("rowheader", { name: "a.parquet" }).getAttribute("data-label")).toBe("Name");
+  // The row header is the card title on narrow screens, so it repeats no label.
+  expect(within(table).getByRole("rowheader", { name: "a.parquet" }).hasAttribute("data-label")).toBe(false);
+  expect(within(table).getByRole("columnheader", { name: "Size on disk" })).toBeTruthy();
   const cell = within(table).getByRole("cell", { name: "20 B" });
   expect(cell.getAttribute("data-label")).toBe("Size");
   expect(cell.className).toContain("tw-table__num");
+  expect(within(table).queryByRole("checkbox")).toBeNull();
+});
+
+it("folds detail columns behind one checkbox per row", async () => {
+  render(
+    <DataTable
+      caption="Files"
+      columns={[
+        { key: "name", header: "Name", rowHeader: true, cell: (r: FileRow) => r.name },
+        { key: "size", header: "Size", cell: (r) => `${r.size} B` },
+        { key: "rows", header: "Rows", detail: true, cell: (r) => `${r.rows} rows` },
+      ]}
+      rows={FILE_ROWS}
+      rowKey={(r) => r.name}
+    />,
+  );
+  const boxes = screen.getAllByRole<HTMLInputElement>("checkbox", { name: "All values" });
+  expect(boxes).toHaveLength(2);
+  expect(screen.getByRole("cell", { name: "3 rows" }).className).toContain("tw-table__detail");
+  expect(screen.getByRole("cell", { name: "10 B" }).className).not.toContain("tw-table__detail");
+  const first = boxes[0];
+  if (!first) throw new Error("no checkbox");
+  await userEvent.click(first);
+  expect(boxes.map((b) => b.checked)).toEqual([true, false]);
+  expect(first.closest("tr")?.contains(screen.getByRole("cell", { name: "3 rows" }))).toBe(true);
 });
 
 it("announces state panels by kind", () => {

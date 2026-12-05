@@ -1,7 +1,8 @@
 // Turns a resource's load state into the designed loading, empty and error panels.
 import type { ReactNode } from "react";
 import type { Resource } from "../data/dataset";
-import { StatePanel } from "../design/components";
+import { useController } from "../app/controller";
+import { Button, StatePanel } from "../design/components";
 import { isUserReport } from "../state/selectors";
 import { useStore } from "../state/store";
 
@@ -15,6 +16,7 @@ interface ResourceGateProps<T> {
 
 export function ResourceGate<T>({ resource, what, children }: ResourceGateProps<T>) {
   const user = useStore(isUserReport);
+  const controller = useController();
   if (resource?.status === "ready") return <>{children(resource.data)}</>;
   if (resource?.status === "error") {
     return (
@@ -23,13 +25,27 @@ export function ResourceGate<T>({ resource, what, children }: ResourceGateProps<
         <p className="tw-muted">
           File: <code>{resource.path}</code>
         </p>
+        {resource.transient ? (
+          <Button
+            onClick={() => {
+              controller.retry();
+            }}
+          >
+            Try again
+          </Button>
+        ) : (
+          <p>
+            The file itself is at fault, so loading it again will not help. Regenerate it with{" "}
+            <code>make report</code>, or open another report file.
+          </p>
+        )}
       </StatePanel>
     );
   }
   if (user) {
     return (
       <StatePanel kind="empty" title={`Your report has no ${what}`}>
-        <p>Drop a bundle that contains one, or go back to the published evidence.</p>
+        <p>Open a bundle that contains one, or use "Back to published evidence" at the top of the page.</p>
       </StatePanel>
     );
   }
@@ -44,4 +60,53 @@ export function ResourceGate<T>({ resource, what, children }: ResourceGateProps<
     );
   }
   return <StatePanel kind="loading" title={`Loading the ${what}`} />;
+}
+
+interface SectionStatusProps<T> {
+  readonly resource: Resource<T>;
+  readonly id: string;
+  readonly title: string;
+  /** What the resource is, in lower case, for example "soak run". */
+  readonly what: string;
+  readonly intro?: string;
+  readonly className?: string;
+  readonly children: (data: T) => ReactNode;
+}
+
+/**
+ * A secondary section of a view. Its heading stays in place while the file loads, is absent or
+ * fails, with one line saying which, so the page neither jumps nor drops a section silently.
+ * A dropped report that does not contain the document shows no section.
+ */
+export function SectionStatus<T>({
+  resource,
+  id,
+  title,
+  what,
+  intro,
+  className,
+  children,
+}: SectionStatusProps<T>) {
+  const user = useStore(isUserReport);
+  if (user && resource.status === "missing") return null;
+  const status =
+    resource.status === "loading"
+      ? `Loading the ${what}`
+      : resource.status === "missing"
+        ? `No ${what} has been generated yet. Run make report to write evidence/${resource.path}.`
+        : resource.status === "error"
+          ? `The ${what} could not be shown: ${resource.reason}`
+          : null;
+  return (
+    <section className={className} aria-labelledby={id}>
+      <h3 id={id}>{title}</h3>
+      {intro ? <p className="tw-muted">{intro}</p> : null}
+      {resource.status === "ready" ? children(resource.data) : null}
+      {status === null ? null : (
+        <p className="tw-muted" role="status">
+          {status}
+        </p>
+      )}
+    </section>
+  );
 }

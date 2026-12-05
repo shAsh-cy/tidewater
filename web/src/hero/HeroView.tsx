@@ -3,13 +3,15 @@ import { useId, useMemo } from "react";
 import { useController } from "../app/controller";
 import { readyData } from "../data/dataset";
 import { Badge, Button, Slider, StatePanel } from "../design/components";
+import { Icon } from "../design/icons";
 import { formatBytes, formatCount, formatDuration, formatPercent, plural } from "../format/format";
-import { narrate } from "../format/narrate";
-import type { Frame, Scenario } from "../generated/report";
+import { narrate, snapshotNote } from "../format/narrate";
+import type { Frame, PartitionState, Scenario } from "../generated/report";
 import { ResourceGate } from "../shell/ResourceGate";
 import { activeData, heroFocus, heroFrame, heroResource } from "../state/selectors";
 import { useStore } from "../state/store";
 import { HeroCanvas } from "./HeroCanvas";
+import { changedPartitions } from "./layout";
 import { SIZE_CLASSES } from "./scale";
 
 function ScenarioPicker() {
@@ -19,21 +21,28 @@ function ScenarioPicker() {
   const matrix = useStore((s) => activeData(s).matrix);
   const loaded = useStore((s) => activeData(s).scenarios);
   const user = useStore((s) => s.user !== null);
+  const resource = useStore(heroResource);
+  // The picker names the scenario on screen, which is the file's own name when the two differ.
+  const shown = readyData(resource)?.name ?? selected;
   const names = useMemo(() => {
     const listed = user ? [] : (readyData(matrix)?.scenarios.map((s) => s.name) ?? []);
-    return [...new Set([...listed, ...Object.keys(loaded), selected])];
-  }, [matrix, loaded, selected, user]);
+    return [...new Set([...listed, ...Object.keys(loaded), shown])];
+  }, [matrix, loaded, shown, user]);
+  const absent = resource === undefined ? user : resource.status === "missing";
+  const options = names.length <= 1 && absent ? [] : names;
   return (
     <div className="hero__picker">
       <label htmlFor={id}>Scenario</label>
       <select
         id={id}
-        value={selected}
+        value={options.length === 0 ? "" : shown}
+        disabled={options.length === 0}
         onChange={(event) => {
           controller.selectScenario(event.currentTarget.value);
         }}
       >
-        {names.map((name) => (
+        {options.length === 0 ? <option value="">none available</option> : null}
+        {options.map((name) => (
           <option key={name} value={name}>
             {name}
           </option>
@@ -54,7 +63,7 @@ function PartitionName({ name }: { name: string }) {
   );
 }
 
-function PartitionLabels({ frame }: { frame: Frame }) {
+function PartitionLabels({ frame, changed }: { frame: Frame; changed: readonly string[] }) {
   const controller = useController();
   const focus = useStore(heroFocus);
   return (
@@ -71,10 +80,32 @@ function PartitionLabels({ frame }: { frame: Frame }) {
           }}
         >
           <PartitionName name={p.partition} />
-          <span className="hero__label-count">{plural(p.files.length, "file")}</span>
+          {changed.includes(p.partition) ? (
+            <span className="tw-visually-hidden">, changed in this frame</span>
+          ) : null}
+          <span className="hero__label-count">
+            {formatCount(p.files.length)}
+            <span className="hero__label-unit"> {p.files.length === 1 ? "file" : "files"}</span>
+          </span>
         </button>
       ))}
     </div>
+  );
+}
+
+function Swatches({ muted }: { muted: boolean }) {
+  return (
+    <>
+      {SIZE_CLASSES.map((c) => (
+        <li key={c.id}>
+          <span
+            className={`hero__swatch hero__swatch--${c.id}${muted ? " hero__swatch--muted" : ""}`}
+            aria-hidden="true"
+          />
+          {c.label}
+        </li>
+      ))}
+    </>
   );
 }
 
@@ -88,15 +119,21 @@ function Legend({ scenario }: { scenario: Scenario }) {
         </span>
       </p>
       <ul>
-        {SIZE_CLASSES.map((c) => (
-          <li key={c.id}>
-            <span className={`hero__swatch hero__swatch--${c.id}`} aria-hidden="true" />
-            {c.label}
-          </li>
-        ))}
+        <li className="hero__legend-group">Highlighted partition:</li>
+        <Swatches muted={false} />
+      </ul>
+      <ul>
+        <li className="hero__legend-group">Other partitions, shown muted:</li>
+        <Swatches muted />
+      </ul>
+      <ul>
         <li>
           <span className="hero__swatch hero__swatch--hatch" aria-hidden="true" />
           hatched share: rows removed by delete files
+        </li>
+        <li>
+          <span className="hero__swatch hero__swatch--changed" aria-hidden="true" />
+          bar at the left edge: this frame changed the partition
         </li>
       </ul>
       <HoverDetails />
@@ -110,8 +147,47 @@ function HoverDetails() {
     <p className="hero__hover">
       {hover
         ? `File ${hover.file[0]} in ${hover.partition}: ${formatBytes(hover.file[1])}, ${plural(hover.file[2], "row")}, ${formatPercent(hover.file[3] / Math.max(1, hover.file[2]))} of rows removed by ${plural(hover.file[4], "delete file")}.`
-        : "Point at a file in the picture for its size and delete burden."}
+        : "For one file's size and delete burden, point at it in the picture or open the file list in the totals panel."}
     </p>
+  );
+}
+
+/** The same per-file details the pointer shows, as a list any keyboard or screen reader can reach. */
+function FileList({ partition }: { partition: PartitionState | undefined }) {
+  if (!partition) return null;
+  return (
+    <details className="hero__files">
+      <summary>
+        Files in {partition.partition} ({formatCount(partition.files.length)})
+      </summary>
+      <div className="hero__files-scroll">
+        <table className="hero__files-table">
+          <caption className="tw-visually-hidden">
+            Data files in the highlighted partition at this frame
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">File</th>
+              <th scope="col">Size</th>
+              <th scope="col">Rows</th>
+              <th scope="col">Rows removed by deletes</th>
+              <th scope="col">Delete files</th>
+            </tr>
+          </thead>
+          <tbody>
+            {partition.files.map((file) => (
+              <tr key={file[0]}>
+                <th scope="row">{file[0]}</th>
+                <td>{formatBytes(file[1])}</td>
+                <td>{formatCount(file[2])}</td>
+                <td>{formatPercent(file[3] / Math.max(1, file[2]))}</td>
+                <td>{formatCount(file[4])}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
   );
 }
 
@@ -142,6 +218,7 @@ function Sparkline({ scenario, frame }: { scenario: Scenario; frame: number }) {
       </svg>
       <div className="hero__spark-axis" aria-hidden="true">
         <span>frame 1</span>
+        <span>baseline: 0 files</span>
         <span>frame {scenario.frames.length}</span>
       </div>
     </figure>
@@ -177,11 +254,15 @@ function SidePanel({ scenario, frame }: { scenario: Scenario; frame: Frame }) {
         <Stat label="Class A requests" value={formatCount(t.class_a)} unit="requests" />
         <Stat label="Class B requests" value={formatCount(t.class_b)} unit="requests" />
       </dl>
+      <p className="hero__panel-note">
+        Class A: PUT, COPY, multipart and LIST requests. Class B: GET and HEAD requests.
+      </p>
       <h3>Highlighted partition</h3>
       <p className="hero__focus">
         <code>{focus ?? "none"}</code>: {plural(partition?.files.length ?? 0, "data file")},{" "}
         {formatBytes(partitionBytes)}
       </p>
+      <FileList partition={partition} />
       <Sparkline scenario={scenario} frame={index} />
     </aside>
   );
@@ -222,7 +303,7 @@ function Controls({ scenario, frame }: { scenario: Scenario; frame: Frame }) {
         />
       </div>
       <Slider
-        label="Frame (arrow keys step through snapshots)"
+        label="Frame (arrow keys step through frames)"
         hideLabel
         min={1}
         max={count}
@@ -237,10 +318,23 @@ function Controls({ scenario, frame }: { scenario: Scenario; frame: Frame }) {
   );
 }
 
+function Narration({ frame }: { frame: Frame }) {
+  const playing = useStore((s) => s.hero.playing);
+  const snapshot = snapshotNote(frame.step);
+  return (
+    <p className="hero__narration" aria-live={playing ? "off" : "polite"}>
+      {narrate(frame.step)}
+      {snapshot ? <span className="hero__narration-note"> ({snapshot})</span> : null}
+    </p>
+  );
+}
+
 function HeroReady({ scenario }: { scenario: Scenario }) {
   const frame = useStore(heroFrame);
-  const playing = useStore((s) => s.hero.playing);
+  const index = useStore((s) => s.hero.frame);
   const hasMaintenance = useMemo(() => scenario.frames.some((f) => f.step.lane === "maintainer"), [scenario]);
+  const bands = useMemo(() => Math.max(1, ...scenario.frames.map((f) => f.partitions.length)), [scenario]);
+  const changed = useMemo(() => changedPartitions(scenario, index), [scenario, index]);
   if (!frame) {
     return (
       <StatePanel kind="empty" title="This scenario has no frames">
@@ -257,22 +351,26 @@ function HeroReady({ scenario }: { scenario: Scenario }) {
         </Badge>
       </div>
       {hasMaintenance ? null : (
-        <StatePanel kind="empty" title="No maintenance ran in this scenario">
-          <p>Only writer activity is recorded, so the bands fragment and nothing heals them.</p>
-        </StatePanel>
+        <p className="hero__notice" role="status">
+          <Icon name="skipped" />
+          <span>
+            <strong>No maintenance ran in this scenario.</strong> Only writer activity is recorded, so the
+            bands fragment and nothing heals them.
+          </span>
+        </p>
       )}
       <div className="hero__stage">
-        <div className="hero__picture">
-          <PartitionLabels frame={frame} />
-          <HeroCanvas scenario={scenario} />
+        <div className="hero__main">
+          <div className="hero__picture" data-bands={Math.min(bands, 12)}>
+            <PartitionLabels frame={frame} changed={changed} />
+            <HeroCanvas scenario={scenario} />
+          </div>
+          <Narration frame={frame} />
+          <Controls scenario={scenario} frame={frame} />
+          <Legend scenario={scenario} />
         </div>
         <SidePanel scenario={scenario} frame={frame} />
       </div>
-      <p className="hero__narration" aria-live={playing ? "off" : "polite"}>
-        {narrate(frame.step)}
-      </p>
-      <Controls scenario={scenario} frame={frame} />
-      <Legend scenario={scenario} />
     </>
   );
 }

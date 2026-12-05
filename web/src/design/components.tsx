@@ -211,9 +211,16 @@ export function Tooltip({ text, children }: { text: string; children: ReactNode 
 export interface Column<R> {
   readonly key: string;
   readonly header: string;
+  /** Shorter label for the stacked cards of narrow screens. Defaults to the header. */
+  readonly cardLabel?: string;
   readonly numeric?: boolean;
-  /** Marks the cell that names the row. */
+  /** Marks the cell that names the row. It becomes the title of the card on narrow screens. */
   readonly rowHeader?: boolean;
+  /**
+   * Secondary column: on narrow screens it stays folded until the row's "All values" box is ticked.
+   * A function decides per row, for a value that matters in some rows only.
+   */
+  readonly detail?: boolean | ((row: R) => boolean);
   readonly cell: (row: R) => ReactNode;
 }
 
@@ -224,8 +231,16 @@ interface DataTableProps<R> {
   readonly rowKey: (row: R) => string;
 }
 
-/** A table that stacks into labelled cards on narrow screens (each cell repeats its column header). */
+function folded<R>(column: Column<R>, row: R): boolean {
+  return typeof column.detail === "function" ? column.detail(row) : Boolean(column.detail);
+}
+
+/**
+ * A table that stacks into one card per row on narrow screens. The row header is the card title,
+ * every other cell repeats its column label, and detail columns fold behind a checkbox per card.
+ */
 export function DataTable<R>({ caption, columns, rows, rowKey }: DataTableProps<R>) {
+  const folds = columns.some((column) => column.detail);
   return (
     <div className="tw-table-wrap">
       <table className="tw-table">
@@ -237,6 +252,7 @@ export function DataTable<R>({ caption, columns, rows, rowKey }: DataTableProps<
                 {column.header}
               </th>
             ))}
+            {folds ? <td className="tw-table__more" /> : null}
           </tr>
         </thead>
         <tbody>
@@ -244,19 +260,30 @@ export function DataTable<R>({ caption, columns, rows, rowKey }: DataTableProps<
             <tr key={rowKey(row)}>
               {columns.map((column) =>
                 column.rowHeader ? (
-                  <th key={column.key} scope="row" data-label={column.header}>
+                  <th key={column.key} scope="row">
                     <span className="tw-table__cell">{column.cell(row)}</span>
                   </th>
                 ) : (
                   <td
                     key={column.key}
-                    data-label={column.header}
-                    className={classes(column.numeric && "tw-table__num")}
+                    data-label={column.cardLabel ?? column.header}
+                    className={classes(
+                      column.numeric && "tw-table__num",
+                      folded(column, row) && "tw-table__detail",
+                    )}
                   >
                     <span className="tw-table__cell">{column.cell(row)}</span>
                   </td>
                 ),
               )}
+              {folds ? (
+                <td className="tw-table__more">
+                  <label>
+                    <input type="checkbox" />
+                    <span>All values</span>
+                  </label>
+                </td>
+              ) : null}
             </tr>
           ))}
         </tbody>

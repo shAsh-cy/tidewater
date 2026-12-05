@@ -19,20 +19,21 @@ import {
   formatPercent,
   NOT_AVAILABLE,
   orNotAvailable,
+  plural,
 } from "../format/format";
-import type { Cost, CostOperation, PriceTable, Requests } from "../generated/report";
-import { ResourceGate } from "../shell/ResourceGate";
+import type { Benchmarks, Cost, CostOperation, PriceTable, Requests } from "../generated/report";
+import { ResourceGate, SectionStatus } from "../shell/ResourceGate";
 import { activeData } from "../state/selectors";
 import { useStore, type CostMeasure } from "../state/store";
-import { BenchmarksSection } from "./Benchmarks";
+import { BENCHMARKS_INTRO, BenchmarksBody } from "./Benchmarks";
 import { measureValue, requestDollars } from "./model";
 import { WhatIfPanel } from "./WhatIfPanel";
 
 const MEASURES: readonly TabItem<CostMeasure>[] = [
-  { id: "class_a", label: "Class A requests" },
-  { id: "class_b", label: "Class B requests" },
+  { id: "class_a", label: "Class A" },
+  { id: "class_b", label: "Class B" },
   { id: "bytes_written", label: "Bytes written" },
-  { id: "dollars", label: "Request dollars" },
+  { id: "dollars", label: "Dollars" },
 ];
 
 const FORMATTERS: Readonly<Record<CostMeasure, (value: number) => string>> = {
@@ -110,13 +111,36 @@ function operationColumns(table: PriceTable): Column<CostOperation>[] {
   );
   return [
     { key: "label", header: "Operation", rowHeader: true, cell: (o) => o.label },
-    { key: "scenario", header: "Scenario", cell: (o) => `${o.scenario}${o.tier ? `, ${o.tier} tier` : ""}` },
-    { key: "a", header: "Class A requests", numeric: true, cell: pair((r) => r.class_a, formatCount) },
-    { key: "b", header: "Class B requests", numeric: true, cell: pair((r) => r.class_b, formatCount) },
-    { key: "bytes", header: "Bytes written", numeric: true, cell: pair((r) => r.bytes_written, formatBytes) },
+    {
+      key: "scenario",
+      header: "Scenario",
+      detail: true,
+      cell: (o) => `${o.scenario}${o.tier ? `, ${o.tier} tier` : ""}`,
+    },
+    {
+      key: "a",
+      header: "Class A requests",
+      numeric: true,
+      detail: true,
+      cell: pair((r) => r.class_a, formatCount),
+    },
+    {
+      key: "b",
+      header: "Class B requests",
+      numeric: true,
+      detail: true,
+      cell: pair((r) => r.class_b, formatCount),
+    },
+    {
+      key: "bytes",
+      header: "Bytes written",
+      numeric: true,
+      detail: true,
+      cell: pair((r) => r.bytes_written, formatBytes),
+    },
     {
       key: "dollars",
-      header: `Request dollars (${table.id})`,
+      header: "Request dollars",
       numeric: true,
       cell: pair((r) => requestDollars(r, table), formatDollars),
     },
@@ -124,16 +148,17 @@ function operationColumns(table: PriceTable): Column<CostOperation>[] {
       key: "minimum",
       header: "Computed minimum requests",
       numeric: true,
+      detail: true,
       cell: (o) =>
         o.minimum
-          ? `${formatCount(o.minimum.class_a)} A, ${formatCount(o.minimum.class_b)} B`
+          ? `${formatCount(o.minimum.class_a)} Class A, ${formatCount(o.minimum.class_b)} Class B`
           : NOT_AVAILABLE,
     },
     {
       key: "payback",
-      header: "Payback",
+      header: "Payback, as measured",
       numeric: true,
-      cell: (o) => orNotAvailable(o.payback_reads, (v) => `${formatCount(v)} reads`),
+      cell: (o) => orNotAvailable(o.payback_reads, (v) => plural(v, "full read")),
     },
   ];
 }
@@ -142,9 +167,10 @@ function PriceNote({ table }: { table: PriceTable }) {
   return (
     <div className="cost__price">
       <p>
-        {table.label}: ${table.class_a_per_million} per million Class A requests, ${table.class_b_per_million}{" "}
-        per million Class B requests, ${table.storage_per_gb_month} per GB-month stored. Source:{" "}
-        <code>{table.source_url}</code>, checked on {table.verified_on}.
+        {table.label}: {formatDollars(table.class_a_per_million)} per million Class A requests,{" "}
+        {formatDollars(table.class_b_per_million)} per million Class B requests,{" "}
+        {formatDollars(table.storage_per_gb_month)} per GB-month stored (the provider's billing unit, decimal
+        gigabytes). Source: <code>{table.source_url}</code>, checked on {table.verified_on}.
       </p>
       {table.verify_before_use ? (
         <Badge tone="warning" icon="alert">
@@ -167,7 +193,7 @@ function PredictionError({ cost }: { cost: Cost }) {
   );
 }
 
-function CostReady({ cost }: { cost: Cost }) {
+function CostReady({ cost, benchmarks }: { cost: Cost; benchmarks: Benchmarks | null }) {
   const controller = useController();
   const state = useStore((s) => s.cost);
   const table = cost.price_tables.find((t) => t.id === state.priceTable) ?? cost.price_tables[0];
@@ -228,7 +254,7 @@ function CostReady({ cost }: { cost: Cost }) {
           </div>
           <PredictionError cost={cost} />
           <DataTable
-            caption="All measures per operation. Request dollars exclude free allowances."
+            caption={`All measures per operation. Request dollars use the ${table.label} prices and exclude free allowances. The computed minimum is the fewest requests the operation could send, a lower bound and not a prediction. Payback is the figure from the report: full reads of the affected files until the measured rewrite has paid for itself in request cost.`}
             columns={operationColumns(table)}
             rows={cost.operations}
             rowKey={(o) => o.id}
@@ -236,7 +262,7 @@ function CostReady({ cost }: { cost: Cost }) {
         </section>
         <section aria-labelledby="whatif-title">
           <h3 id="whatif-title">What if: when does a compaction pay for itself?</h3>
-          <WhatIfPanel cost={cost} table={table} />
+          <WhatIfPanel cost={cost} table={table} benchmarks={benchmarks} />
         </section>
       </div>
     </>
@@ -245,21 +271,32 @@ function CostReady({ cost }: { cost: Cost }) {
 
 export default function CostView() {
   const cost = useStore((s) => activeData(s).cost);
-  const benchmarks = useStore((s) => readyData(activeData(s).benchmarks));
-  const benchmarksOnly = useStore((s) => s.user !== null) && cost.status !== "ready" && benchmarks !== null;
+  const benchmarks = useStore((s) => activeData(s).benchmarks);
+  const benchmarksOnly =
+    useStore((s) => s.user !== null) && cost.status !== "ready" && benchmarks.status === "ready";
   return (
     <section className="cost" aria-labelledby="cost-title">
       <h2 id="cost-title">Cost</h2>
       <p className="tw-lede">
         Object-store requests, bytes and dollars for each maintenance operation: what the cost model predicted
-        and what the metering store counted.
+        and what the metering store counted. Stores bill requests in two classes. Class A is PUT, COPY,
+        multipart and LIST requests; Class B is GET and HEAD requests.
       </p>
       {benchmarksOnly ? null : (
         <ResourceGate resource={cost} what="cost report">
-          {(data) => <CostReady cost={data} />}
+          {(data) => <CostReady cost={data} benchmarks={readyData(benchmarks)} />}
         </ResourceGate>
       )}
-      {benchmarks ? <BenchmarksSection benchmarks={benchmarks} /> : null}
+      <SectionStatus
+        resource={benchmarks}
+        id="bench-title"
+        title="Benchmarks"
+        what="benchmark report"
+        intro={BENCHMARKS_INTRO}
+        className="bench"
+      >
+        {(data) => <BenchmarksBody benchmarks={data} />}
+      </SectionStatus>
     </section>
   );
 }

@@ -26,8 +26,33 @@ describe("what-if model", () => {
   const baseline = baselineFrom(compact, cost.coefficients);
 
   it("derives the baseline from the measured compaction", () => {
-    expect(baseline).toEqual({ rewrittenBytes: 2290 * MB, filesBefore: 159 });
+    expect(baseline).toEqual({
+      rewrittenBytes: 2290 * MB,
+      filesBefore: 159,
+      source: "estimated",
+      recordedFilesAfter: null,
+    });
     expect(baselineFrom(compact, { ...cost.coefficients, requests_per_file_read: 0 }).filesBefore).toBe(1);
+  });
+
+  it("uses the file counts the engine comparison records for the same run", () => {
+    const benchmarks = fixture("benchmarks.json", "benchmarks");
+    expect(baselineFrom(compact, cost.coefficients, benchmarks)).toEqual({
+      rewrittenBytes: 2290 * MB,
+      filesBefore: 288,
+      source: "recorded",
+      recordedFilesAfter: 22,
+    });
+    // A row is the same run only when both its bytes and its Class B requests match.
+    const otherBytes = { ...compact, measured: { ...compact.measured, bytes_written: 5 } };
+    expect(baselineFrom(otherBytes, cost.coefficients, benchmarks).source).toBe("estimated");
+    const otherReads = { ...compact, measured: { ...compact.measured, class_b: 5 } };
+    expect(baselineFrom(otherReads, cost.coefficients, benchmarks).source).toBe("estimated");
+    const noCounts = {
+      ...benchmarks,
+      engines: benchmarks.engines.map((e) => ({ ...e, status: "not_run" as const })),
+    };
+    expect(baselineFrom(compact, cost.coefficients, noCounts).source).toBe("estimated");
   });
 
   it("computes cost, saving and payback by hand-checked arithmetic", () => {
@@ -51,7 +76,13 @@ describe("what-if model", () => {
   });
 
   it("never pays back when the target does not reduce the file count", () => {
-    const result = whatIf({ rewrittenBytes: 64 * MB, filesBefore: 4 }, 8, 100, cost.coefficients, r2);
+    const result = whatIf(
+      { rewrittenBytes: 64 * MB, filesBefore: 4, source: "estimated", recordedFilesAfter: null },
+      8,
+      100,
+      cost.coefficients,
+      r2,
+    );
     expect(result.filesAfter).toBe(8);
     expect(result).toMatchObject({ savedDollarsPerRead: 0, paybackDays: null, paybackReads: null });
     expect(paybackCurve(result).horizonDays).toBe(30);
@@ -61,16 +92,21 @@ describe("what-if model", () => {
     expect(whatIf(baseline, 128, 1, { ...cost.coefficients, avg_row_bytes: 0 }, r2).rowsPerFile).toBe(0);
   });
 
-  it("frames the chart around the payback point", () => {
+  it("frames the chart with a round horizon at least twice the payback time", () => {
     const result = whatIf(baseline, 128, 1, cost.coefficients, r2);
     const curve = paybackCurve(result);
-    expect(curve.horizonDays).toBeCloseTo((result.paybackDays ?? 0) * 2.5, 9);
-    expect(curve.savedAtHorizon).toBeCloseTo(result.compactionDollars * 2.5, 12);
+    const payback = result.paybackDays ?? 0;
+    expect(payback).toBeGreaterThan(2);
+    expect(payback).toBeLessThan(5);
+    expect(curve.horizonDays).toBe(10);
+    expect(curve.savedAtHorizon).toBeCloseTo(result.savedDollarsPerDay * 10, 12);
     expect(curve.maxDollars).toBeGreaterThan(curve.savedAtHorizon);
-    const quick = paybackCurve(whatIf(baseline, 128, 10000, cost.coefficients, r2));
-    expect(quick.horizonDays).toBeCloseTo(1 / 24, 12);
-    const never = paybackCurve({ ...result, paybackDays: 1e9 });
-    expect(never.horizonDays).toBe(3650);
+    const at = (paybackDays: number) => paybackCurve({ ...result, paybackDays }).horizonDays;
+    expect(at(1 / 1440)).toBeCloseTo(2 / 1440, 12);
+    expect(at(0.5)).toBe(1);
+    expect(at(0.51)).toBe(2);
+    expect(at(40)).toBe(120);
+    expect(at(1e9)).toBe(3650);
   });
 
   it("converts days to milliseconds", () => {
