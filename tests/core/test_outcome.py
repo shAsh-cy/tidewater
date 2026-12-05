@@ -6,6 +6,8 @@ from tidewater.core.outcome import (
     EXIT_VALIDATION,
     Outcome,
     OutcomeKind,
+    most_favourable_kind,
+    summary_kind,
     worst,
 )
 from tidewater.core.types import FileContent, FileRef, OpKind, TableView
@@ -38,3 +40,29 @@ def test_file_ref_and_view_helpers() -> None:
     assert delete.is_delete
     view = TableView("ns.t", "loc", 2, 1, 4, None, (data,), (delete,))
     assert view.data_by_path() == {"p": data}
+
+
+def test_summary_kind_lets_any_failed_part_decide_by_severity() -> None:
+    """Quality review M2: one committed group made a partly failed run exit 0."""
+    kind = OutcomeKind
+    assert summary_kind([]) is kind.NOTHING_TO_DO
+    assert summary_kind([kind.NOTHING_TO_DO]) is kind.NOTHING_TO_DO
+    assert summary_kind([kind.NOTHING_TO_DO, kind.COMMITTED]) is kind.COMMITTED
+    assert summary_kind([kind.SAFETY_ABORT, kind.FAILED, kind.COMMITTED]) is kind.SAFETY_ABORT
+    assert summary_kind([kind.CONFLICT, kind.SAFETY_ABORT]) is kind.SAFETY_ABORT
+    assert summary_kind([kind.COMMITTED, kind.VALIDATION]) is kind.VALIDATION
+    assert summary_kind([kind.FAILED, kind.CONFLICT, kind.COMMITTED]) is kind.CONFLICT
+    assert summary_kind([kind.CONFLICT, kind.VALIDATION]) is kind.VALIDATION
+    assert summary_kind([kind.FAILED, kind.UNSUPPORTED, kind.REFUSED]) is kind.REFUSED
+    assert summary_kind((kind.COMMITTED, kind.FAILED)) is kind.FAILED
+    for failed in set(kind) - {kind.COMMITTED, kind.NOTHING_TO_DO}:
+        outcome = Outcome(OpKind.COMPACT, summary_kind([kind.COMMITTED, failed, kind.NOTHING_TO_DO]))
+        assert outcome.exit_code != 0
+
+
+def test_the_old_name_keeps_its_old_behaviour() -> None:
+    kind = OutcomeKind
+    assert worst([kind.SAFETY_ABORT, kind.FAILED, kind.COMMITTED]) is kind.COMMITTED
+    assert most_favourable_kind([kind.CONFLICT, kind.SAFETY_ABORT]) is kind.CONFLICT
+    assert most_favourable_kind([]) is kind.NOTHING_TO_DO
+    assert most_favourable_kind([kind.NOTHING_TO_DO]) is kind.NOTHING_TO_DO

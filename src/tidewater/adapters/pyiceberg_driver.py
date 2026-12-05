@@ -47,12 +47,13 @@ def _compact(table: Any) -> dict[str, Any]:
 
 
 def _expire(table: Any, options: dict[str, Any]) -> dict[str, Any]:
-    if "older_than_ms" not in options:
-        return _report("failed", "expire needs the option older_than_ms")
+    cutoff_ms = options.get("older_than_timestamp_ms", options.get("older_than_ms"))
+    if cutoff_ms is None:
+        return _report("failed", "expire needs older_than_timestamp_ms (or the deprecated older_than_ms)")
     notes = []
     if "retain_last" in options:
         notes.append("retain_last ignored: expire_snapshots has no such setting in this PyIceberg version")
-    cutoff = datetime.fromtimestamp(int(options["older_than_ms"]) / 1000, tz=UTC)
+    cutoff = datetime.fromtimestamp(int(cutoff_ms) / 1000, tz=UTC)
     before = set(_snapshot_ids(table))
     table.maintenance.expire_snapshots().older_than(cutoff).commit()
     removed = sorted(before - set(_snapshot_ids(table)))

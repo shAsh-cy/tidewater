@@ -10,15 +10,16 @@ from pyiceberg.exceptions import CommitFailedException
 from pyiceberg.table import Table
 
 from tests.adapters.conftest import Local, rows
-from tidewater.adapters import pyiceberg_driver
+from tidewater.adapters import iceberg_go, pyiceberg_driver
 from tidewater.adapters import pyiceberg_engine as pe
 from tidewater.adapters import zamboni as zb
 from tidewater.adapters.config import CatalogConfig
+from tidewater.adapters.options import ignored_keys, with_ignored
 from tidewater.adapters.sandbox import ProcessResult
 from tidewater.adapters.writers import PyIcebergWriter
 from tidewater.core.errors import EnvironmentProblemError, UsageError
 from tidewater.core.fakes import ManualClock
-from tidewater.core.outcome import OutcomeKind
+from tidewater.core.outcome import Outcome, OutcomeKind
 from tidewater.core.protocols import DeleteMode, MaintenanceEngine, MaintenanceRequest
 from tidewater.core.types import OpKind, Phase
 
@@ -65,6 +66,12 @@ TRACEBACK = 'Traceback (most recent call last):\n  File "x.py", line 1, in <modu
         (OpKind.COMPACT, finished(3, "", V3_BLOCKED), OutcomeKind.UNSUPPORTED),
         (OpKind.COMPACT, finished(3, "", POLICY_BLOCKED), OutcomeKind.REFUSED),
         (OpKind.DANGLING, finished(3, "", "trino cannot remove dangling deletes\n"), OutcomeKind.UNSUPPORTED),
+        # Quality review M6: a refusal the adapter does not know is refused, not a capability gap.
+        (OpKind.EXPIRE, finished(3, "", "refusing to expire: table is locked by policy\n"), OutcomeKind.REFUSED),
+        (OpKind.COMPACT, finished(3, "", "blocked: some new reason\n"), OutcomeKind.REFUSED),
+        (OpKind.COMPACT, finished(3, "", ""), OutcomeKind.REFUSED),
+        (OpKind.COMPACT, finished(3, "", "cannot compact ns.t: [blocker] new-thing: x\n"), OutcomeKind.REFUSED),
+        (OpKind.ORPHANS, finished(3, "", "the policy says this table cannot be cleaned\n"), OutcomeKind.REFUSED),
         (OpKind.COMPACT, finished(2, "", "error: this configuration cannot run compact\n"), OutcomeKind.FAILED),
         (
             OpKind.COMPACT,
@@ -165,6 +172,10 @@ def test_zamboni_commands(tmp_path: Path) -> None:
     now = ManualClock().now_ms()
     expire = MaintenanceRequest("ns.t", OpKind.EXPIRE, options={"older_than_ms": now - DAY_MS - 1, "retain_last": 3})
     assert engine.command(expire)[-5:] == ["--max-snapshot-age-days", "2", "--min-snapshots-to-keep", "3", "--yes"]
+    by_time = MaintenanceRequest("ns.t", OpKind.EXPIRE, options={"older_than_timestamp_ms": now - DAY_MS - 1})
+    assert engine.command(by_time)[-3:] == ["--max-snapshot-age-days", "2", "--yes"]
+    by_age = MaintenanceRequest("ns.t", OpKind.EXPIRE, options={"older_than_age_ms": 3 * DAY_MS})
+    assert engine.command(by_age)[-3:] == ["--max-snapshot-age-days", "3", "--yes"]
     orphans = MaintenanceRequest("ns.t", OpKind.ORPHANS, options={"grace_ms": 3 * DAY_MS, "allow_delete": False})
     assert engine.command(orphans)[-2:] == ["--older-than-days", "3"]
     allowed = MaintenanceRequest("ns.t", OpKind.ORPHANS, options={"grace_ms": 0, "allow_delete": True})
@@ -224,10 +235,54 @@ def test_zamboni_runs_in_the_sandbox_with_a_scrubbed_environment(
     assert (engine.name, engine.version) == ("zamboni", "0.8.1")
 
 
+def test_option_keys_an_adapter_has_no_setting_for_are_named_in_the_reason(tmp_path: Path) -> None:
+    """Quality review M8: such keys were dropped without a word."""
+    engine = zamboni(tmp_path, fake_zamboni(tmp_path / "bin"))
+    options = {"min_input_files": 2, "max_delete_fraction": 0.5, "rewrite_all": True, "allow_delete": True}
+    run = engine.start(MaintenanceRequest("ns.t", OpKind.COMPACT, options=options))
+    run.step()
+    outcome = run.outcome()
+    assert outcome.kind is OutcomeKind.COMMITTED
+    assert outcome.reason.endswith(
+        "; ignored option(s) this engine has no setting for: max_delete_fraction, rewrite_all"
+    )
+    clean = engine.start(MaintenanceRequest("ns.t", OpKind.COMPACT, options={"min_input_files": 2}))
+    clean.step()
+    assert "ignored option" not in clean.outcome().reason
+
+    py = pe.PyIcebergEngine(REST, tmp_path / "py", python=tmp_path / "absent", version="0")
+    preview = py.start(MaintenanceRequest("ns.t", OpKind.COMPACT, options={"dry_run": True}))
+    preview.step()
+    assert preview.outcome().kind is OutcomeKind.REFUSED
+    assert "no dry run" in preview.outcome().reason
+    assert ignored_keys({"b": 1, "a": 2, "kept": 3}, ("kept",)) == ["a", "b"]
+    bare = Outcome(OpKind.COMPACT, OutcomeKind.FAILED)
+    assert with_ignored(bare, ["x"]).reason == "ignored option(s) this engine has no setting for: x"
+    assert with_ignored(bare, []) is bare
+
+
 def test_zamboni_partition_filter_is_unsupported(tmp_path: Path) -> None:
     run = zamboni(tmp_path).start(MaintenanceRequest("ns.t", OpKind.COMPACT, partitions=("d=1",)))
     run.step()
     assert run.outcome().kind is OutcomeKind.UNSUPPORTED
+
+
+def test_a_cutoff_given_twice_is_refused_without_running(tmp_path: Path) -> None:
+    """Quality review H1: an age and a timestamp in one request have no single meaning."""
+    options = {"older_than_age_ms": 0, "older_than_ms": 5}
+    request = MaintenanceRequest("ns.t", OpKind.EXPIRE, options=options)
+    go = iceberg_go.IcebergGoEngine(REST, tmp_path / "go", ManualClock(), binary=tmp_path / "absent", version="v0")
+    py = pe.PyIcebergEngine(REST, tmp_path / "py", python=tmp_path / "absent", version="0")
+    for engine in (zamboni(tmp_path, tmp_path / "absent"), go, py):
+        run = engine.start(request)
+        run.step()
+        outcome = run.outcome()
+        assert outcome.kind is OutcomeKind.REFUSED
+        assert "more than once (older_than_age_ms, older_than_ms)" in outcome.reason
+    by_age = py.start(MaintenanceRequest("ns.t", OpKind.EXPIRE, options={"older_than_age_ms": 0}))
+    by_age.step()
+    assert by_age.outcome().kind is OutcomeKind.REFUSED
+    assert "give older_than_timestamp_ms, not older_than_age_ms" in by_age.outcome().reason
 
 
 def test_zamboni_discovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -378,6 +433,8 @@ def test_driver_functions_in_process(local: Local) -> None:
     assert pyiceberg_driver.run(driver_request(local, "expire", identifier))["status"] == "failed"
     kept = pyiceberg_driver.run(driver_request(local, "expire", identifier, older_than_ms=0))
     assert (kept["status"], kept["snapshot_ids"]) == ("nothing-to-do", [])
+    by_time = pyiceberg_driver.run(driver_request(local, "expire", identifier, older_than_timestamp_ms=0))
+    assert (by_time["status"], by_time["snapshot_ids"]) == ("nothing-to-do", [])
     assert pyiceberg_driver.run(driver_request(local, "orphans", identifier))["status"] == "unsupported"
 
 

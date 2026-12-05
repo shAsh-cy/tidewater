@@ -89,12 +89,14 @@ def _int_property(properties: Mapping[str, str], key: str) -> int | None:
         raise UsageError(f"table property {key} is not an integer: {raw!r}") from err
 
 
-def policy_for(metadata: TableMetadata, config: EngineConfig) -> Policy:
-    """An explicit ``older_than_ms`` wins over the table's age property. For the number of
-    snapshots to keep, the larger of ``retain_last`` and the table property wins."""
+def policy_for(metadata: TableMetadata, config: EngineConfig, now_ms: int) -> Policy:
+    """An explicit cutoff option (an age, or a timestamp turned into an age at ``now_ms``)
+    wins over the table's age property. For the number of snapshots to keep, the larger of
+    ``retain_last`` and the table property wins."""
     properties = metadata.properties
     table_age = _int_property(properties, PROPERTY_MAX_SNAPSHOT_AGE)
-    age = config.older_than_ms if config.older_than_ms is not None else table_age
+    explicit = config.snapshot_age_ms(now_ms)
+    age = explicit if explicit is not None else table_age
     return Policy(
         max_snapshot_age_ms=age if age is not None else DEFAULT_MAX_SNAPSHOT_AGE_MS,
         min_snapshots_to_keep=max(config.retain_last, _int_property(properties, PROPERTY_MIN_SNAPSHOTS) or 1),
@@ -152,7 +154,7 @@ def select(metadata: TableMetadata, now_ms: int, config: EngineConfig) -> Select
     older than the maximum age; the snapshot of every tag; and snapshots on no ref's
     ancestry that are not older than the maximum age. Everything else expires.
     """
-    policy = policy_for(metadata, config)
+    policy = policy_for(metadata, config, now_ms)
     by_id = {snapshot.snapshot_id: snapshot for snapshot in metadata.snapshots}
     removed_refs = sorted(
         name
@@ -239,10 +241,11 @@ def describe(selection: Selection) -> str:
 
 
 def plan_actions(ctx: EngineContext, state: TableState) -> list[Action]:
-    selection = select(state.metadata, ctx.clock.now_ms(), ctx.config)
+    now_ms = ctx.clock.now_ms()
+    selection = select(state.metadata, now_ms, ctx.config)
     if selection.empty:
         return []
-    policy = policy_for(state.metadata, ctx.config)
+    policy = policy_for(state.metadata, ctx.config, now_ms)
     shape = MetadataShape(manifests_read=len(selection.expired), manifests_written=1)
     return [
         Action(

@@ -16,6 +16,15 @@ from pathlib import Path
 from typing import Any
 
 from tidewater.adapters.config import CatalogConfig
+from tidewater.adapters.options import (
+    ALWAYS_ACCEPTED,
+    EXPIRY_CUTOFF_KEYS,
+    cutoff_conflict,
+    expiry_age_ms,
+    ignored_keys,
+    refused,
+    with_ignored,
+)
 from tidewater.adapters.sandbox import BlackBoxRun, ProcessResult, run_sandboxed
 from tidewater.core.errors import EnvironmentProblemError, UsageError
 from tidewater.core.outcome import Outcome, OutcomeKind
@@ -27,6 +36,13 @@ _SUBCOMMANDS: Mapping[OpKind, tuple[str, ...]] = {
     OpKind.EXPIRE: ("expire-snapshots",),
     OpKind.ORPHANS: ("clean-orphan-files",),
 }
+HONOURED_OPTIONS: Mapping[OpKind, tuple[str, ...]] = {
+    OpKind.COMPACT: ("target_file_size_bytes", "rewrite_all", "sort", "partial_progress"),
+    OpKind.EXPIRE: (*EXPIRY_CUTOFF_KEYS, "retain_last"),
+    OpKind.ORPHANS: ("grace_ms",),
+}
+"""Option keys this adapter turns into a flag, per operation. Any other key is named in the
+outcome reason as ignored."""
 _COUNT_FIELDS: Mapping[OpKind, str] = {
     OpKind.EXPIRE: "expired_snapshot_count",
     OpKind.ORPHANS: "orphan_file_count",
@@ -111,10 +127,12 @@ class IcebergGoEngine:
     """``core.protocols.MaintenanceEngine`` for the iceberg-go CLI against a REST catalog.
 
     Request options used: ``target_file_size_bytes``, ``rewrite_all``, ``sort`` and
-    ``partial_progress`` (compact), ``older_than_ms`` as an absolute cutoff and
-    ``retain_last`` (expire), ``grace_ms`` (orphans), ``allow_delete`` (expire and orphans
+    ``partial_progress`` (compact), the expiry cutoff as ``older_than_age_ms`` or
+    ``older_than_timestamp_ms`` (the deprecated ``older_than_ms`` is read as a timestamp)
+    and ``retain_last`` (expire), ``grace_ms`` (orphans), ``allow_delete`` (expire and orphans
     run with ``--dry-run`` when it is false) and ``dry_run`` (compaction then runs
-    ``compact analyze``). The CLI has no command for dangling deletes and no partition filter.
+    ``compact analyze``). Any other key is ignored and named in the outcome reason
+    (``HONOURED_OPTIONS``). The CLI has no command for dangling deletes and no partition filter.
     The storage endpoint is the one the catalog advertises for the table; only the
     credentials and the region are passed, in the environment.
     """
@@ -167,8 +185,8 @@ class IcebergGoEngine:
     def _delete_arguments(self, op: OpKind, options: Mapping[str, Any]) -> list[str]:
         arguments = [*_SUBCOMMANDS[op]]
         if op is OpKind.EXPIRE:
-            if "older_than_ms" in options:
-                age_ms = self._clock.now_ms() - int(options["older_than_ms"])
+            age_ms = expiry_age_ms(options, self._clock.now_ms())
+            if age_ms is not None:
                 arguments += ["--older-than", whole_seconds(age_ms)]
             if "retain_last" in options:
                 arguments += ["--retain-last", str(int(options["retain_last"]))]
@@ -203,6 +221,9 @@ class IcebergGoEngine:
         if request.partitions is not None:
             reason = "the iceberg-go CLI has no option to restrict an operation to named partitions"
             return Outcome(request.op, OutcomeKind.UNSUPPORTED, reason=reason)
+        conflict = cutoff_conflict(request.options)
+        if conflict is not None:
+            return refused(request.op, conflict)
         result = run_sandboxed(
             self.command(request),
             sandbox=self._sandbox,
@@ -210,7 +231,8 @@ class IcebergGoEngine:
             timeout_s=self._timeout_s,
             secrets=self._config.secrets(),
         )
-        return classify(request.op, result)
+        ignored = ignored_keys(request.options, (*HONOURED_OPTIONS[request.op], *ALWAYS_ACCEPTED))
+        return with_ignored(classify(request.op, result), ignored)
 
     def start(self, request: MaintenanceRequest) -> MaintenanceRun:
         return BlackBoxRun(lambda: self._execute(request))

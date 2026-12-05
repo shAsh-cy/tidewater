@@ -2,8 +2,9 @@
 
 Both read the table from its metadata file location, not through the catalog, so a reader
 sees exactly the state it was handed. A reader that cannot read a state raises
-``ReaderUnsupportedError`` with the reader's own explanation; every other error is passed
-on unchanged, because a missing file or a corrupt manifest is a result, not a limitation.
+``ReaderUnsupportedError`` with the reader's own explanation. Every other failure of the
+read is raised as ``ReadFailedError`` with the library's error as its cause: a missing file
+or a corrupt manifest is a result, not a limitation (``core.protocols.Reader``).
 """
 
 from __future__ import annotations
@@ -16,27 +17,38 @@ from pyiceberg.table import StaticTable
 
 from tidewater.adapters.config import CatalogConfig
 from tidewater.adapters.duck import DuckConnection, open_session, sql_literal
-from tidewater.core.errors import ReaderUnsupportedError
+from tidewater.core.errors import ReaderUnsupportedError, ReadFailedError
 from tidewater.core.protocols import TableState
 
-_UNSUPPORTED_MARKERS: tuple[str, ...] = (
-    "equality delete",
-    "not yet support",
-    "not supported",
-    "not implemented",
-    "unsupported",
-)
+_UNSUPPORTED_TYPES = (NotImplementedError, duckdb.NotImplementedException, duckdb.NotSupportedError)
+_UNSUPPORTED_MARKERS: tuple[str, ...] = ("equality delete", "does not yet support")
+"""The wording PyIceberg 0.12.0 uses in a ``ValueError`` for a table feature it cannot read.
+A bare "unsupported" or "not supported" is not here on purpose: storage and server errors
+use those words too, and a real failure would be reported as a tolerated limit."""
+_READ_ERRORS = (ValueError, NotImplementedError, OSError, KeyError, EOFError, pa.ArrowException)
 
 
 def unsupported_reason(error: BaseException) -> str | None:
-    """The reader's explanation when ``error`` means "this reader cannot read that", else None."""
+    """The reader's explanation when ``error`` means "this reader cannot read that", else None.
+
+    That is the case for the error types the libraries reserve for missing features, and
+    for the two phrases in ``_UNSUPPORTED_MARKERS``. Everything else is a failed read.
+    """
     text = str(error)
-    lowered = text.lower()
-    if isinstance(error, NotImplementedError | duckdb.NotImplementedException):
+    if isinstance(error, _UNSUPPORTED_TYPES):
         return text or type(error).__name__
+    lowered = text.lower()
     if any(marker in lowered for marker in _UNSUPPORTED_MARKERS):
         return text
     return None
+
+
+def classified(reader: str, error: Exception) -> ReaderUnsupportedError | ReadFailedError:
+    """The one of the two ``Reader`` errors that ``error`` stands for."""
+    reason = unsupported_reason(error)
+    if reason is not None:
+        return ReaderUnsupportedError(f"{reader}: {reason}")
+    return ReadFailedError(f"{reader}: {type(error).__name__}: {error}")
 
 
 class PyIcebergReader:
@@ -51,11 +63,8 @@ class PyIcebergReader:
         try:
             table = StaticTable.from_metadata(state.metadata_location, self._properties)
             return table.scan(snapshot_id=snapshot_id).to_arrow()
-        except (ValueError, NotImplementedError) as exc:
-            reason = unsupported_reason(exc)
-            if reason is None:
-                raise
-            raise ReaderUnsupportedError(f"pyiceberg: {reason}") from exc
+        except _READ_ERRORS as exc:
+            raise classified(self.name, exc) from exc
 
 
 class DuckDBReader:
@@ -86,8 +95,5 @@ class DuckDBReader:
             result: pa.Table = self._connection.sql(f"SELECT * FROM iceberg_scan({arguments})").to_arrow_table()  # noqa: S608 (the location is a quoted literal, the id an integer)
         except duckdb.Error as exc:
             self.close()
-            reason = unsupported_reason(exc)
-            if reason is None:
-                raise
-            raise ReaderUnsupportedError(f"duckdb: {reason}") from exc
+            raise classified(self.name, exc) from exc
         return result

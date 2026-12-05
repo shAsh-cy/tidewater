@@ -262,7 +262,10 @@ def test_a_concurrent_position_delete_loses_only_its_group(env: Env) -> None:
     phases, outcome = finish(run)
 
     assert phases == [Phase.WRITE, Phase.VALIDATE, Phase.CLEANUP, *GROUP_PHASES]
-    assert outcome.kind is OutcomeKind.COMMITTED
+    # One group lost, one won: the run is not a success (quality review M2), the win is still reported.
+    assert outcome.kind is OutcomeKind.VALIDATION
+    assert outcome.exit_code == 4
+    assert len(outcome.snapshot_ids) == 1
     assert outcome.planned_actions == 2
     lost, won = outcome.groups
     assert lost.kind is OutcomeKind.VALIDATION
@@ -465,7 +468,10 @@ def test_a_store_failure_while_writing_fails_the_group_and_cleans_up(env: Env) -
     outcome = env.run(identifier, OpKind.COMPACT, env.ctx(store=failing))
 
     assert [group.kind for group in outcome.groups] == [OutcomeKind.FAILED, OutcomeKind.COMMITTED]
-    assert outcome.kind is OutcomeKind.COMMITTED
+    assert outcome.kind is OutcomeKind.FAILED
+    assert outcome.exit_code == 6
+    assert outcome.reason.startswith("1 of 2 group(s) committed; first problem:")
+    assert len(outcome.snapshot_ids) == 1
     assert "TransientStoreError" in outcome.reason
     assert len(env.view(identifier).data_files) == 5
     env.check_readers(identifier, keys)

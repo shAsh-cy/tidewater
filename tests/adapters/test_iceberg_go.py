@@ -112,6 +112,10 @@ def test_commands(tmp_path: Path) -> None:
         *("expire-snapshots", "ns.t", "--older-than", "3s", "--retain-last", "2", "--yes"),
         *tail,
     ]
+    by_time = MaintenanceRequest("ns.t", OpKind.EXPIRE, options={"older_than_timestamp_ms": now - 2500})
+    assert subject.command(by_time)[3:6] == ["--older-than", "3s", "--yes"]
+    by_age = MaintenanceRequest("ns.t", OpKind.EXPIRE, options={"older_than_age_ms": 4001})
+    assert subject.command(by_age)[3:6] == ["--older-than", "5s", "--yes"]
     preview = MaintenanceRequest("ns.t", OpKind.EXPIRE, options={"allow_delete": False})
     assert subject.command(preview) == ["/opt/iceberg", "expire-snapshots", "ns.t", "--dry-run", *tail]
     orphans = MaintenanceRequest("ns.t", OpKind.ORPHANS, options={"grace_ms": 0, "dry_run": True})
@@ -163,6 +167,22 @@ def test_runs_in_the_sandbox_with_a_scrubbed_environment(tmp_path: Path, monkeyp
     assert "token: unset region: us-east-1" in outcome.reason
     assert "key: *** secret: ***" in outcome.reason
     assert (subject.name, subject.version) == ("iceberg-go", "v0.8.0")
+
+
+def test_option_keys_without_a_flag_are_named_in_the_reason(tmp_path: Path) -> None:
+    """Quality review M8: iceberg-go has no minimum input count, and said nothing about it."""
+    subject = engine(tmp_path, fake_cli(tmp_path / "bin"))
+    options = {"min_input_files": 2, "target_file_size_bytes": 1024, "dry_run": False}
+    run = subject.start(MaintenanceRequest("ns.t", OpKind.COMPACT, options=options))
+    run.step()
+    outcome = run.outcome()
+    assert outcome.kind is OutcomeKind.COMMITTED, outcome.reason
+    assert outcome.reason.endswith("; ignored option(s) this engine has no setting for: min_input_files")
+    twice = subject.start(
+        MaintenanceRequest("ns.t", OpKind.EXPIRE, options={"older_than_age_ms": 1, "older_than_ms": 2})
+    )
+    twice.step()
+    assert twice.outcome().kind is OutcomeKind.REFUSED
 
 
 def test_operations_the_cli_lacks_are_unsupported_without_running(tmp_path: Path) -> None:

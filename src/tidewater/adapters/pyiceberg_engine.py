@@ -16,10 +16,17 @@ from pathlib import Path
 from typing import Any
 
 from tidewater.adapters.config import CatalogConfig
+from tidewater.adapters.options import cutoff_conflict, ignored_keys, refused, with_ignored
 from tidewater.adapters.sandbox import BlackBoxRun, ProcessResult, run_sandboxed
 from tidewater.core.errors import EnvironmentProblemError
 from tidewater.core.outcome import Outcome, OutcomeKind
-from tidewater.core.protocols import MaintenanceRequest, MaintenanceRun
+from tidewater.core.protocols import (
+    OPTION_OLDER_THAN_AGE_MS,
+    OPTION_OLDER_THAN_MS,
+    OPTION_OLDER_THAN_TIMESTAMP_MS,
+    MaintenanceRequest,
+    MaintenanceRun,
+)
 from tidewater.core.types import OpKind
 
 PYICEBERG_REQUIREMENT = "pyiceberg[pyarrow,pyiceberg-core]==0.12.0"
@@ -28,6 +35,13 @@ _UNSUPPORTED_REASONS: Mapping[OpKind, str] = {
     OpKind.ORPHANS: "PyIceberg 0.12.0 has no orphan file cleanup API",
     OpKind.DANGLING: "PyIceberg 0.12.0 has no API to remove dangling delete files",
 }
+HONOURED_OPTIONS: Mapping[OpKind, tuple[str, ...]] = {
+    OpKind.COMPACT: ("allow_delete",),
+    OpKind.EXPIRE: (OPTION_OLDER_THAN_TIMESTAMP_MS, OPTION_OLDER_THAN_MS, "retain_last", "allow_delete"),
+}
+"""Option keys the recipes read. ``retain_last`` is read only to say that this PyIceberg
+version cannot honour it; ``allow_delete`` changes nothing because the recipes delete no
+file. Any other key is named in the outcome reason as ignored."""
 _STATUS_KINDS: Mapping[str, OutcomeKind] = {
     "committed": OutcomeKind.COMMITTED,
     "nothing-to-do": OutcomeKind.NOTHING_TO_DO,
@@ -119,7 +133,15 @@ def _parse_report(result: ProcessResult) -> dict[str, Any] | None:
 
 
 class PyIcebergEngine:
-    """``core.protocols.MaintenanceEngine`` for stock PyIceberg in its own environment."""
+    """``core.protocols.MaintenanceEngine`` for stock PyIceberg in its own environment.
+
+    Expiry takes the cutoff as ``older_than_timestamp_ms`` (or the deprecated
+    ``older_than_ms``, read as a timestamp). ``older_than_age_ms`` is refused: PyIceberg's
+    ``expire_snapshots().older_than`` takes an absolute time and this adapter has no clock
+    to turn an age into one. A request with ``dry_run`` set is refused as well, because
+    the recipes cannot preview. Any other key the recipes do not read is named in the
+    outcome reason as ignored (``HONOURED_OPTIONS``).
+    """
 
     name = "pyiceberg"
 
@@ -167,6 +189,16 @@ class PyIcebergEngine:
         if request.partitions is not None:
             reason = "the PyIceberg recipes act on the whole table, not on named partitions"
             return Outcome(request.op, OutcomeKind.UNSUPPORTED, reason=reason)
+        conflict = cutoff_conflict(request.options)
+        if request.options.get("dry_run"):
+            conflict = "the PyIceberg recipes have no dry run: running one would commit"
+        elif conflict is None and OPTION_OLDER_THAN_AGE_MS in request.options:
+            conflict = (
+                "the PyIceberg recipe takes an absolute expiry cutoff and this adapter has no clock: "
+                "give older_than_timestamp_ms, not older_than_age_ms"
+            )
+        if conflict is not None:
+            return refused(request.op, conflict)
         payload = {
             "op": request.op.value,
             "table": request.table,
@@ -174,7 +206,8 @@ class PyIcebergEngine:
             "properties": self._config.pyiceberg_properties(),
             "options": dict(request.options),
         }
-        return classify(request.op, self._drive(payload))
+        ignored = ignored_keys(request.options, (*HONOURED_OPTIONS[request.op], "dry_run"))
+        return with_ignored(classify(request.op, self._drive(payload)), ignored)
 
     def start(self, request: MaintenanceRequest) -> MaintenanceRun:
         return BlackBoxRun(lambda: self._execute(request))

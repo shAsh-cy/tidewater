@@ -17,6 +17,7 @@ MIN_GRACE_MS = DAY_MS
 """The shortest orphan grace window. A constant: no option, plan file or flag changes it."""
 SAFETY_LIMIT_KEYS = ("grace_ms", "max_delete_fraction", "unsafe_short_grace")
 """Options that bound what may be deleted. ``apply`` takes them from its caller, never from a plan."""
+EXPIRY_CUTOFF_KEYS = ("older_than_age_ms", "older_than_timestamp_ms", "older_than_ms")
 _NOT_FROM_A_PLAN = (*SAFETY_LIMIT_KEYS, "allow_delete", "plan_max_age_ms", "min_grace_ms")
 
 
@@ -24,9 +25,11 @@ _NOT_FROM_A_PLAN = (*SAFETY_LIMIT_KEYS, "allow_delete", "plan_max_age_ms", "min_
 class EngineConfig:
     """Engine settings. Durations are in milliseconds, sizes in bytes.
 
-    ``older_than_ms`` is an age: snapshots committed more than that long before the clock's
-    now are candidates for expiry. None means the table property
-    ``history.expire.max-snapshot-age-ms`` or, without it, five days.
+    The expiry cutoff is one of ``older_than_age_ms`` (an age: snapshots committed more than
+    that long before the clock's now are candidates) and ``older_than_timestamp_ms`` (an
+    absolute time: snapshots committed before it are candidates). ``older_than_ms`` is the
+    deprecated name of the age. At most one of the three may be set. None of them means the
+    table property ``history.expire.max-snapshot-age-ms`` or, without it, five days.
     ``max_group_bytes`` is the input size of one rewrite group (one commit); None means the
     target file size.
     ``grace_ms`` may not be under ``MIN_GRACE_MS`` unless ``unsafe_short_grace`` is set, which
@@ -39,6 +42,8 @@ class EngineConfig:
     delete_ratio_threshold: float = 0.1
     max_group_bytes: int | None = None
     older_than_ms: int | None = None
+    older_than_age_ms: int | None = None
+    older_than_timestamp_ms: int | None = None
     retain_last: int = 1
     grace_ms: int = 3 * DAY_MS
     unsafe_short_grace: bool = False
@@ -58,6 +63,12 @@ class EngineConfig:
     @property
     def group_capacity_bytes(self) -> int:
         return self.max_group_bytes if self.max_group_bytes is not None else self.target_file_size_bytes
+
+    def snapshot_age_ms(self, now_ms: int) -> int | None:
+        """The expiry cutoff as an age at ``now_ms``, or None when no option gives one."""
+        if self.older_than_timestamp_ms is not None:
+            return now_ms - self.older_than_timestamp_ms
+        return self.older_than_age_ms if self.older_than_age_ms is not None else self.older_than_ms
 
     def retry_policy(self) -> RetryPolicy:
         return RetryPolicy(
@@ -140,8 +151,10 @@ def _problems(config: EngineConfig) -> list[str]:
     problems.extend(f"{name} must not be negative" for name in not_negative if getattr(config, name) < 0)
     if config.max_group_bytes is not None and config.max_group_bytes < 1:
         problems.append("max_group_bytes must be at least 1")
-    if config.older_than_ms is not None and config.older_than_ms < 0:
-        problems.append("older_than_ms must not be negative")
+    given = [name for name in EXPIRY_CUTOFF_KEYS if getattr(config, name) is not None]
+    problems.extend(f"{name} must not be negative" for name in given if getattr(config, name) < 0)
+    if len(given) > 1:
+        problems.append(f"the expiry cutoff is given more than once ({', '.join(given)}); give one")
     if grace_too_short(config.grace_ms, MIN_GRACE_MS, unsafe_short_grace=config.unsafe_short_grace):
         problems.append(
             f"grace_ms {config.grace_ms} is below the minimum of {MIN_GRACE_MS}; "

@@ -15,6 +15,15 @@ from pathlib import Path
 from typing import Any
 
 from tidewater.adapters.config import CatalogConfig
+from tidewater.adapters.options import (
+    ALWAYS_ACCEPTED,
+    EXPIRY_CUTOFF_KEYS,
+    cutoff_conflict,
+    expiry_age_ms,
+    ignored_keys,
+    refused,
+    with_ignored,
+)
 from tidewater.adapters.sandbox import BlackBoxRun, ProcessResult, run_sandboxed
 from tidewater.core.errors import EnvironmentProblemError, UsageError
 from tidewater.core.outcome import Outcome, OutcomeKind
@@ -28,6 +37,14 @@ _SUBCOMMANDS: Mapping[OpKind, str] = {
     OpKind.ORPHANS: "remove-orphans",
     OpKind.DANGLING: "remove-dangling-deletes",
 }
+HONOURED_OPTIONS: Mapping[OpKind, tuple[str, ...]] = {
+    OpKind.COMPACT: ("target_file_size_bytes", "min_input_files", "skip_partitions_newer_than_windows"),
+    OpKind.EXPIRE: (*EXPIRY_CUTOFF_KEYS, "retain_last"),
+    OpKind.ORPHANS: ("grace_ms",),
+    OpKind.DANGLING: (),
+}
+"""Option keys this adapter turns into a flag, per operation. Any other key is named in the
+outcome reason as ignored."""
 _WORK_DONE: Mapping[OpKind, re.Pattern[str]] = {
     OpKind.COMPACT: re.compile(r"rewrote (\d+) file\(s\)"),
     OpKind.EXPIRE: re.compile(r"expired (\d+) snapshot\(s\)"),
@@ -37,6 +54,8 @@ _WORK_DONE: Mapping[OpKind, re.Pattern[str]] = {
 _NOTHING_MARKERS: tuple[str, ...] = ("no delete files", "is disabled in the table config", "dry run --")
 _GROUPS = re.compile(r"across (\d+) compaction group\(s\)")
 _DOCUMENTED_BLOCKERS = re.compile(r"\[blocker\] (format-version-1|format-version-3|equality-deletes)\b")
+_UNSUPPORTED_OPERATION = re.compile(r"[\w.-]+ cannot \w")
+"""How Zamboni 0.8.1 words its ``UnsupportedOperation``: ``<engine> cannot <operation>: ...``."""
 _CONFLICT_ERRORS: Mapping[str, OutcomeKind] = {
     "CommitFailedException": OutcomeKind.CONFLICT,
     "ConcurrentModification": OutcomeKind.VALIDATION,
@@ -81,8 +100,9 @@ def classify(op: OpKind, result: ProcessResult) -> Outcome:
       expired, files deleted, delete files removed), nothing-to-do when it reports zero, a
       dry run, or a disabled operation; failed when the output has no summary line.
     - exit 3: Zamboni refused. Unsupported when it names a blocker it documents as
-      unsupported (format version 1 or 3, equality deletes) or says the engine cannot do
-      the operation; refused otherwise.
+      unsupported (format version 1 or 3, equality deletes) or its message starts with
+      ``<engine> cannot <operation>`` (its ``UnsupportedOperation``); refused otherwise,
+      so a refusal this adapter does not know is never reported as a capability gap.
     - exit 4: Zamboni's own safety abort ("aborted, nothing deleted").
     - exit 1 with a traceback: conflict for ``CommitFailedException``, validation for
       ``ConcurrentModification`` and ``ValidationException``, failed otherwise.
@@ -95,9 +115,9 @@ def classify(op: OpKind, result: ProcessResult) -> Outcome:
     if code == 0:
         return _classify_success(op, result, reason)
     if code == EXIT_REFUSED:
-        blocked_only = result.stderr.lstrip().startswith("cannot compact")
         documented = _DOCUMENTED_BLOCKERS.search(result.stderr) is not None
-        kind = OutcomeKind.REFUSED if blocked_only and not documented else OutcomeKind.UNSUPPORTED
+        cannot = _UNSUPPORTED_OPERATION.match(result.stderr.lstrip()) is not None
+        kind = OutcomeKind.UNSUPPORTED if documented or cannot else OutcomeKind.REFUSED
         return Outcome(op, kind, reason=reason)
     if code == EXIT_ABORTED:
         return Outcome(op, OutcomeKind.SAFETY_ABORT, reason=reason)
@@ -119,9 +139,12 @@ class ZamboniEngine:
     """``core.protocols.MaintenanceEngine`` for Zamboni against a REST catalog.
 
     Request options used: ``target_file_size_bytes`` and ``min_input_files`` (compact),
-    ``older_than_ms`` as an absolute cutoff and ``retain_last`` (expire), ``grace_ms``
+    the expiry cutoff as ``older_than_age_ms`` or ``older_than_timestamp_ms`` (the
+    deprecated ``older_than_ms`` is read as a timestamp) and ``retain_last`` (expire),
+    ``grace_ms``
     (orphans), ``allow_delete`` (expire and orphans run as a dry run when it is false) and
-    ``dry_run``. Compaction always passes ``--skip-partitions-newer-than-windows 0`` unless
+    ``dry_run``. Any other key is ignored and named in the outcome reason
+    (``HONOURED_OPTIONS``). Compaction always passes ``--skip-partitions-newer-than-windows 0`` unless
     the option ``skip_partitions_newer_than_windows`` says otherwise, because the harness
     asks for the table to be compacted now, including today's partition.
     """
@@ -177,8 +200,8 @@ class ZamboniEngine:
                 if key in options:
                     flags += [flag, str(int(options[key]))]
         if op is OpKind.EXPIRE:
-            if "older_than_ms" in options:
-                age_ms = self._clock.now_ms() - int(options["older_than_ms"])
+            age_ms = expiry_age_ms(options, self._clock.now_ms())
+            if age_ms is not None:
                 flags += ["--max-snapshot-age-days", str(whole_days(age_ms))]
             if "retain_last" in options:
                 flags += ["--min-snapshots-to-keep", str(int(options["retain_last"]))]
@@ -206,6 +229,9 @@ class ZamboniEngine:
         if request.partitions is not None:
             reason = "zamboni's CLI has no option to restrict an operation to named partitions"
             return Outcome(request.op, OutcomeKind.UNSUPPORTED, reason=reason)
+        conflict = cutoff_conflict(request.options)
+        if conflict is not None:
+            return refused(request.op, conflict)
         result = run_sandboxed(
             self.command(request),
             sandbox=self._sandbox,
@@ -213,7 +239,8 @@ class ZamboniEngine:
             timeout_s=self._timeout_s,
             secrets=self._config.secrets(),
         )
-        return classify(request.op, result)
+        ignored = ignored_keys(request.options, (*HONOURED_OPTIONS[request.op], *ALWAYS_ACCEPTED))
+        return with_ignored(classify(request.op, result), ignored)
 
     def start(self, request: MaintenanceRequest) -> MaintenanceRun:
         return BlackBoxRun(lambda: self._execute(request))

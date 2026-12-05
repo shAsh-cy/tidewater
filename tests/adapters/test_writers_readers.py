@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import duckdb
@@ -11,7 +12,7 @@ from pyiceberg.table import StaticTable
 from tests.adapters.conftest import Local, needs_duckdb_iceberg, rows, sorted_rows
 from tidewater.adapters.readers import DuckDBReader, PyIcebergReader, unsupported_reason
 from tidewater.adapters.writers import DuckDBWriter, PyIcebergWriter, key_filter, merge_statement
-from tidewater.core.errors import ReaderUnsupportedError, UsageError
+from tidewater.core.errors import ReaderUnsupportedError, ReadFailedError, UsageError
 from tidewater.core.protocols import DeleteMode, Reader, Writer
 
 # DuckDB writer against a scripted connection
@@ -297,9 +298,14 @@ def test_both_readers_agree_and_time_travel(local: Local) -> None:
         (NotImplementedError("deletion vectors"), "deletion vectors"),
         (NotImplementedError(), "NotImplementedError"),
         (duckdb.NotImplementedException("Equality deletes need the relevant columns"), "Equality deletes"),
-        (duckdb.InvalidInputException("this table feature is not supported"), "not supported"),
+        (duckdb.NotSupportedError("deletion vectors"), "deletion vectors"),
         (ValueError("Cannot find snapshot 5"), None),
         (duckdb.IOException("HTTP 404 Not Found"), None),
+        # Quality review M4: these words alone made a real failure a tolerated limitation.
+        (duckdb.InvalidInputException("this table feature is not supported"), None),
+        (duckdb.IOException("HTTP 400: the operation is not supported by this endpoint"), None),
+        (ValueError("unsupported compression codec in s3://b/t/data/1.parquet"), None),
+        (OSError("read not implemented for this file system"), None),
     ],
 )
 def test_unsupported_reason(error: BaseException, expected: str | None) -> None:
@@ -321,10 +327,21 @@ def test_pyiceberg_reader_maps_unsupported_states(local: Local, monkeypatch: pyt
         reader.read(state)
 
 
-def test_pyiceberg_reader_passes_other_errors_on(local: Local) -> None:
+def test_pyiceberg_reader_reports_other_errors_as_failed_reads(local: Local) -> None:
     identifier = local.create("t", rows(0, 3))
-    with pytest.raises(ValueError, match="Snapshot not found"):
+    with pytest.raises(ReadFailedError, match="pyiceberg: ValueError: Snapshot not found") as caught:
         PyIcebergReader(local.config).read(local.state(identifier), snapshot_id=12345)
+    assert isinstance(caught.value.__cause__, ValueError)
+
+
+def test_a_missing_data_file_is_a_failed_read_not_a_raw_error(local: Local) -> None:
+    """Quality review M4: the Reader protocol names two errors; a raw OSError was a third."""
+    identifier = local.create("t", rows(0, 3))
+    state = local.state(identifier)
+    for file in local.catalog.load_table(identifier).inspect.files().column("file_path").to_pylist():
+        Path(file.removeprefix("file://")).unlink()
+    with pytest.raises(ReadFailedError, match="pyiceberg: "):
+        PyIcebergReader(local.config).read(state)
 
 
 class RefusingDuck:
@@ -352,8 +369,9 @@ def test_duckdb_reader_maps_unsupported_states(local: Local) -> None:
     assert f"iceberg_scan('{state.metadata_location}'" in connection.queries[0]
 
 
-def test_duckdb_reader_passes_other_errors_on(local: Local) -> None:
+def test_duckdb_reader_reports_other_errors_as_failed_reads(local: Local) -> None:
     state = local.state(local.create("t", rows(0, 3)))
     reader = DuckDBReader(lambda: RefusingDuck(duckdb.IOException("HTTP 404")))  # type: ignore[arg-type, return-value]  # a stub connection
-    with pytest.raises(duckdb.IOException):
+    with pytest.raises(ReadFailedError, match="duckdb: IOException: HTTP 404") as caught:
         reader.read(state)
+    assert isinstance(caught.value.__cause__, duckdb.IOException)

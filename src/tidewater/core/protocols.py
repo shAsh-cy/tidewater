@@ -127,12 +127,34 @@ class Catalog(Protocol):
         ...
 
 
+OPTION_OLDER_THAN_AGE_MS = "older_than_age_ms"
+OPTION_OLDER_THAN_TIMESTAMP_MS = "older_than_timestamp_ms"
+OPTION_OLDER_THAN_MS = "older_than_ms"
+
+
 @dataclass(frozen=True, slots=True)
 class MaintenanceRequest:
-    """One maintenance call. ``options`` keys are documented in docs/ARCHITECTURE.md.
+    """One maintenance call.
 
-    Common keys: ``target_file_size_bytes``, ``min_input_files``, ``older_than_ms``,
-    ``retain_last``, ``grace_ms``, ``max_delete_fraction``, ``allow_delete``.
+    Common ``options`` keys: ``target_file_size_bytes``, ``min_input_files``,
+    ``retain_last``, ``grace_ms``, ``max_delete_fraction``, ``allow_delete`` and the expiry
+    cutoff. Every engine documents the keys it honours on its class.
+
+    The expiry cutoff has two keys with one meaning each (docs/adr/0077):
+
+    - ``older_than_age_ms``: an age. Snapshots committed more than this many milliseconds
+      before the engine's clock reads now are candidates.
+    - ``older_than_timestamp_ms``: an absolute time in milliseconds since the Unix epoch.
+      Snapshots committed before it are candidates.
+
+    A request gives at most one of them. An engine that cannot honour the one it is given
+    refuses the request and says why; it never reads one as the other.
+
+    ``older_than_ms`` is deprecated. It keeps the meaning it had per engine: an age for the
+    reference engine, an absolute time for the Zamboni, iceberg-go and PyIceberg adapters.
+
+    ``partitions`` restricts the call to the named partitions. An engine that cannot
+    restrict the operation refuses the request instead of acting on the whole table.
     """
 
     table: str
@@ -189,7 +211,19 @@ class Writer(Protocol):
 
 
 class Reader(Protocol):
-    """An independent reader. Raises ReaderUnsupportedError when it cannot read the state."""
+    """An independent reader.
+
+    ``read`` raises exactly two errors, both from ``core.errors``:
+
+    - ``ReaderUnsupportedError``: the reader has no support for something this state uses
+      (for example equality deletes). A limit of the reader; a check may tolerate it.
+    - ``ReadFailedError``: the reader supports the state and the read failed (a missing
+      data file, a corrupt manifest, a storage error). A result about the table.
+
+    An implementation wraps whatever its library raises in one of the two and never lets
+    a library error through. When in doubt it raises ``ReadFailedError``: reporting a real
+    failure as a tolerated limit hides it.
+    """
 
     name: str
 

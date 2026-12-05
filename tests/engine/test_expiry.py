@@ -55,6 +55,35 @@ def test_snapshots_older_than_the_age_expire(env: Env) -> None:
     assert selected(env, identifier, older_than_ms=10 * HOUR_MS).empty
 
 
+def test_the_cutoff_is_an_age_or_a_timestamp_and_each_key_means_one_thing(env: Env) -> None:
+    """Quality review H1: one key carried an age for this engine and a timestamp for the others."""
+    identifier, ids = history(env)
+    now = env.clock.now_ms()
+    assert selected(env, identifier, older_than_age_ms=150 * MINUTE_MS).expired == (ids[0], ids[1])
+    assert selected(env, identifier, older_than_timestamp_ms=now - 150 * MINUTE_MS).expired == (ids[0], ids[1])
+    assert selected(env, identifier, older_than_timestamp_ms=now).expired == tuple(ids[:3])
+    assert selected(env, identifier, older_than_timestamp_ms=0).empty
+    # A timestamp sent under the age key means a very large age: nothing is that old.
+    assert selected(env, identifier, older_than_age_ms=now).empty
+    for options in (
+        {"older_than_age_ms": 0, "older_than_timestamp_ms": now},
+        {"older_than_ms": 0, "older_than_age_ms": 0},
+        {"older_than_timestamp_ms": -1},
+        {"older_than_age_ms": -1},
+    ):
+        with pytest.raises(UsageError, match=r"more than once|must not be negative"):
+            EngineConfig.from_options(options)
+
+
+def test_expiry_by_timestamp_removes_snapshots_through_the_engine(env: Env) -> None:
+    identifier, ids = history(env)
+    outcome = env.run(
+        identifier, OpKind.EXPIRE, older_than_timestamp_ms=env.clock.now_ms(), retain_last=1, allow_delete=True
+    )
+    assert outcome.kind is OutcomeKind.COMMITTED, outcome.reason
+    assert [snapshot.snapshot_id for snapshot in env.state(identifier).metadata.snapshots] == [ids[3]]
+
+
 def test_retain_last_keeps_the_newest_by_ancestry(env: Env) -> None:
     identifier, ids = history(env)
     assert selected(env, identifier, older_than_ms=0).expired == tuple(ids[:3])
@@ -167,7 +196,7 @@ def test_selection_rules_one_by_one(env: Env) -> None:
     assert not ref_expired("main", tag, snapshots[-1], now, policy)
     assert ref_expired("t", tag, None, now, policy)
     assert not ref_expired("t", tag, snapshots[-1], now, Policy(0, 1, None))
-    assert policy_for(env.state(identifier).metadata, EngineConfig()).max_snapshot_age_ms == 5 * 24 * HOUR_MS
+    assert policy_for(env.state(identifier).metadata, EngineConfig(), now).max_snapshot_age_ms == 5 * 24 * HOUR_MS
 
 
 def test_newly_unreachable_keeps_what_a_retained_snapshot_still_references() -> None:

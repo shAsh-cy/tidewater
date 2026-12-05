@@ -34,6 +34,17 @@ def test_unknown_or_invalid_options_are_usage_errors(env: Env) -> None:
         engine.start(MaintenanceRequest(identifier, OpKind.COMPACT, options={"allow_delete": "yes"}))
 
 
+@pytest.mark.parametrize("op", [OpKind.EXPIRE, OpKind.ORPHANS, OpKind.DANGLING])
+def test_a_partition_filter_is_refused_where_it_cannot_be_honoured(env: Env, op: OpKind) -> None:
+    """Quality review M8: the filter was dropped and the operation ran on the whole table."""
+    identifier = env.create_table()
+    engine = TidewaterEngine(env.ctx())
+    with pytest.raises(UsageError, match="cannot be restricted to partitions"):
+        engine.start(MaintenanceRequest(identifier, op, partitions=("ts_day=2026-12-01",)))
+    run = engine.start(MaintenanceRequest(identifier, OpKind.COMPACT, partitions=("ts_day=2026-12-01",)))
+    assert finish(run)[1].kind is OutcomeKind.NOTHING_TO_DO
+
+
 def test_outcome_is_valid_only_after_the_last_step(env: Env) -> None:
     identifier = env.create_table()
     run = env.start(identifier, OpKind.COMPACT)

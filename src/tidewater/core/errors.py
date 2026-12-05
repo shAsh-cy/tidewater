@@ -70,5 +70,13 @@ class ReaderUnsupportedError(TidewaterError):
     """A reader cannot read this table state (for example equality deletes)."""
 
 
+class ReadFailedError(TidewaterError):
+    """A reader tried to read a table state and failed (a missing file, a corrupt manifest).
+
+    Unlike ``ReaderUnsupportedError`` this is a result about the table, not a limit of the
+    reader: a check records it as a failed read.
+    """
+
+
 class UntrustedMetadataError(SafetyAbortError):
     """Metadata exceeded a size or count limit, or is malformed."""

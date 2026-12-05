@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from functools import partial
 
 from tidewater.core.errors import RefusedError, TidewaterError, ValidationConflictError
-from tidewater.core.outcome import GroupOutcome, Outcome, OutcomeKind, worst
+from tidewater.core.outcome import GroupOutcome, Outcome, OutcomeKind, summary_kind
 from tidewater.core.plan import Action, Plan
 from tidewater.core.protocols import TableState
 from tidewater.core.types import (
@@ -372,7 +372,7 @@ class CompactionOperation:
             summary = "no files to rewrite"
         return Outcome(
             op=self.op,
-            kind=worst(kinds),
+            kind=summary_kind(kinds),
             reason=f"{summary}; first problem: {reasons[0]}" if reasons else summary,
             planned_actions=len(self._groups),
             groups=outcomes,
