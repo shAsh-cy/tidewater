@@ -134,7 +134,7 @@ class TestMaintenance:
         assert maintain(world, 1, OpKind.COMPACT)["outcome"] == "committed"
         assert maintain(world, 2, OpKind.DANGLING)["outcome"] == "committed"
         world.apply(ops.advance(workloads.MS_PER_HOUR))
-        assert maintain(world, 3, OpKind.EXPIRE, older_than_age_ms=0, retain_last=1)["outcome"] == "committed"
+        assert maintain(world, 3, OpKind.EXPIRE, older_than_ms=0, retain_last=1)["outcome"] == "committed"
         world.apply(ops.advance(4 * workloads.MS_PER_DAY))
         cleanup = maintain(world, 4, OpKind.ORPHANS, grace_ms=world.config.grace_ms, **CLEAN)
         assert cleanup["outcome"] in {"committed", "nothing-to-do"}

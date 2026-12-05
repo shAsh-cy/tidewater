@@ -1,0 +1,49 @@
+{
+ "invariant": "I1",
+ "ops": [
+  {
+   "args": {
+    "days": [
+     2
+    ],
+    "files": 2,
+    "first_key": 23,
+    "rows": 10,
+    "via": "direct",
+    "writer": 0
+   },
+   "kind": "append"
+  },
+  {
+   "args": {
+    "keys": [
+     15,
+     27,
+     28
+    ],
+    "mode": "equality",
+    "writer": 0
+   },
+   "kind": "upsert"
+  },
+  {
+   "args": {
+    "engine": 0,
+    "op": "compact",
+    "options": {},
+    "partitions": null,
+    "run": 5
+   },
+   "kind": "start"
+  },
+  {
+   "args": {
+    "run": 5
+   },
+   "kind": "finish"
+  }
+ ],
+ "replays": 31,
+ "seed": 1,
+ "summary": "current snapshot 122194789563006424 differs from the model: 2 missing, 0 unexpected, 0 changed"
+}

@@ -436,6 +436,9 @@ class ObservedRun:
     """Every path the run asked storage to delete, whether or not the object still existed."""
     still_present: frozenset[str] = frozenset()
     """Paths the outcome lists as deleted that are still in storage."""
+    lists_snapshots: bool = True
+    """False for a black-box engine whose adapter cannot name the snapshots a run committed.
+    A ``committed`` outcome of such an engine is then not asked to list them."""
 
     def has_effect(self) -> bool:
         if self.op in _SNAPSHOT_OPS:
@@ -459,7 +462,8 @@ def i8_honest_outcome(step: int, outcome: Outcome, observed: ObservedRun) -> lis
     """The outcome says what happened: no silent no-op, no phantom commit, no denied commit.
 
     A ``failed`` outcome makes no claim about the table (for example after an ambiguous
-    commit), so a snapshot that landed anyway is not held against it.
+    commit), so a snapshot that landed anyway is not held against it. The same holds per
+    group: each group reported as ``failed`` excuses one snapshot the outcome does not list.
     """
     problems: list[str] = []
     committed = outcome.kind is OutcomeKind.COMMITTED
@@ -473,7 +477,9 @@ def i8_honest_outcome(step: int, outcome: Outcome, observed: ObservedRun) -> lis
     if phantom:
         problems.append(f"{outcome.op.value} reports snapshot(s) {phantom} that the run did not commit")
     denied = sorted(observed.created_snapshots - reported)
-    if denied and outcome.kind is not OutcomeKind.FAILED:
+    unknown_groups = sum(1 for group in outcome.groups if group.kind is OutcomeKind.FAILED)
+    unlisted = committed and not observed.lists_snapshots
+    if len(denied) > unknown_groups and outcome.kind is not OutcomeKind.FAILED and not unlisted:
         problems.append(
             f"{outcome.op.value} reported {outcome.kind.value} but committed snapshot(s) {denied} it does not report"
         )
@@ -491,11 +497,17 @@ def i8_honest_outcome(step: int, outcome: Outcome, observed: ObservedRun) -> lis
 def find_leaks(
     listing: Iterable[ObjectInfo], reachable_paths: frozenset[str], cutoff_ms: int, in_flight: frozenset[str]
 ) -> list[ObjectInfo]:
-    """Stored objects that nothing references, created at or before ``cutoff_ms``."""
+    """Stored objects that nothing references, created at or before ``cutoff_ms``.
+
+    Keys ending in ``/`` are the empty directory markers some S3 clients create, not files.
+    """
     return [
         info
         for info in listing
-        if info.path not in reachable_paths and info.path not in in_flight and info.created_ms <= cutoff_ms
+        if info.path not in reachable_paths
+        and info.path not in in_flight
+        and info.created_ms <= cutoff_ms
+        and not info.path.endswith("/")
     ]
 
 

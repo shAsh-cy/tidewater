@@ -55,6 +55,8 @@ class Flaws:
     deny_commit: bool = False
     no_dangling: bool = False
     raise_in_plan: bool = False
+    keep_deletes: bool = False
+    """Not a mistake: the rewrite leaves the position delete files it applied, now dangling."""
 
 
 @dataclass(slots=True)
@@ -149,7 +151,7 @@ class FullRewriteEngine:
         return SnapshotChange(
             operation="replace",
             add=(group.output,) if group.output is not None else (),
-            remove=(*paths, *position_deletes),
+            remove=tuple(paths) if self.flaws.keep_deletes else (*paths, *position_deletes),
             explicit_sequence=not self.flaws.fresh_sequence,
             validation=validation,
         )
@@ -290,7 +292,7 @@ class FullRewriteEngine:
     def _expire(self, request: MaintenanceRequest) -> Phases:
         h = self.handles
         state = h.catalog.load(request.table)
-        older_than = int(request.options.get("older_than_ms", h.clock.now_ms()))
+        older_than = h.clock.now_ms() - int(request.options.get("older_than_ms", 0))
         expired = self._expirable(state, older_than, int(request.options.get("retain_last", 1)))
         yield Phase.PLAN
         if not expired:

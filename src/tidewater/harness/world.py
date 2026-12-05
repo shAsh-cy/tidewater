@@ -126,6 +126,11 @@ class WorldConfig:
     full_checks: bool = False
     """Read every retained snapshot after every step, even when nothing stored changed."""
     readers: tuple[str, ...] = ("pyiceberg", "duckdb", "reference")
+    sampled_readers: tuple[str, ...] = ("pyiceberg",)
+    """Readers that take part only in thorough checks: after every maintenance step that
+    changed the table, at every ``read`` operation and at every ``sample_every``-th other
+    check (docs/adr/0034). The other readers read every checked state."""
+    sample_every: int = 8
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,7 +150,7 @@ class _Maintainer:
     clock: SkewedClock
     tally: RequestTally
     engine: MaintenanceEngine
-    conflict_appends: list[tuple[int, int]] = field(default_factory=list)
+    conflict_appends: list[_Interloper] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -166,6 +171,9 @@ class _Staged:
     prepared: PreparedWrite
     rows: pa.Table
     at_ms: int
+
+
+_Interloper = tuple[int, int, tuple[int, ...]]
 
 
 def _relax_sqlite(connection: Any, _record: Any) -> None:
@@ -225,30 +233,8 @@ class World:
         self.frames: list[dict[str, Any]] = []
         self.ops: list[Op] = []
         self.violations: list[Violation] = []
-        self._base = VirtualClockStore(LocalStore(), self.clock)
-        self.store: ObjectStore = JournalStore(self._base, self.journal, "harness", self.clock)
-        root.mkdir(parents=True, exist_ok=True)
-        self._raw_catalog = open_catalog(root, self.store)
-        self._raw_catalog.create_namespace("db")
-        self._raw_catalog.create_table(
-            TABLE, table_schema(), partition_spec=partition_spec(), properties=dict(TABLE_PROPERTIES)
-        )
-        self.catalog = PyIcebergCatalog(self._raw_catalog, self.store)
-        self._manifests = ManifestStore(self.store)
-        self._scan = ReferenceScan(self.store)
-        duck = duckdb_reader if duckdb_reader is not None else DuckDBReader()
-        self._owned_duckdb = duck if duckdb_reader is None else None
-        available: Mapping[str, Reader] = {
-            "pyiceberg": PyIcebergReader(self.store),
-            "duckdb": duck,
-            "reference": ReferenceReader(self.store, self._manifests),
-        }
-        unknown = sorted(set(self.config.readers) - set(available))
-        if unknown:
-            raise UsageError(f"unknown readers {unknown}; known: {sorted(available)}")
-        panel = [*(available[name] for name in self.config.readers), *extra_readers]
-        self.checker = Checker(self.store, panel, self.model, self._manifests)
-        self._writers = [self._writer(index) for index in range(WRITER_COUNT)]
+        self._open(root, duckdb_reader, extra_readers)
+        self._checks = 0
         self._maintainers = [self._maintainer(index, factory) for index, factory in enumerate(engines)]
         self._runs: dict[int, _Run] = {}
         self._staged: dict[int, _Staged] = {}
@@ -277,6 +263,34 @@ class World:
 
     # --- construction --------------------------------------------------------------------
 
+    def _open(self, root: Path, duckdb_reader: DuckDBReader | None, extra_readers: Sequence[Reader]) -> None:
+        """Create the warehouse, the table, the readers and the writers."""
+        self._base: ObjectStore = VirtualClockStore(LocalStore(), self.clock)
+        self.store: ObjectStore = JournalStore(self._base, self.journal, "harness", self.clock)
+        root.mkdir(parents=True, exist_ok=True)
+        self._raw_catalog: Any = open_catalog(root, self.store)
+        self._raw_catalog.create_namespace("db")
+        self._raw_catalog.create_table(
+            TABLE, table_schema(), partition_spec=partition_spec(), properties=dict(TABLE_PROPERTIES)
+        )
+        self.catalog = PyIcebergCatalog(self._raw_catalog, self.store)
+        self._manifests = ManifestStore(self.store)
+        self._scan = ReferenceScan(self.store)
+        duck = duckdb_reader if duckdb_reader is not None else DuckDBReader()
+        self._owned_duckdb = duck if duckdb_reader is None else None
+        available: Mapping[str, Reader] = {
+            "pyiceberg": PyIcebergReader(self.store),
+            "duckdb": duck,
+            "reference": ReferenceReader(self.store, self._manifests),
+        }
+        unknown = sorted(set(self.config.readers) - set(available))
+        if unknown:
+            raise UsageError(f"unknown readers {unknown}; known: {sorted(available)}")
+        panel = [*(available[name] for name in self.config.readers), *extra_readers]
+        sampled = frozenset(self.config.sampled_readers) if self.config.sample_every > 1 else frozenset()
+        self.checker = Checker(self.store, panel, self.model, self._manifests, sampled)
+        self._writers = [self._writer(index) for index in range(WRITER_COUNT)]
+
     def _writer(self, index: int) -> HarnessWriter:
         ids = SeededIds(derive_seed(self.config.seed, f"writer{index}"))
         return HarnessWriter(f"w{index}", self.catalog, self.store, self.clock, ids, NullMeter())
@@ -284,7 +298,7 @@ class World:
     def _maintainer(self, index: int, factory: EngineFactory) -> _Maintainer:
         label = f"engine{index}"
         tally = RequestTally()
-        conflict_appends: list[tuple[int, int]] = []
+        conflict_appends: list[_Interloper] = []
         injector = FaultInjector(interloper=lambda: self._interlope(conflict_appends))
         journaled = JournalStore(CountingStore(self._base, tally), self.journal, label, self.clock)
         clock = SkewedClock(self.clock, self.config.max_skew_ms)
@@ -359,7 +373,8 @@ class World:
         state: TableState | None = None
         try:
             effect = self._handlers[op.kind](op.args)
-            violations = [*effect.violations, *self._check(index, force=effect.force_check)]
+            by_maintainer = effect.lane == LANE_MAINTAINER
+            violations = [*effect.violations, *self._check(index, force=effect.force_check, thorough=by_maintainer)]
             state = self.state()
             counts = self._counts(state, effect.snapshot_id)
         except TableLostError as err:
@@ -384,7 +399,7 @@ class World:
             self.frames.append(self._frame(state, document))
         return StepResult(index=index, step=document, violations=tuple(violations), skipped=effect.skipped)
 
-    def _check(self, step: int, *, force: bool) -> list[Violation]:
+    def _check(self, step: int, *, force: bool, thorough: bool) -> list[Violation]:
         state = self.state()
         for snapshot in by_sequence(state):
             self._snapshot_order.setdefault(snapshot.snapshot_id, len(self._snapshot_order) + 1)
@@ -394,7 +409,11 @@ class World:
         reread_all = force or self.config.full_checks or mutated
         if fingerprint == self._checked and not reread_all:
             return []
-        violations = self.checker.check(state, step, reread_all=reread_all)
+        self._checks += 1
+        sampled_in = self._checks % max(self.config.sample_every, 1) == 0
+        violations = self.checker.check(
+            state, step, reread_all=reread_all, thorough_new=thorough or sampled_in, thorough_all=force
+        )
         self._checked = fingerprint
         return violations
 
@@ -501,21 +520,28 @@ class World:
         keys = self._live(args)
         if not keys:
             return effect.skip("no live key to upsert")
-        current = self.model.rows_for(keys)
-        revs = [rev + 1 for rev in current.column(REV).to_pylist()]
-        rows = build_rows(current.column(KEY).to_pylist(), revs, day_ordinals(current).to_pylist())
+        rows = self._next_revisions(keys)
         result = writer.upsert(TABLE, rows, DeleteMode(args.get("mode", DeleteMode.POSITION.value)))
         snapshot_id = self._resolve(writer, result, effect)
         if snapshot_id is not None:
             self.model.apply_upsert(rows, snapshot_id, self._step_index)
         return effect
 
-    def _interlope(self, conflict_appends: list[tuple[int, int]]) -> None:
+    def _next_revisions(self, keys: Sequence[int]) -> pa.Table:
+        """The rows of ``keys`` as the model has them, one revision later."""
+        current = self.model.rows_for(keys)
+        revs = [rev + 1 for rev in current.column(REV).to_pylist()]
+        return build_rows(current.column(KEY).to_pylist(), revs, day_ordinals(current).to_pylist())
+
+    def _interlope(self, conflict_appends: list[_Interloper]) -> None:
         """Another writer commits first: called by the injector inside the maintainer's commit."""
         if not conflict_appends:
             return
-        first_key, count = conflict_appends.pop(0)
+        first_key, count, delete_keys = conflict_appends.pop(0)
         writer = self._writers[INTERLOPER]
+        if delete_keys:
+            self._interloping_delete(writer, delete_keys)
+            return
         rows = _rows_of({"first_key": first_key, "rows": count})
         if set(rows.column(KEY).to_pylist()) & set(self.model.live_keys()):
             return
@@ -523,13 +549,25 @@ class World:
         self._appended(writer, writer.append_files(TABLE, rows, 1), rows, effect)
         self._notes.append(f"conflict injected: {writer.name} committed snapshot {effect.snapshot_id} first")
 
+    def _interloping_delete(self, writer: HarnessWriter, delete_keys: tuple[int, ...]) -> None:
+        keys = self._live({"keys": delete_keys})
+        if not keys:
+            return
+        effect = Effect(LANE_WRITER, "delete", writer.name)
+        result = writer.delete(TABLE, keys, DeleteMode.POSITION)
+        snapshot_id = self._resolve(writer, result, effect) if result.reason != REASON_NO_ROWS else None
+        if snapshot_id is not None:
+            self.model.apply_delete(keys, snapshot_id, self._step_index)
+            self._notes.append(f"conflict injected: {writer.name} deleted {len(keys)} row(s) in snapshot {snapshot_id}")
+
     # --- refs, clock, faults, reads ------------------------------------------------------
 
     def _advance(self, args: Mapping[str, Any]) -> Effect:
         amount = int(args["ms"])
         effect = Effect(LANE_STORAGE, "advance-clock", "harness", amount_ms=amount)
         started = [run.started_ms for run in self._runs.values()] + [staged.at_ms for staged in self._staged.values()]
-        if started and self.clock.now_ms() + amount - min(started) > self.config.grace_ms // 2:
+        too_long = bool(started) and self.clock.now_ms() + amount - min(started) > self.config.grace_ms // 2
+        if too_long and not args.get("force"):
             effect.amount_ms = 0
             return effect.skip("work in flight would outlive half the grace window")
         self.clock.advance(amount)
@@ -575,7 +613,8 @@ class World:
             effect.reason = f"clock skew set to {maintainer.clock.skew_ms} ms"
             return effect
         if kind is FaultKind.CONFLICT:
-            maintainer.conflict_appends.append((int(args["first_key"]), int(args.get("rows", 1))))
+            deletes = tuple(int(key) for key in args.get("delete_keys") or ())
+            maintainer.conflict_appends.append((int(args["first_key"]), int(args.get("rows", 1)), deletes))
             self._next_key = max(self._next_key, int(args["first_key"]) + int(args.get("rows", 1)))
         store_op = StoreOp(args["store_op"]) if args.get("store_op") else None
         maintainer.injector.arm(ArmedFault(kind, int(args.get("count", 1)), store_op, str(args.get("path_part", ""))))
@@ -599,14 +638,12 @@ class World:
             effect.reason = f"{maintainer.engine.name} does not offer {kind.value}"
             return effect
         options = dict(args.get("options") or {})
-        if "older_than_age_ms" in options:
-            options["older_than_ms"] = self.clock.now_ms() - int(options.pop("older_than_age_ms"))
         partitions = args.get("partitions")
         request = MaintenanceRequest(
             table=TABLE, op=kind, partitions=tuple(partitions) if partitions is not None else None, options=options
         )
         try:
-            run = maintainer.engine.start(request)
+            run = self._launch(maintainer, request)
         except Exception as err:  # noqa: BLE001 - the engine under test may raise anything; it is recorded
             effect.outcome = OUTCOME_FAILED
             effect.reason = f"start raised {type(err).__name__}: {err}"
@@ -620,6 +657,10 @@ class World:
             self._reachable_now() if kind is OpKind.ORPHANS else frozenset(),
         )
         return effect
+
+    def _launch(self, maintainer: _Maintainer, request: MaintenanceRequest) -> MaintenanceRun:
+        """Hand the request to the engine under test."""
+        return maintainer.engine.start(request)
 
     def _reachable_now(self) -> frozenset[str]:
         state = self.state()
@@ -713,11 +754,17 @@ class World:
             removed_snapshots=frozenset(run.removed),
             deleted_paths=frozenset(d.path for d in run.deleted),
             still_present=frozenset(path for path in outcome.files_deleted if self.store.exists(path)),
+            lists_snapshots=self._lists_snapshots(run.maintainer.engine),
         )
         effect.violations.extend(i8_honest_outcome(self._step_index, outcome, observed))
         cleaned = outcome.kind in (OutcomeKind.COMMITTED, OutcomeKind.NOTHING_TO_DO)
         if run.request.op is OpKind.ORPHANS and cleaned and run.request.options.get("allow_delete", True):
             effect.violations.extend(self._reclamation(run))
+
+    def _lists_snapshots(self, engine: MaintenanceEngine) -> bool:
+        """Whether the engine's outcomes name the snapshots a run committed."""
+        del engine
+        return True
 
     def _reclamation(self, run: _Run) -> list[Violation]:
         """I9: nothing unreachable and old enough at the start of the cleanup is left behind."""

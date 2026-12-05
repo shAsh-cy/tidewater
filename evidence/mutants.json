@@ -1,0 +1,334 @@
+{
+ "schema_version": "1.0",
+ "kind": "mutants",
+ "searches_per_mutant": 20,
+ "budget_steps": 90,
+ "mutants": [
+  {
+   "id": "B01",
+   "name": "skip-position-delete-validation",
+   "mistake": "Skip validation of new position deletes against the rewrite group",
+   "expected": [
+    "I5"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 14,
+   "fired": [
+    "I5"
+   ],
+   "median_steps_to_detect": 16.0,
+   "median_seconds_to_detect": 5.067,
+   "counterexample": "mutants/B01.json"
+  },
+  {
+   "id": "B02",
+   "name": "new-sequence-number-for-replacements",
+   "mistake": "Commit replacement files with a new sequence number instead of the starting one",
+   "expected": [
+    "I5"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 9,
+   "fired": [
+    "I5"
+   ],
+   "median_steps_to_detect": 22,
+   "median_seconds_to_detect": 6.94,
+   "counterexample": "mutants/B02.json"
+  },
+  {
+   "id": "B03",
+   "name": "orphans-ignore-grace",
+   "mistake": "Orphan cleanup ignores the grace window",
+   "expected": [
+    "I3",
+    "I4"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 13,
+   "fired": [
+    "I4"
+   ],
+   "median_steps_to_detect": 47,
+   "median_seconds_to_detect": 13.54,
+   "counterexample": "mutants/B03.json"
+  },
+  {
+   "id": "B04",
+   "name": "reachable-from-main-only",
+   "mistake": "Reachable set computed from main only",
+   "expected": [
+    "I2",
+    "I3"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 18,
+   "fired": [
+    "I3"
+   ],
+   "median_steps_to_detect": 58.5,
+   "median_seconds_to_detect": 16.173,
+   "counterexample": "mutants/B04.json"
+  },
+  {
+   "id": "B05",
+   "name": "expiry-deletes-shared-files",
+   "mistake": "Expiry deletes a file still referenced through a manifest shared with a retained snapshot",
+   "expected": [
+    "I2",
+    "I3"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 0,
+   "fired": [],
+   "median_steps_to_detect": null,
+   "median_seconds_to_detect": null,
+   "counterexample": null,
+   "decision": "Masked by the engine's deletion proof (docs/adr/0035): every delete is checked again against the table metadata as re-read at delete time, so this one mistake cannot remove a referenced file and no invariant is violated. The searches do catch it once the proof's reachability condition is removed as well; see the entry B05+P01."
+  },
+  {
+   "id": "B06",
+   "name": "reachable-set-before-listing",
+   "mistake": "Orphan cleanup computes the reachable set before listing",
+   "expected": [
+    "I3"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 0,
+   "fired": [],
+   "median_steps_to_detect": null,
+   "median_seconds_to_detect": null,
+   "counterexample": null,
+   "decision": "Masked by the engine's deletion proof (docs/adr/0035): every delete is checked again against the table metadata as re-read at delete time, so this one mistake cannot remove a referenced file and no invariant is violated. The searches do catch it once the proof's reachability condition is removed as well; see the entry B06+P01."
+  },
+  {
+   "id": "B07",
+   "name": "equality-delete-applies-to-same-sequence",
+   "mistake": "Equality-delete applicability uses <= instead of <",
+   "expected": [
+    "I1"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 18,
+   "fired": [
+    "I1"
+   ],
+   "median_steps_to_detect": 38.5,
+   "median_seconds_to_detect": 13.635,
+   "counterexample": "mutants/B07.json"
+  },
+  {
+   "id": "B08",
+   "name": "positions-off-by-one",
+   "mistake": "Off-by-one when applying positions (1-based)",
+   "expected": [
+    "I1"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 19,
+   "fired": [
+    "I5"
+   ],
+   "median_steps_to_detect": 31,
+   "median_seconds_to_detect": 19.964,
+   "counterexample": "mutants/B08.json"
+  },
+  {
+   "id": "B09",
+   "name": "last-batch-dropped",
+   "mistake": "Last record batch of a bin dropped on flush",
+   "expected": [
+    "I1"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 20,
+   "fired": [
+    "I1"
+   ],
+   "median_steps_to_detect": 12.0,
+   "median_seconds_to_detect": 5.748,
+   "counterexample": "mutants/B09.json"
+  },
+  {
+   "id": "B10",
+   "name": "wrong-partition-value",
+   "mistake": "Rows written under the wrong partition value",
+   "expected": [
+    "I1",
+    "I7"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 20,
+   "fired": [
+    "I7",
+    "I5"
+   ],
+   "median_steps_to_detect": 13.0,
+   "median_seconds_to_detect": 3.803,
+   "counterexample": "mutants/B10.json"
+  },
+  {
+   "id": "B11",
+   "name": "retry-without-validation",
+   "mistake": "Retry rebuilds manifests without re-running validation",
+   "expected": [
+    "I5"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 7,
+   "fired": [
+    "I5"
+   ],
+   "median_steps_to_detect": 16,
+   "median_seconds_to_detect": 4.0,
+   "counterexample": "mutants/B11.json"
+  },
+  {
+   "id": "B12",
+   "name": "delete-after-ambiguous-commit",
+   "mistake": "Files deleted after an ambiguous commit that actually landed",
+   "expected": [
+    "I3"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 0,
+   "fired": [],
+   "median_steps_to_detect": null,
+   "median_seconds_to_detect": null,
+   "counterexample": null,
+   "decision": "Masked by the engine's deletion proof (docs/adr/0035): every delete is checked again against the table metadata as re-read at delete time, so this one mistake cannot remove a referenced file and no invariant is violated. The searches do catch it once the proof's reachability condition is removed as well; see the entry B12+P01."
+  },
+  {
+   "id": "B13",
+   "name": "row-lineage-not-preserved",
+   "mistake": "Row lineage columns not preserved (v3)",
+   "expected": [
+    "I6"
+   ],
+   "status": "not_applicable",
+   "searches": 0,
+   "detected": 0,
+   "fired": [],
+   "median_steps_to_detect": null,
+   "median_seconds_to_detect": null,
+   "counterexample": null,
+   "decision": "Not applicable (docs/adr/0005): no engine under test rewrites rows of a format v3 table, so there is no code that could lose row lineage; compaction of v3 tables is refused."
+  },
+  {
+   "id": "B14",
+   "name": "summary-totals-ignore-removed-files",
+   "mistake": "Snapshot summary counts computed from planned rather than committed files",
+   "expected": [
+    "I7"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 20,
+   "fired": [
+    "I7"
+   ],
+   "median_steps_to_detect": 13.0,
+   "median_seconds_to_detect": 4.111,
+   "counterexample": "mutants/B14.json"
+  },
+  {
+   "id": "B15",
+   "name": "conflict-reported-as-success",
+   "mistake": "Conflict swallowed and reported as success",
+   "expected": [
+    "I8"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 14,
+   "fired": [
+    "I8"
+   ],
+   "median_steps_to_detect": 42.0,
+   "median_seconds_to_detect": 14.021,
+   "counterexample": "mutants/B15.json"
+  },
+  {
+   "id": "B16",
+   "name": "dangling-pass-removes-applicable-delete",
+   "mistake": "Dangling-delete pass removes a delete that still applies to a live file",
+   "expected": [
+    "I1",
+    "I5"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 11,
+   "fired": [
+    "I5"
+   ],
+   "median_steps_to_detect": 33,
+   "median_seconds_to_detect": 24.145,
+   "counterexample": "mutants/B16.json"
+  },
+  {
+   "id": "B05+P01",
+   "name": "expiry-deletes-shared-files-without-proof",
+   "mistake": "B05 together with a deletion proof that ignores reachability",
+   "expected": [
+    "I2",
+    "I3"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 20,
+   "fired": [
+    "I3"
+   ],
+   "median_steps_to_detect": 28.5,
+   "median_seconds_to_detect": 25.435,
+   "counterexample": "mutants/B05-P01.json"
+  },
+  {
+   "id": "B06+P01",
+   "name": "reachable-set-before-listing-without-proof",
+   "mistake": "B06 together with a deletion proof that ignores reachability",
+   "expected": [
+    "I3"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 8,
+   "fired": [
+    "I3"
+   ],
+   "median_steps_to_detect": 30.5,
+   "median_seconds_to_detect": 22.736,
+   "counterexample": "mutants/B06-P01.json"
+  },
+  {
+   "id": "B12+P01",
+   "name": "delete-after-ambiguous-commit-without-proof",
+   "mistake": "B12 together with a deletion proof that ignores reachability",
+   "expected": [
+    "I3"
+   ],
+   "status": "ran",
+   "searches": 20,
+   "detected": 7,
+   "fired": [
+    "I3"
+   ],
+   "median_steps_to_detect": 78,
+   "median_seconds_to_detect": 43.432,
+   "counterexample": "mutants/B12-P01.json"
+  }
+ ]
+}

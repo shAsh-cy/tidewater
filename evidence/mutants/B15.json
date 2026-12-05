@@ -1,0 +1,147 @@
+{
+ "invariant": "I8",
+ "ops": [
+  {
+   "args": {
+    "days": [
+     1,
+     2
+    ],
+    "files": 1,
+    "first_key": 1,
+    "rows": 12,
+    "via": "direct",
+    "writer": 0
+   },
+   "kind": "append"
+  },
+  {
+   "args": {
+    "days": [
+     1
+    ],
+    "files": 1,
+    "first_key": 13,
+    "rows": 6,
+    "via": "direct",
+    "writer": 0
+   },
+   "kind": "append"
+  },
+  {
+   "args": {
+    "engine": 0,
+    "op": "compact",
+    "options": {},
+    "partitions": null,
+    "run": 2
+   },
+   "kind": "start"
+  },
+  {
+   "args": {
+    "run": 2
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "keys": [
+     6,
+     10
+    ],
+    "mode": "equality",
+    "writer": 0
+   },
+   "kind": "upsert"
+  },
+  {
+   "args": {
+    "keys": [
+     9
+    ],
+    "mode": "equality",
+    "writer": 0
+   },
+   "kind": "delete"
+  },
+  {
+   "args": {
+    "ms": 60000
+   },
+   "kind": "advance"
+  },
+  {
+   "args": {
+    "run": 2
+   },
+   "kind": "finish"
+  },
+  {
+   "args": {
+    "engine": 0,
+    "op": "compact",
+    "options": {},
+    "partitions": null,
+    "run": 4
+   },
+   "kind": "start"
+  },
+  {
+   "args": {
+    "run": 4
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "keys": [
+     14
+    ],
+    "mode": "equality",
+    "writer": 0
+   },
+   "kind": "delete"
+  },
+  {
+   "args": {
+    "keys": [
+     1,
+     3,
+     4,
+     5
+    ],
+    "mode": "equality",
+    "writer": 0
+   },
+   "kind": "upsert"
+  },
+  {
+   "args": {
+    "keys": [
+     5,
+     12,
+     21
+    ],
+    "mode": "position",
+    "writer": 0
+   },
+   "kind": "upsert"
+  },
+  {
+   "args": {
+    "ms": 60000
+   },
+   "kind": "advance"
+  },
+  {
+   "args": {
+    "run": 4
+   },
+   "kind": "finish"
+  }
+ ],
+ "replays": 31,
+ "seed": 1,
+ "summary": "compact reported success with 1 planned action(s), but nothing was committed"
+}

@@ -120,8 +120,8 @@ def start(
     partitions: Sequence[str] | None = None,
     options: Mapping[str, Any] | None = None,
 ) -> Op:
-    """Start a maintenance run. The option ``older_than_age_ms`` is turned into an absolute
-    ``older_than_ms`` from the clock when the run starts."""
+    """Start a maintenance run. Option names are those of ``tidewater.engine.config.EngineConfig``;
+    ``older_than_ms`` is an age, as it is there."""
     return Op(
         OP_START,
         {
@@ -144,8 +144,10 @@ def finish(run: int) -> Op:
     return Op(OP_FINISH, {"run": run})
 
 
-def advance(ms: int) -> Op:
-    return Op(OP_ADVANCE, {"ms": ms})
+def advance(ms: int, *, force: bool = False) -> Op:
+    """Move the clock. Without ``force`` the world refuses a move that would leave in-flight
+    work older than half the grace window (docs/adr/0032)."""
+    return Op(OP_ADVANCE, {"ms": ms, "force": True} if force else {"ms": ms})
 
 
 def tag(name: str, *, back: int = 0) -> Op:
@@ -157,7 +159,7 @@ def branch(name: str, *, back: int = 0) -> Op:
     return Op(OP_BRANCH, {"name": name, "back": back})
 
 
-def arm(
+def arm(  # noqa: PLR0913 - one keyword per fault parameter; all but the kind are optional
     fault: FaultKind,
     *,
     engine: int = 0,
@@ -167,9 +169,11 @@ def arm(
     first_key: int = 0,
     rows: int = 1,
     skew_ms: int = 0,
+    delete_keys: Sequence[int] = (),
 ) -> Op:
     """Arm a fault on one maintainer. ``first_key`` and ``rows`` describe the append another
-    writer commits when a conflict fault fires; ``skew_ms`` is the offset for clock skew."""
+    writer commits when a conflict fault fires, or ``delete_keys`` the rows it deletes instead;
+    ``skew_ms`` is the offset for clock skew."""
     return Op(
         OP_ARM,
         {
@@ -181,6 +185,7 @@ def arm(
             "first_key": first_key,
             "rows": rows,
             "skew_ms": skew_ms,
+            "delete_keys": list(delete_keys),
         },
     )
 

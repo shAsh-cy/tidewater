@@ -23,7 +23,8 @@ Time and grace (I4, I9):
 - I9 is evaluated after an orphan cleanup that finished with `committed` or
   `nothing-to-do` and was allowed to delete. Anything unreachable, not in flight, and
   created before `started - grace_ms - max_skew_ms` must be gone. Files reachable when the
-  run started or now are exempt.
+  run started or now are exempt. Keys ending in `/` are the empty directory markers some
+  S3 clients create and are not counted as leaked files.
 
 Outcomes (I8):
 
@@ -32,6 +33,13 @@ Outcomes (I8):
   report.
 - A `failed` outcome makes no claim about the table. After an ambiguous commit followed by
   an outage the engine cannot know, so a snapshot that landed is not held against it.
+  The same holds per group: an outcome that is `committed` overall and lists one group as
+  `failed` (the reference engine does this when one of several rewrite groups ends with an
+  unknown commit state) may have one committed snapshot it does not report per such group.
+- A black-box engine whose adapter cannot name the snapshots a run committed (the engine
+  tier's Zamboni, PyIceberg and iceberg-go adapters) is not asked to list them when it
+  reports `committed`. Any other outcome of such an engine that left a snapshot behind is
+  still a violation.
 - An exception raised by the engine is recorded as outcome `failed` and the run is
   abandoned; a `SimulatedCrash` is recorded as `crashed` and the engine is rebuilt.
 

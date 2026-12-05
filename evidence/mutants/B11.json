@@ -1,0 +1,54 @@
+{
+ "invariant": "I5",
+ "ops": [
+  {
+   "args": {
+    "days": [
+     2
+    ],
+    "files": 3,
+    "first_key": 1,
+    "rows": 7,
+    "via": "direct",
+    "writer": 0
+   },
+   "kind": "append"
+  },
+  {
+   "args": {
+    "count": 1,
+    "delete_keys": [
+     5,
+     9
+    ],
+    "engine": 0,
+    "fault": "conflict",
+    "first_key": 12,
+    "path_part": "",
+    "rows": 2,
+    "skew_ms": 0,
+    "store_op": null
+   },
+   "kind": "arm"
+  },
+  {
+   "args": {
+    "engine": 0,
+    "op": "compact",
+    "options": {},
+    "partitions": null,
+    "run": 1
+   },
+   "kind": "start"
+  },
+  {
+   "args": {
+    "run": 1
+   },
+   "kind": "finish"
+  }
+ ],
+ "replays": 13,
+ "seed": 2,
+ "summary": "1 row(s) deleted by a committed operation are back in snapshot 8830793896933196267"
+}

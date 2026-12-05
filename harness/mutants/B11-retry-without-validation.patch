@@ -1,0 +1,12 @@
+--- a/src/tidewater/iceberg/committer.py
++++ b/src/tidewater/iceberg/committer.py
+@@ -307,7 +307,8 @@
+         """Validate against ``state`` and write the attempt's manifests. Runs on every attempt."""
+         refuse_unsupported_format(state)
+         parent = branch_head(state, change.branch)
+-        self._validate(state, change)
++        if attempt_number == 1:
++            self._validate(state, change)
+         attempt_id = self._ids.attempt_id()
+         builder = SnapshotBuilder(state, self._store, self._ids, self._new_snapshot_id(state), self._limits)
+         properties = {

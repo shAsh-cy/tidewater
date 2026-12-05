@@ -1,0 +1,49 @@
+{
+ "invariant": "I5",
+ "ops": [
+  {
+   "args": {
+    "days": [
+     1,
+     2
+    ],
+    "files": 1,
+    "first_key": 1,
+    "rows": 12,
+    "via": "direct",
+    "writer": 0
+   },
+   "kind": "append"
+  },
+  {
+   "args": {
+    "keys": [
+     6,
+     10
+    ],
+    "mode": "equality",
+    "writer": 0
+   },
+   "kind": "upsert"
+  },
+  {
+   "args": {
+    "engine": 1,
+    "op": "dangling",
+    "options": {},
+    "partitions": null,
+    "run": 3
+   },
+   "kind": "start"
+  },
+  {
+   "args": {
+    "run": 3
+   },
+   "kind": "finish"
+  }
+ ],
+ "replays": 28,
+ "seed": 1,
+ "summary": "2 row(s) deleted by a committed operation are back in snapshot 8502820743638064418"
+}

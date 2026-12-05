@@ -78,10 +78,12 @@ class ReferenceScan:
 
     def live_rows(self, files: SnapshotFiles) -> pa.Table:
         """Live rows of the snapshot with ``_file`` and ``_pos`` appended. Not sorted."""
+        schema = _located_schema()
         parts = [scanned.rows for scanned in self.scan(files) if scanned.rows.num_rows]
         if not parts:
-            return _located_schema().empty_table()
-        return pa.concat_tables(parts)
+            return schema.empty_table()
+        # Files of different writers differ in nullability and column order; the rows do not.
+        return pa.concat_tables([part.select(schema.names).cast(schema) for part in parts])
 
     def _scan_file(self, entry: Entry, deletes: Sequence[Entry]) -> FileScan:
         table = self._parquet(entry.path)
@@ -255,22 +257,30 @@ class PanelRead:
 
 
 class ReaderPanel:
-    """Reads a snapshot through every configured reader and keeps the results apart."""
+    """Reads a snapshot through every configured reader and keeps the results apart.
 
-    def __init__(self, readers: Sequence[Reader]) -> None:
-        if len(readers) < MIN_READERS:
-            raise UsageError(f"a check needs at least {MIN_READERS} independent readers")
+    Readers named in ``sampled`` take part only in thorough reads (docs/adr/0034); at least
+    two readers take part in every read.
+    """
+
+    def __init__(self, readers: Sequence[Reader], sampled: frozenset[str] = frozenset()) -> None:
+        always = [reader for reader in readers if reader.name not in sampled]
+        if len(always) < MIN_READERS:
+            raise UsageError(f"a check needs at least {MIN_READERS} independent readers on every state")
         self._readers = tuple(readers)
+        self._sampled = sampled
 
     @property
     def names(self) -> tuple[str, ...]:
         return tuple(reader.name for reader in self._readers)
 
-    def read(self, state: TableState, snapshot_id: int) -> PanelRead:
+    def read(self, state: TableState, snapshot_id: int, *, thorough: bool = True) -> PanelRead:
+        """Read with every reader, or without the sampled ones when ``thorough`` is off."""
         tables: dict[str, pa.Table] = {}
         unsupported: dict[str, str] = {}
         failed: dict[str, str] = {}
-        for reader in self._readers:
+        chosen = [reader for reader in self._readers if thorough or reader.name not in self._sampled]
+        for reader in chosen:
             try:
                 tables[reader.name] = canonicalize(reader.read(state, snapshot_id))
             except ReaderUnsupportedError as err:

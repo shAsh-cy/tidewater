@@ -1,0 +1,71 @@
+{
+ "invariant": "I4",
+ "ops": [
+  {
+   "args": {
+    "days": [
+     2
+    ],
+    "files": 2,
+    "first_key": 23,
+    "rows": 10,
+    "via": "direct",
+    "writer": 0
+   },
+   "kind": "append"
+  },
+  {
+   "args": {
+    "count": 1,
+    "delete_keys": [],
+    "engine": 1,
+    "fault": "crash-after-manifests",
+    "first_key": 0,
+    "path_part": "",
+    "rows": 1,
+    "skew_ms": 0,
+    "store_op": null
+   },
+   "kind": "arm"
+  },
+  {
+   "args": {
+    "engine": 1,
+    "op": "compact",
+    "options": {},
+    "partitions": null,
+    "run": 1
+   },
+   "kind": "start"
+  },
+  {
+   "args": {
+    "run": 1
+   },
+   "kind": "finish"
+  },
+  {
+   "args": {
+    "engine": 1,
+    "op": "orphans",
+    "options": {
+     "allow_delete": true,
+     "grace_ms": 259200000,
+     "max_delete_fraction": 1.0
+    },
+    "partitions": null,
+    "run": 7
+   },
+   "kind": "start"
+  },
+  {
+   "args": {
+    "run": 7
+   },
+   "kind": "finish"
+  }
+ ],
+ "replays": 31,
+ "seed": 1,
+ "summary": "orphan cleanup deleted 4 file(s) younger than the grace window of 258900000 ms"
+}

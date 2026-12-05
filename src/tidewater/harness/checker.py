@@ -60,15 +60,23 @@ def by_sequence(state: TableState) -> list[Snapshot]:
 class Checker:
     """Checks I1, I2, I3, I5, I6, I7 and reader agreement against one warehouse."""
 
-    def __init__(self, store: ObjectStore, readers: Sequence[Reader], model: Model, manifests: ManifestStore) -> None:
+    def __init__(
+        self,
+        store: ObjectStore,
+        readers: Sequence[Reader],
+        model: Model,
+        manifests: ManifestStore,
+        sampled: frozenset[str] = frozenset(),
+    ) -> None:
         self._store = store
-        self._panel = ReaderPanel(readers)
+        self._panel = ReaderPanel(readers, sampled)
         self._model = model
         self._manifests = manifests
         self._inspector = FileInspector(store)
         self._verified: set[int] = set()
         self.evidence: Evidence | None = None
         self.snapshots_read = 0
+        self.thorough_reads = 0
 
     @property
     def reader_names(self) -> tuple[str, ...]:
@@ -94,12 +102,21 @@ class Checker:
                 violations.append(Violation(InvariantId.I3.value, step, summary, paths=(snapshot.manifest_list,)))
         return found, violations
 
-    def check(self, state: TableState, step: int, *, reread_all: bool) -> list[Violation]:
+    def check(
+        self, state: TableState, step: int, *, reread_all: bool, thorough_new: bool = True, thorough_all: bool = True
+    ) -> list[Violation]:
+        """Check every snapshot not verified yet, or all of them with ``reread_all``.
+
+        ``thorough_new`` brings the sampled readers in for snapshots read for the first time,
+        ``thorough_all`` for every snapshot read (docs/adr/0034).
+        """
         files, violations = self.files(state, step)
         head = head_snapshot_id(state)
         targets = [s for s in by_sequence(state) if reread_all or s.snapshot_id not in self._verified]
         for snapshot in targets:
-            found = self._check_rows(state, snapshot, step, is_head=snapshot.snapshot_id == head)
+            is_new = snapshot.snapshot_id not in self._verified
+            thorough = thorough_all or (thorough_new and is_new)
+            found = self._check_rows(state, snapshot, step, is_head=snapshot.snapshot_id == head, thorough=thorough)
             if not found:
                 self._verified.add(snapshot.snapshot_id)
             violations.extend(found)
@@ -109,10 +126,13 @@ class Checker:
         violations.extend(i7_metadata_validity(step, state, checked, self._inspector))
         return violations
 
-    def _check_rows(self, state: TableState, snapshot: Snapshot, step: int, *, is_head: bool) -> list[Violation]:
+    def _check_rows(
+        self, state: TableState, snapshot: Snapshot, step: int, *, is_head: bool, thorough: bool
+    ) -> list[Violation]:
         snapshot_id = snapshot.snapshot_id
-        read = self._panel.read(state, snapshot_id)
+        read = self._panel.read(state, snapshot_id, thorough=thorough)
         self.snapshots_read += 1
+        self.thorough_reads += 1 if thorough else 0
         expected = self._model.state_at(snapshot_id)
         violations = failed_reads(step, read, is_head=is_head)
         for name in sorted(read.tables):

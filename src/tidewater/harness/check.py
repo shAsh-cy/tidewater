@@ -7,6 +7,7 @@ deleted as soon as they pass.
 
 from __future__ import annotations
 
+import dataclasses
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -28,7 +29,7 @@ from tidewater.harness.world import EngineFactory, World, WorldConfig
 
 SEEDED_SCENARIO = "seeded-schedules"
 SEEDED_TITLE = "Seeded schedules"
-ENGINE_TIER_REASON = "the engine tier is not built yet: it needs the adapters and stack packages"
+ENGINE_TIER_REASON = "the engine tier runs through harness.engine_check.run_engine_check, on the local stack"
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,9 +183,7 @@ class _Runner:
         if violation is None:
             raise UsageError("a failing run has a violation")
         kept = self._retention.failed(result.root, f"{result.engine}-{name}")
-        replay_config = WorldConfig(
-            seed=seed, grace_ms=config.grace_ms, max_skew_ms=config.max_skew_ms, readers=config.readers
-        )
+        replay_config = dataclasses.replace(config, record_frames=False)
         smallest = minimize(
             self._work_dir / f"minimize-{self._count:05d}",
             self._engines,

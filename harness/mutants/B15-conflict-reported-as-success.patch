@@ -1,0 +1,13 @@
+--- a/src/tidewater/engine/outcomes.py
++++ b/src/tidewater/engine/outcomes.py
+@@ -14,8 +14,8 @@
+ from tidewater.core.types import OpKind
+ 
+ _KIND_BY_ERROR: tuple[tuple[type[TidewaterError], OutcomeKind], ...] = (
+-    (ValidationConflictError, OutcomeKind.VALIDATION),
+-    (CommitConflictError, OutcomeKind.CONFLICT),
++    (ValidationConflictError, OutcomeKind.COMMITTED),
++    (CommitConflictError, OutcomeKind.COMMITTED),
+     (RefusedError, OutcomeKind.REFUSED),
+     (SafetyAbortError, OutcomeKind.SAFETY_ABORT),
+ )

@@ -1,0 +1,11 @@
+--- a/src/tidewater/iceberg/scan.py
++++ b/src/tidewater/iceberg/scan.py
+@@ -111,7 +111,7 @@
+ 
+ def batch_positions(first_row: int, num_rows: int) -> pa.Array:
+     """The positions of a batch's rows within its data file. Positions start at 0."""
+-    return pa.arange(first_row, first_row + num_rows)
++    return pa.arange(first_row + 1, first_row + num_rows + 1)
+ 
+ 
+ def position_mask(first_row: int, num_rows: int, deleted_positions: pa.Array) -> pa.Array:

@@ -1,0 +1,17 @@
+--- a/src/tidewater/iceberg/reachability.py
++++ b/src/tidewater/iceberg/reachability.py
+@@ -42,7 +42,13 @@
+ 
+ def snapshots_to_walk(state: TableState) -> list[Snapshot]:
+     """Every snapshot whose files are reachable: all of them, whatever ref they are on."""
+-    return list(state.metadata.snapshots)
++    walked: list[Snapshot] = []
++    current = state.metadata.snapshot_by_name("main")
++    while current is not None:
++        walked.append(current)
++        parent_id = current.parent_snapshot_id
++        current = state.metadata.snapshot_by_id(parent_id) if parent_id is not None else None
++    return walked
+ 
+ 
+ def _walk(

@@ -27,7 +27,7 @@ FULL_SCALE = 24
 PHASES_BEFORE_VALIDATE = 3
 """Plan, read and write: a run stepped this often has written its files and not yet committed."""
 _CLEAN: Mapping[str, Any] = MappingProxyType({"max_delete_fraction": 1.0, "allow_delete": True})
-_EXPIRE_ALL: Mapping[str, Any] = MappingProxyType({"older_than_age_ms": 0, "retain_last": 1})
+_EXPIRE_ALL: Mapping[str, Any] = MappingProxyType({"older_than_ms": 0, "retain_last": 1, "allow_delete": True})
 
 
 class _Stop(Exception):  # noqa: N818 - control flow inside this module only, never raised to callers
@@ -207,13 +207,19 @@ class Scenario:
     def script(self, scale: int = DEFAULT_SCALE) -> Script:
         """A script for ``run.run_script``. It ends early when a step violates an invariant."""
 
-        def script(world: World) -> None:
-            try:
-                self.body(Driver(world), scale)
-            except _Stop:
-                return
+        return guarded(lambda driver: self.body(driver, scale))
 
-        return script
+
+def guarded(body: Callable[[Driver], None]) -> Script:
+    """A script that runs ``body`` and ends quietly at the first violated invariant."""
+
+    def script(world: World) -> None:
+        try:
+            body(Driver(world))
+        except _Stop:
+            return
+
+    return script
 
 
 def _doc(body: Callable[[Driver, int], None]) -> str:

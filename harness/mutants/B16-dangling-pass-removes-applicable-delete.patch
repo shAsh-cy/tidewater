@@ -1,0 +1,11 @@
+--- a/src/tidewater/iceberg/delete_index.py
++++ b/src/tidewater/iceberg/delete_index.py
+@@ -105,7 +105,7 @@
+     def dangling(self) -> tuple[FileRef, ...]:
+         """Delete files that apply to no live data file of the snapshot."""
+         applied: set[str] = set()
+-        for data_file in self._data_files:
++        for data_file in list(self._data_files)[:1]:
+             applied.update(delete_file.path for delete_file in self.deletes_for(data_file))
+         return tuple(delete_file for delete_file in self._delete_files if delete_file.path not in applied)
+ 

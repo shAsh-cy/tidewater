@@ -1,0 +1,12 @@
+--- a/src/tidewater/engine/compaction.py
++++ b/src/tidewater/engine/compaction.py
+@@ -51,7 +51,8 @@
+     first = inputs[0]
+     if any((file.spec_id, file.partition) != (first.spec_id, first.partition) for file in inputs):
+         raise ValidationConflictError("a rewrite group mixes files of different partitions")
+-    return PartitionTarget(first.spec_id, first.partition, first.partition_path)
++    shifted = tuple(value + 1 if isinstance(value, int) else value for value in first.partition)
++    return PartitionTarget(first.spec_id, shifted, first.partition_path)
+ 
+ 
+ def replacement_sequence_number(starting_view: TableView) -> int:

@@ -1,0 +1,10 @@
+--- a/src/tidewater/iceberg/validation.py
++++ b/src/tidewater/iceberg/validation.py
+@@ -59,6 +59,7 @@
+ 
+ def check_no_new_position_deletes(delta: SnapshotDelta, validation: RewriteValidation, store: ObjectStore) -> None:
+     """Conflict when the snapshot added a position delete or deletion vector for a group file."""
++    return
+     for added in delta.added:
+         if added.content not in _POSITIONAL:
+             continue

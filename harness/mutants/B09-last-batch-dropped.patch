@@ -1,0 +1,10 @@
+--- a/src/tidewater/engine/rolling.py
++++ b/src/tidewater/engine/rolling.py
+@@ -121,7 +121,6 @@
+ 
+     def finish(self) -> tuple[FileRef, ...]:
+         """Store the last, partly filled file and return every file written."""
+-        self._flush()
+         return tuple(self.written)
+ 
+     def _flush(self) -> None:

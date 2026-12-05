@@ -119,6 +119,7 @@ class TestReclamation:
             ObjectInfo("s3://b/old-orphan", 20, 5),
             ObjectInfo("s3://b/young-orphan", 30, 500),
             ObjectInfo("s3://b/staged", 40, 0),
+            ObjectInfo("s3://b/data/", 0, 0),
         ]
         leaks = inv.find_leaks(listing, frozenset({"s3://b/live"}), 100, frozenset({"s3://b/staged"}))
         assert [info.path for info in leaks] == ["s3://b/old-orphan"]
@@ -154,6 +155,21 @@ class TestHonestOutcome:
         assert "does not report" in violation.summary
         failed = Outcome(OpKind.COMPACT, OutcomeKind.FAILED)
         assert inv.i8_honest_outcome(2, failed, observed) == []
+        unknown = GroupOutcome("compact:p", OutcomeKind.FAILED, "commit outcome unknown")
+        partial = Outcome(OpKind.COMPACT, OutcomeKind.COMMITTED, snapshot_ids=(6,), groups=(unknown,))
+        both = inv.ObservedRun(OpKind.COMPACT, created_snapshots=frozenset({5, 6}))
+        assert inv.i8_honest_outcome(2, partial, both) == []
+        three = inv.ObservedRun(OpKind.COMPACT, created_snapshots=frozenset({5, 6, 7}))
+        assert inv.i8_honest_outcome(2, partial, three) != []
+
+    def test_black_box_commit_need_not_list_its_snapshots(self) -> None:
+        unnamed = inv.ObservedRun(OpKind.COMPACT, created_snapshots=frozenset({5}), lists_snapshots=False)
+        committed = Outcome(OpKind.COMPACT, OutcomeKind.COMMITTED, planned_actions=1)
+        assert inv.i8_honest_outcome(2, committed, unnamed) == []
+        assert inv.i8_honest_outcome(2, committed, inv.ObservedRun(OpKind.COMPACT, frozenset({5}))) != []
+        nothing = Outcome(OpKind.COMPACT, OutcomeKind.NOTHING_TO_DO)
+        (violation,) = inv.i8_honest_outcome(2, nothing, unnamed)
+        assert "does not report" in violation.summary
 
     def test_group_snapshots_count_as_reported(self) -> None:
         group = GroupOutcome("compact:p", OutcomeKind.COMMITTED, snapshot_id=5)

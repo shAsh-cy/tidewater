@@ -1,0 +1,37 @@
+{
+ "invariant": "I7",
+ "ops": [
+  {
+   "args": {
+    "days": [
+     2
+    ],
+    "files": 2,
+    "first_key": 23,
+    "rows": 10,
+    "via": "direct",
+    "writer": 0
+   },
+   "kind": "append"
+  },
+  {
+   "args": {
+    "engine": 0,
+    "op": "compact",
+    "options": {},
+    "partitions": null,
+    "run": 2
+   },
+   "kind": "start"
+  },
+  {
+   "args": {
+    "run": 2
+   },
+   "kind": "finish"
+  }
+ ],
+ "replays": 25,
+ "seed": 1,
+ "summary": "2 metadata problem(s); first: snapshot 122194789563006424: summary total-data-files=3, manifests say 1"
+}

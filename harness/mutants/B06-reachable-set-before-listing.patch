@@ -1,0 +1,13 @@
+--- a/src/tidewater/engine/orphans.py
++++ b/src/tidewater/engine/orphans.py
+@@ -71,8 +71,8 @@
+     The state loaded before the listing must not be used: a file committed while the listing
+     ran would be listed, unreachable from that older state, and deleted.
+     """
+-    del loaded_before_listing
+-    return ctx.catalog.load(identifier)
++    del ctx, identifier
++    return loaded_before_listing
+ 
+ 
+ def find_candidates(

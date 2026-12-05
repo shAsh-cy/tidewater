@@ -1,0 +1,12 @@
+--- a/src/tidewater/iceberg/snapshot_build.py
++++ b/src/tidewater/iceberg/snapshot_build.py
+@@ -140,8 +140,7 @@
+     A rewrite passes ``explicit_sequence`` with the starting snapshot's sequence number so
+     that equality deletes committed after the start still apply to the replacement files.
+     """
+-    if explicit_sequence and ref.data_sequence_number >= 0:
+-        return ref.data_sequence_number
++    del explicit_sequence, ref
+     return None
+ 
+ 

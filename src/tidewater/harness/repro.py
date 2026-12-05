@@ -58,6 +58,7 @@ class ReproSpec:
             "grace_ms": self.config.grace_ms,
             "max_skew_ms": self.config.max_skew_ms,
             "readers": list(self.config.readers),
+            "sample_every": self.config.sample_every,
             "invariant": self.invariant,
             "ops": [op.to_json() for op in self.ops],
         }
@@ -69,6 +70,7 @@ class ReproSpec:
             grace_ms=int(raw["grace_ms"]),
             max_skew_ms=int(raw["max_skew_ms"]),
             readers=tuple(raw["readers"]),
+            sample_every=int(raw.get("sample_every", 1)),
         )
         return ReproSpec(
             engines=tuple(raw["engines"]),

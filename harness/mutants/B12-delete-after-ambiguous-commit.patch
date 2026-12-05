@@ -1,0 +1,12 @@
+--- a/src/tidewater/engine/outcomes.py
++++ b/src/tidewater/engine/outcomes.py
+@@ -41,7 +41,8 @@
+     After an ambiguous commit the snapshot may exist or may still land, and it would
+     reference those files (plan section 3.4).
+     """
+-    return not isinstance(error, AmbiguousCommitError)
++    del error
++    return True
+ 
+ 
+ def failed_outcome(op: OpKind, error: TidewaterError, *, planned_actions: int = 0) -> Outcome:

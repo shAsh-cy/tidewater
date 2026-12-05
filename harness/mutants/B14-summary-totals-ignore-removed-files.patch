@@ -1,0 +1,11 @@
+--- a/src/tidewater/iceberg/snapshot_build.py
++++ b/src/tidewater/iceberg/snapshot_build.py
+@@ -121,7 +121,7 @@
+     for key, added_name, removed_name in _TOTALS:
+         previous = _previous_total(parent_summary, key, has_parent=has_parent)
+         if previous is not None:
+-            fields[key] = str(previous + getattr(tally, added_name) - getattr(tally, removed_name))
++            fields[key] = str(previous + getattr(tally, added_name))
+     return fields
+ 
+ 

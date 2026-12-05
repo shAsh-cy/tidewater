@@ -6,6 +6,7 @@ and from the world's state, so the same seed against the same engine repeats exa
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -157,7 +158,11 @@ class OpGenerator:
             if known and rng.percent(40):
                 partitions = rng.sample(known, rng.randint(1, len(known)))
         elif kind is OpKind.EXPIRE:
-            options = {"older_than_age_ms": rng.choice(_EXPIRY_AGES), "retain_last": rng.randint(1, 3)}
+            options = {
+                "older_than_ms": rng.choice(_EXPIRY_AGES),
+                "retain_last": rng.randint(1, 3),
+                "allow_delete": True,
+            }
         elif kind is OpKind.ORPHANS:
             options = {"grace_ms": world.config.grace_ms, "max_delete_fraction": 1.0, "allow_delete": True}
         engine = rng.randint(0, world.engine_count - 1)
@@ -223,12 +228,5 @@ def run_seed(
 ) -> RunResult:
     """One seeded run against a fresh warehouse under ``root``. Stops at the first violation."""
     base = world_config if world_config is not None else WorldConfig()
-    world = WorldConfig(
-        seed=seed,
-        grace_ms=base.grace_ms,
-        max_skew_ms=base.max_skew_ms,
-        record_frames=base.record_frames,
-        full_checks=base.full_checks,
-        readers=base.readers,
-    )
+    world = dataclasses.replace(base, seed=seed)
     return run_script(root, engines, world, scheduled_script(seed, config), duckdb_reader=duckdb_reader)
