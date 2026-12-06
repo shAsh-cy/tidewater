@@ -1,31 +1,31 @@
 | Mutant | Mistake | Expected | Detected | Fired | Other | Median steps | Median seconds |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| B01 | Skip validation of new position deletes against the rewrite group | I5 | 10 of 20 | I1, I5, I2 | 0 | 29 | 3.955 |
-| B02 | Commit replacement files with a new sequence number instead of the starting one | I5 | 7 of 20 | I1, I5, I2 | 0 | 63 | 9.562 |
-| B03 | Orphan cleanup ignores the grace window | I3, I4 | 6 of 20 | I4 | 0 | 31.5 | 4.739 |
-| B04 | Reachable set computed from main only | I2, I3 | 16 of 20 | I2, I3 | 0 | 50.5 | 7.276 |
+| B01 | Skip validation of new position deletes against the rewrite group | I5 | 10 of 20 | I1, I5, I2 | 0 | 29 | 2.555 |
+| B02 | Commit replacement files with a new sequence number instead of the starting one | I5 | 7 of 20 | I1, I5, I2 | 0 | 63 | 7.671 |
+| B03 | Orphan cleanup ignores the grace window | I3, I4 | 6 of 20 | I4 | 0 | 31.5 | 4.319 |
+| B04 | Reachable set computed from main only | I2, I3 | 16 of 20 | I2, I3 | 0 | 50.5 | 7.994 |
 | B05 | Expiry deletes a file still referenced through a manifest shared with a retained snapshot | I2, I3 | 0 of 20 [1] | none | 0 |  |  |
 | B06 | Orphan cleanup computes the reachable set before listing | I3 | 0 of 20 [2] | none | 0 |  |  |
-| B07 | Equality-delete applicability uses <= instead of < | I1 | 16 of 20 | I1, I2 | 0 | 52.5 | 8.136 |
-| B08 | Off-by-one when applying positions (1-based) | I1 | 18 of 20 | I1, I5, I2 | 0 | 25 | 3.104 |
-| B09 | Last record batch of a bin dropped on flush | I1 | 20 of 20 | I1, I2 | 0 | 10.5 | 1.917 |
-| B10 | Rows written under the wrong partition value | I1, I7 | 20 of 20 | I7, I1, I5 | 0 | 11 | 1.64 |
-| B11 | Retry rebuilds manifests without re-running validation | I5 | 3 of 20 | I1, I5, I2 | 0 | 23 | 2.114 |
-| B12 | Files deleted after an ambiguous commit that actually landed | I3 | 5 of 20 | I1, I3, I7 | 0 | 19 | 5.136 |
+| B07 | Equality-delete applicability uses <= instead of < | I1 | 16 of 20 | I1, I2 | 0 | 52.5 | 5.818 |
+| B08 | Off-by-one when applying positions (1-based) | I1 | 18 of 20 | I1, I5, I2 | 0 | 25 | 3.87 |
+| B09 | Last record batch of a bin dropped on flush | I1 | 20 of 20 | I1, I2 | 0 | 10.5 | 1.771 |
+| B10 | Rows written under the wrong partition value | I1, I7 | 20 of 20 | I7, I1, I5 | 0 | 11 | 1.91 |
+| B11 | Retry rebuilds manifests without re-running validation | I5 | 3 of 20 | I1, I5, I2 | 0 | 23 | 2.337 |
+| B12 | Files deleted after an ambiguous commit that actually landed | I3 | 5 of 20 | I1, I3, I7 | 0 | 19 | 3.883 |
 | B13 | Row lineage columns not preserved (v3) | I6 | not applicable [3] | none | 0 |  |  |
-| B14 | Snapshot summary counts computed from planned rather than committed files | I7 | 19 of 20 | I7 | 1 (I7) | 11 | 2.71 |
-| B15 | Conflict swallowed and reported as success | I8 | 13 of 20 | I8 | 0 | 51 | 11.551 |
-| B16 | Dangling-delete pass removes a delete that still applies to a live file | I1, I5 | 7 of 20 | I1, I5 | 0 | 34 | 5.566 |
-| B05+P01 | B05 together with a deletion proof that ignores reachability | I2, I3 | 18 of 20 | I3, I1, I2 | 0 | 35 | 5.243 |
-| B06+P01 | B06 together with a deletion proof that ignores reachability | I3 | 9 of 20 | I1, I3 | 0 | 25 | 3.721 |
-| B12+P01 | B12 together with a deletion proof that ignores reachability | I3 | 9 of 20 | I1, I3, I7, I2 | 0 | 19 | 5.481 |
-| B17 | After an ambiguous commit attempt a later error is reported as a definite failure, so the files are deleted | I1, I2, I3 | 5 of 20 | I1, I3, I7 | 0 | 19 | 4.531 |
-| B18 | Expiry commits with the table UUID as its only requirement and does not check the committed metadata | I1, I2, I3 | 3 of 20 | I2, I1 | 0 | 37 | 5.767 |
-| B19 | A delete file is dropped because an earlier group rewrote its data files, without checking the head | I1, I5 | 3 of 20 | I1, I5, I2 | 0 | 54 | 12.284 |
-| B20 | The deletion proof does not look for other tables at an overlapping location | I3 | 8 of 20 | I3 | 0 | 33 | 4.826 |
+| B14 | Snapshot summary counts computed from planned rather than committed files | I7 | 19 of 20 | I7 | 1 (I7) | 11 | 1.828 |
+| B15 | Conflict swallowed and reported as success | I8 | 13 of 20 | I8 | 0 | 51 | 6.878 |
+| B16 | Dangling-delete pass removes a delete that still applies to a live file | I1, I5 | 7 of 20 | I1, I5 | 0 | 34 | 3.431 |
+| B05+P01 | B05 together with a deletion proof that ignores reachability | I2, I3 | 18 of 20 | I3, I1, I2 | 0 | 35 | 3.365 |
+| B06+P01 | B06 together with a deletion proof that ignores reachability | I3 | 9 of 20 | I1, I3 | 0 | 25 | 2.82 |
+| B12+P01 | B12 together with a deletion proof that ignores reachability | I3 | 9 of 20 | I1, I3, I7, I2 | 0 | 19 | 3.868 |
+| B17 | After an ambiguous commit attempt a later error is reported as a definite failure, so the files are deleted | I1, I2, I3 | 5 of 20 | I1, I3, I7 | 0 | 19 | 3.8 |
+| B18 | Expiry commits with the table UUID as its only requirement and does not check the committed metadata | I1, I2, I3 | 3 of 20 | I2, I1 | 0 | 37 | 3.525 |
+| B19 | A delete file is dropped because an earlier group rewrote its data files, without checking the head | I1, I5 | 3 of 20 | I1, I5, I2 | 0 | 54 | 7.442 |
+| B20 | The deletion proof does not look for other tables at an overlapping location | I3 | 8 of 20 | I3 | 0 | 33 | 3.542 |
 | B21 | The path guard accepts a location that ends with a slash | I3 | 0 of 20 [4] | none | 0 |  |  |
 | B22 | Expiry reads the requested age as an absolute time | I2 | 0 of 20 [5] | none | 0 |  |  |
-| B21+S01 | B21 together with a local store that opens the file a rewritten path resolves to | I3 | 5 of 20 | I1, I3, I2 | 0 | 49 | 6.075 |
+| B21+S01 | B21 together with a local store that opens the file a rewritten path resolves to | I3 | 5 of 20 | I1, I3, I2 | 0 | 49 | 5.064 |
 | S01 | The local store opens the file a rewritten path resolves to, with no other mistake | I3 | 0 of 20 [6] | none | 0 |  |  |
 | P01 | Deletion proof ignores reachability, with no other mistake | I3 | 0 of 20 [7] | none | 0 |  |  |
 

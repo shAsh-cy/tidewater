@@ -217,18 +217,23 @@ def check_refs(world: World, state: TableState, step: int, lane: str, outcome: s
     return found
 
 
-def young_expired(world: World, removed: set[int], options: Mapping[str, Any], started_ms: int) -> list[Violation]:
+def young_expired(world: World, removed_at: Mapping[int, int], options: Mapping[str, Any]) -> list[Violation]:
     """An expiry asked to remove snapshots older than an age removed none of main's history
-    that is younger."""
+    that is younger.
+
+    The age of a snapshot is taken at the step after which it was seen gone. An engine reads
+    the clock when it plans, which in a stepped run is later than its start, so the removal
+    is the latest moment at which it can have judged the age; a snapshot too young then was
+    too young whenever the engine looked."""
     age = options.get("older_than_age_ms")
-    if age is None or not removed:
+    if age is None or not removed_at:
         return []
     limit = int(age) - world.config.max_skew_ms
     history = world.checker.ancestors(world.model.anchor)
     young = sorted(
         snapshot_id
-        for snapshot_id in removed & history
-        if snapshot_id in world.ref_times and started_ms - world.ref_times[snapshot_id] < limit
+        for snapshot_id, gone_ms in removed_at.items()
+        if snapshot_id in history and snapshot_id in world.ref_times and gone_ms - world.ref_times[snapshot_id] < limit
     )
     if not young:
         return []

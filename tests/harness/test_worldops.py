@@ -262,6 +262,24 @@ class TestExpiryAge:
         assert result.violations == ()
         assert result.facts["expire:removed-snapshot"] == 1
 
+    def test_a_snapshot_committed_during_the_run_is_judged_when_it_is_removed(self, make_world: WorldMaker) -> None:
+        """The engine reads the clock when it plans, after the start of a stepped run. A
+        snapshot written after the start and hours old at the removal is not too young
+        (seeds 6 and 7 of the smoke with faults reported it as I2)."""
+        world = make_world([reference_engine])
+        waiting = [ops.advance(MS_PER_HOUR), ops.append(40, 4, days=[1]), ops.append(50, 4, days=[1])]
+        script = [*BASE, ops.start(1, OpKind.EXPIRE, options=EXPIRE), *waiting, ops.advance(6 * MS_PER_HOUR)]
+        assert apply_all(world, [*script, ops.finish(1), ops.read()]) == []
+        assert world.facts["expire:removed-snapshot"] == 1
+        assert len(world.state().metadata.snapshots) == 1
+
+    def test_a_stepped_expiry_that_ignores_the_age_is_still_caught(self, run: Runner) -> None:
+        options = {"older_than_age_ms": 2 * MS_PER_DAY, "retain_last": 1, "allow_delete": True}
+        waiting = [ops.advance(MS_PER_HOUR), ops.append(40, 4, days=[1]), ops.append(50, 4, days=[1])]
+        script = [*BASE, ops.start(1, OpKind.EXPIRE, options=options), *waiting, ops.advance(6 * MS_PER_HOUR)]
+        result = run([*script, ops.finish(1)], [eager])
+        assert any(v.invariant == "I2" and "that were younger" in v.summary for v in result.violations)
+
 
 class TestWork:
     def test_a_planted_file_is_kept_while_young_and_removed_when_old(self, make_world: WorldMaker) -> None:

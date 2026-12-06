@@ -177,6 +177,8 @@ class _Run:
     reachable_at_start: frozenset[str]
     created: set[int] = field(default_factory=set)
     removed: set[int] = field(default_factory=set)
+    removed_at: dict[int, int] = field(default_factory=dict)
+    """The time of the step after which each removed snapshot was first seen gone."""
     deleted: list[Deletion] = field(default_factory=list)
     puts_mark: int = 0
     """Length of the journal's list of written objects when the run started."""
@@ -807,6 +809,8 @@ class World:
         created = now - before - self._writer_snapshots
         run.created |= created
         run.removed |= before - now
+        for snapshot_id in before - now:
+            run.removed_at.setdefault(snapshot_id, self.clock.now_ms())
         refs_now = frozenset(self.state().metadata.refs)
         run.removed_refs |= run.refs_seen - refs_now
         run.refs_seen = refs_now
@@ -875,7 +879,8 @@ class World:
         )
         self._note_facts(run, outcome.kind.value)
         if run.request.op is OpKind.EXPIRE:
-            effect.violations.extend(worldops.young_expired(self, run.removed, run.request.options, run.started_ms))
+            gone = {snapshot_id: run.removed_at.get(snapshot_id, run.started_ms) for snapshot_id in run.removed}
+            effect.violations.extend(worldops.young_expired(self, gone, run.request.options))
         effect.violations.extend(i8_honest_outcome(self._step_index, outcome, observed))
         cleaned = outcome.kind in (OutcomeKind.COMMITTED, OutcomeKind.NOTHING_TO_DO)
         if run.request.op is OpKind.ORPHANS and cleaned and run.request.options.get("allow_delete", True):
