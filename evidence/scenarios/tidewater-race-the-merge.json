@@ -584,7 +584,7 @@
     "data_files": 23,
     "delete_files": 1,
     "manifests": 4,
-    "bytes": 335331,
+    "bytes": 335333,
     "class_a": 1,
     "class_b": 13,
     "free_ops": 0
@@ -787,7 +787,7 @@
     "data_files": 23,
     "delete_files": 2,
     "manifests": 5,
-    "bytes": 336811,
+    "bytes": 336814,
     "class_a": 1,
     "class_b": 13,
     "free_ops": 0
@@ -801,7 +801,7 @@
     "by": "tidewater",
     "phase": "cleanup",
     "outcome": "validation",
-    "reason": "1 of 3 group(s) committed; first problem: ValidationConflictError: snapshot 3415698093191311907 added position-deletes file:///tmp/tidewater-check-5reouz91/run-00003/warehouse/db/t/data/ts_day=2025-12-01/w0-00003-posdel-000023.parquet for 1 file(s) being rewritten",
+    "reason": "1 of 3 group(s) committed; first problem: ValidationConflictError: snapshot 3415698093191311907 added position-deletes file:///tmp/tidewater-check-w89vj8yp/run-00003/warehouse/db/t/data/ts_day=2025-12-01/w0-00003-posdel-000023.parquet for 1 file(s) being rewritten",
     "partition": null,
     "snapshot_id": "122194789563006424",
     "snapshot_seq": 5,
@@ -976,7 +976,7 @@
     "data_files": 21,
     "delete_files": 2,
     "manifests": 6,
-    "bytes": 333774,
+    "bytes": 333777,
     "class_a": 6,
     "class_b": 85,
     "free_ops": 2

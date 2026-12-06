@@ -605,7 +605,7 @@
     "data_files": 24,
     "delete_files": 1,
     "manifests": 3,
-    "bytes": 337813,
+    "bytes": 337815,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -801,7 +801,7 @@
     "by": "tidewater",
     "phase": "cleanup",
     "outcome": "committed",
-    "reason": "expired 5 snapshot(s), removed 0 ref(s); deleted 38 file(s), 403890 bytes",
+    "reason": "expired 5 snapshot(s), removed 0 ref(s); deleted 38 file(s), 403920 bytes",
     "partition": null,
     "snapshot_id": null,
     "snapshot_seq": null,

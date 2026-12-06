@@ -9,6 +9,7 @@ from typing import Any
 from tidewater.harness.invariants import Violation
 from tidewater.harness.journal import RequestTally
 from tidewater.harness.manifests import SnapshotFiles
+from tidewater.harness.publictext import public_text
 from tidewater.harness.readers import FileScan
 
 LANE_WRITER = "writer"
@@ -69,7 +70,7 @@ def step_document(
         "by": effect.by,
         "phase": effect.phase,
         "outcome": effect.outcome,
-        "reason": effect.reason,
+        "reason": public_text(effect.reason),
         "partition": effect.partition,
         "snapshot_id": str(effect.snapshot_id) if effect.snapshot_id is not None else None,
         "snapshot_seq": snapshot_seq,

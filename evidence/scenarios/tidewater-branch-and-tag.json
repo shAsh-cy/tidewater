@@ -759,7 +759,7 @@
     "data_files": 22,
     "delete_files": 1,
     "manifests": 3,
-    "bytes": 332427,
+    "bytes": 332429,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -955,7 +955,7 @@
     "data_files": 22,
     "delete_files": 1,
     "manifests": 3,
-    "bytes": 332427,
+    "bytes": 332429,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -1165,7 +1165,7 @@
     "data_files": 24,
     "delete_files": 1,
     "manifests": 4,
-    "bytes": 441033,
+    "bytes": 441035,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -1382,7 +1382,7 @@
     "data_files": 25,
     "delete_files": 2,
     "manifests": 6,
-    "bytes": 445417,
+    "bytes": 445420,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -1466,7 +1466,7 @@
     "by": "tidewater",
     "phase": "cleanup",
     "outcome": "committed",
-    "reason": "expired 6 snapshot(s), removed 0 ref(s); deleted 20 file(s), 188611 bytes",
+    "reason": "expired 6 snapshot(s), removed 0 ref(s); deleted 20 file(s), 188636 bytes",
     "partition": null,
     "snapshot_id": null,
     "snapshot_seq": null,

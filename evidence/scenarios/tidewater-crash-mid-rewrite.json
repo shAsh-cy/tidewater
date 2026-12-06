@@ -605,7 +605,7 @@
     "data_files": 24,
     "delete_files": 1,
     "manifests": 3,
-    "bytes": 337818,
+    "bytes": 337820,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -815,7 +815,7 @@
     "data_files": 24,
     "delete_files": 1,
     "manifests": 3,
-    "bytes": 337818,
+    "bytes": 337820,
     "class_a": 3,
     "class_b": 39,
     "free_ops": 2

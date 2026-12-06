@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from tidewater.harness.publictext import public_text
 from tidewater.harness.run import RunResult
 from tidewater.report.validate import validate_document
 
@@ -90,7 +91,7 @@ def cell(
         "scenario": scenario,
         "tier": tier,
         "status": status,
-        "reason": reason,
+        "reason": public_text(reason),
         "invariant": invariant,
         "finding_status": FINDING_PENDING if status == STATUS_FINDING else None,
         "playback": playback,

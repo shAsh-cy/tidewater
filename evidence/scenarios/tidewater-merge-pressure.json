@@ -319,7 +319,7 @@
     "data_files": 11,
     "delete_files": 3,
     "manifests": 4,
-    "bytes": 156334,
+    "bytes": 156338,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -464,7 +464,7 @@
     "data_files": 14,
     "delete_files": 6,
     "manifests": 6,
-    "bytes": 169326,
+    "bytes": 169334,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -630,7 +630,7 @@
     "data_files": 17,
     "delete_files": 9,
     "manifests": 8,
-    "bytes": 179643,
+    "bytes": 179651,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -817,7 +817,7 @@
     "data_files": 20,
     "delete_files": 12,
     "manifests": 10,
-    "bytes": 192634,
+    "bytes": 192646,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -1004,7 +1004,7 @@
     "data_files": 20,
     "delete_files": 13,
     "manifests": 11,
-    "bytes": 194106,
+    "bytes": 194120,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -1205,7 +1205,7 @@
     "data_files": 22,
     "delete_files": 15,
     "manifests": 13,
-    "bytes": 202826,
+    "bytes": 202844,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -1427,7 +1427,7 @@
     "data_files": 25,
     "delete_files": 18,
     "manifests": 15,
-    "bytes": 213143,
+    "bytes": 213161,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -1663,7 +1663,7 @@
     "data_files": 27,
     "delete_files": 20,
     "manifests": 17,
-    "bytes": 221860,
+    "bytes": 221878,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -1920,7 +1920,7 @@
     "data_files": 30,
     "delete_files": 23,
     "manifests": 19,
-    "bytes": 234849,
+    "bytes": 234871,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -2177,7 +2177,7 @@
     "data_files": 30,
     "delete_files": 24,
     "manifests": 20,
-    "bytes": 236322,
+    "bytes": 236345,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -2448,7 +2448,7 @@
     "data_files": 32,
     "delete_files": 26,
     "manifests": 22,
-    "bytes": 243259,
+    "bytes": 243282,
     "class_a": 0,
     "class_b": 0,
     "free_ops": 0
@@ -2740,7 +2740,7 @@
     "data_files": 35,
     "delete_files": 29,
     "manifests": 24,
-    "bytes": 256251,
+    "bytes": 256278,
     "class_a": 0,
     "class_b": 41,
     "free_ops": 0
@@ -3046,7 +3046,7 @@
     "data_files": 37,
     "delete_files": 31,
     "manifests": 26,
-    "bytes": 264972,
+    "bytes": 265000,
     "class_a": 0,
     "class_b": 41,
     "free_ops": 0
@@ -3373,7 +3373,7 @@
     "data_files": 40,
     "delete_files": 34,
     "manifests": 28,
-    "bytes": 275289,
+    "bytes": 275317,
     "class_a": 0,
     "class_b": 41,
     "free_ops": 0
@@ -3700,7 +3700,7 @@
     "data_files": 40,
     "delete_files": 35,
     "manifests": 29,
-    "bytes": 275871,
+    "bytes": 275899,
     "class_a": 0,
     "class_b": 41,
     "free_ops": 0
@@ -4048,7 +4048,7 @@
     "data_files": 43,
     "delete_files": 38,
     "manifests": 31,
-    "bytes": 288864,
+    "bytes": 288895,
     "class_a": 0,
     "class_b": 41,
     "free_ops": 0
@@ -4417,7 +4417,7 @@
     "data_files": 46,
     "delete_files": 41,
     "manifests": 33,
-    "bytes": 301856,
+    "bytes": 301889,
     "class_a": 0,
     "class_b": 41,
     "free_ops": 0
@@ -4807,7 +4807,7 @@
     "data_files": 49,
     "delete_files": 44,
     "manifests": 35,
-    "bytes": 312173,
+    "bytes": 312206,
     "class_a": 0,
     "class_b": 41,
     "free_ops": 0
@@ -5218,7 +5218,7 @@
     "data_files": 52,
     "delete_files": 47,
     "manifests": 37,
-    "bytes": 325165,
+    "bytes": 325200,
     "class_a": 0,
     "class_b": 41,
     "free_ops": 0
@@ -5629,7 +5629,7 @@
     "data_files": 52,
     "delete_files": 48,
     "manifests": 38,
-    "bytes": 326638,
+    "bytes": 326674,
     "class_a": 0,
     "class_b": 41,
     "free_ops": 0
@@ -5902,7 +5902,7 @@
     "data_files": 33,
     "delete_files": 48,
     "manifests": 38,
-    "bytes": 224919,
+    "bytes": 224955,
     "class_a": 0,
     "class_b": 41,
     "free_ops": 0
@@ -6175,7 +6175,7 @@
     "data_files": 33,
     "delete_files": 31,
     "manifests": 38,
-    "bytes": 205179,
+    "bytes": 205205,
     "class_a": 18,
     "class_b": 157,
     "free_ops": 0
@@ -6245,7 +6245,7 @@
     "by": "tidewater",
     "phase": "cleanup",
     "outcome": "committed",
-    "reason": "expired 22 snapshot(s), removed 0 ref(s); deleted 59 file(s), 258713 bytes",
+    "reason": "expired 22 snapshot(s), removed 0 ref(s); deleted 59 file(s), 258715 bytes",
     "partition": null,
     "snapshot_id": null,
     "snapshot_seq": null,

@@ -247,7 +247,7 @@
     }
    ],
    "median_steps_to_detect": 29.0,
-   "median_seconds_to_detect": 4.114,
+   "median_seconds_to_detect": 3.955,
    "counterexample": "mutants/B01.json"
   },
   {
@@ -454,7 +454,7 @@
     }
    ],
    "median_steps_to_detect": 63,
-   "median_seconds_to_detect": 8.404,
+   "median_seconds_to_detect": 9.562,
    "counterexample": "mutants/B02.json"
   },
   {
@@ -649,7 +649,7 @@
     }
    ],
    "median_steps_to_detect": 31.5,
-   "median_seconds_to_detect": 3.707,
+   "median_seconds_to_detect": 4.739,
    "counterexample": "mutants/B03.json"
   },
   {
@@ -881,7 +881,7 @@
     }
    ],
    "median_steps_to_detect": 50.5,
-   "median_seconds_to_detect": 6.529,
+   "median_seconds_to_detect": 7.276,
    "counterexample": "mutants/B04.json"
   },
   {
@@ -1467,7 +1467,7 @@
     }
    ],
    "median_steps_to_detect": 52.5,
-   "median_seconds_to_detect": 8.772,
+   "median_seconds_to_detect": 8.136,
    "counterexample": "mutants/B07.json"
   },
   {
@@ -1715,7 +1715,7 @@
     }
    ],
    "median_steps_to_detect": 25.0,
-   "median_seconds_to_detect": 4.241,
+   "median_seconds_to_detect": 3.104,
    "counterexample": "mutants/B08.json"
   },
   {
@@ -1951,7 +1951,7 @@
     }
    ],
    "median_steps_to_detect": 10.5,
-   "median_seconds_to_detect": 2.204,
+   "median_seconds_to_detect": 1.917,
    "counterexample": "mutants/B09.json"
   },
   {
@@ -2178,7 +2178,7 @@
     }
    ],
    "median_steps_to_detect": 11.0,
-   "median_seconds_to_detect": 2.493,
+   "median_seconds_to_detect": 1.64,
    "counterexample": "mutants/B10.json"
   },
   {
@@ -2373,7 +2373,7 @@
     }
    ],
    "median_steps_to_detect": 23,
-   "median_seconds_to_detect": 2.99,
+   "median_seconds_to_detect": 2.114,
    "counterexample": "mutants/B11.json"
   },
   {
@@ -2393,7 +2393,7 @@
    ],
    "other": 0,
    "other_fired": [],
-   "required": 0,
+   "required": 1,
    "results": [
     {
      "seed": 1,
@@ -2577,7 +2577,7 @@
     }
    ],
    "median_steps_to_detect": 19,
-   "median_seconds_to_detect": 4.389,
+   "median_seconds_to_detect": 5.136,
    "counterexample": "mutants/B12.json"
   },
   {
@@ -2821,7 +2821,7 @@
     }
    ],
    "median_steps_to_detect": 11,
-   "median_seconds_to_detect": 2.536,
+   "median_seconds_to_detect": 2.71,
    "counterexample": "mutants/B14.json"
   },
   {
@@ -3029,7 +3029,7 @@
     }
    ],
    "median_steps_to_detect": 51,
-   "median_seconds_to_detect": 9.039,
+   "median_seconds_to_detect": 11.551,
    "counterexample": "mutants/B15.json"
   },
   {
@@ -3234,7 +3234,7 @@
     }
    ],
    "median_steps_to_detect": 34,
-   "median_seconds_to_detect": 5.012,
+   "median_seconds_to_detect": 5.566,
    "counterexample": "mutants/B16.json"
   },
   {
@@ -3487,7 +3487,7 @@
     }
    ],
    "median_steps_to_detect": 35.0,
-   "median_seconds_to_detect": 3.703,
+   "median_seconds_to_detect": 5.243,
    "counterexample": "mutants/B05-P01.json"
   },
   {
@@ -3697,7 +3697,7 @@
     }
    ],
    "median_steps_to_detect": 25,
-   "median_seconds_to_detect": 3.06,
+   "median_seconds_to_detect": 3.721,
    "counterexample": "mutants/B06-P01.json"
   },
   {
@@ -3920,7 +3920,7 @@
     }
    ],
    "median_steps_to_detect": 19,
-   "median_seconds_to_detect": 4.028,
+   "median_seconds_to_detect": 5.481,
    "counterexample": "mutants/B12-P01.json"
   },
   {
@@ -4126,7 +4126,7 @@
     }
    ],
    "median_steps_to_detect": 19,
-   "median_seconds_to_detect": 4.216,
+   "median_seconds_to_detect": 4.531,
    "counterexample": "mutants/B17.json"
   },
   {
@@ -4317,7 +4317,7 @@
     }
    ],
    "median_steps_to_detect": 37,
-   "median_seconds_to_detect": 3.427,
+   "median_seconds_to_detect": 5.767,
    "counterexample": "mutants/B18.json"
   },
   {
@@ -4513,7 +4513,7 @@
     }
    ],
    "median_steps_to_detect": 54,
-   "median_seconds_to_detect": 7.169,
+   "median_seconds_to_detect": 12.284,
    "counterexample": "mutants/B19.json"
   },
   {
@@ -4711,7 +4711,7 @@
     }
    ],
    "median_steps_to_detect": 33.0,
-   "median_seconds_to_detect": 3.239,
+   "median_seconds_to_detect": 4.826,
    "counterexample": "mutants/B20.json"
   },
   {
@@ -5273,7 +5273,7 @@
     }
    ],
    "median_steps_to_detect": 49,
-   "median_seconds_to_detect": 7.212,
+   "median_seconds_to_detect": 6.075,
    "counterexample": "mutants/B21-S01.json"
   },
   {
@@ -5639,5 +5639,5 @@
    "decision": "Not detected by design (docs/adr/0035): the proof's reachability condition is a second check behind the planning code, so removing it alone changes no behaviour until another mistake hands the proof a referenced file. The harness therefore does not test this check; tests/engine/test_proof.py does. The row shows that the detections of the compound entries come from their B patch."
   }
  ],
- "generated_at": "2026-12-05T06:27:28Z"
+ "generated_at": "2026-12-06T09:25:09Z"
 }

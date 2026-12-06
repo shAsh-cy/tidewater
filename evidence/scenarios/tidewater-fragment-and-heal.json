@@ -2469,7 +2469,7 @@
     "by": "tidewater",
     "phase": "cleanup",
     "outcome": "committed",
-    "reason": "expired 17 snapshot(s), removed 0 ref(s); deleted 71 file(s), 513247 bytes",
+    "reason": "expired 17 snapshot(s), removed 0 ref(s); deleted 71 file(s), 513292 bytes",
     "partition": null,
     "snapshot_id": null,
     "snapshot_seq": null,
