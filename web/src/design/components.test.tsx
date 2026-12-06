@@ -162,7 +162,7 @@ it("folds detail columns behind one checkbox per row", async () => {
       rowKey={(r) => r.name}
     />,
   );
-  const boxes = screen.getAllByRole<HTMLInputElement>("checkbox", { name: "All values" });
+  const boxes = screen.getAllByRole<HTMLInputElement>("checkbox", { name: "Show all values" });
   expect(boxes).toHaveLength(2);
   expect(screen.getByRole("cell", { name: "3 rows" }).className).toContain("tw-table__detail");
   expect(screen.getByRole("cell", { name: "10 B" }).className).not.toContain("tw-table__detail");

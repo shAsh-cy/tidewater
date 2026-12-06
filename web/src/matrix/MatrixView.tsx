@@ -5,6 +5,7 @@ import { playbackKey, readyData, type CellRef } from "../data/dataset";
 import { Badge, DataTable, Lede, StatePanel, type Column } from "../design/components";
 import { Icon } from "../design/icons";
 import { plural } from "../format/format";
+import { sentences } from "../format/prose";
 import type { Cell, Matrix, Playback, Tier } from "../generated/report";
 import { ResourceGate } from "../shell/ResourceGate";
 import { activeData } from "../state/selectors";
@@ -95,7 +96,8 @@ function MatrixTable({ matrix }: { matrix: Matrix }) {
       },
       ...matrix.engines.map((engine) => ({
         key: engine.name,
-        header: `${engine.name} ${engine.version}${engine.note ? " *" : ""}`,
+        // A no-break space keeps the mark of a note on the line of the version.
+        header: `${engine.name} ${engine.version}${engine.note ? "\u00a0*" : ""}`,
         cardLabel: engine.name,
         cell: (row: ScenarioRow) => {
           const cells = cellsFor(engine.name, row.name);
@@ -126,6 +128,15 @@ function MatrixTable({ matrix }: { matrix: Matrix }) {
   const noted = matrix.engines.filter((engine) => engine.note);
   return (
     <>
+      <ul className="matrix__key" aria-hidden="true">
+        {STATUS_ORDER.filter((status) => counts.has(status)).map((status) => (
+          <li key={status} className={`matrix__legend-item matrix__legend-item--${status}`}>
+            <LegendBadge status={status} />
+            <span>{counts.get(status)}</span>
+          </li>
+        ))}
+        <li>explained under the cards</li>
+      </ul>
       <ul className="matrix__legend" aria-label="Cell results, with the number of cells of each">
         {STATUS_ORDER.filter((status) => counts.has(status)).map((status) => (
           <li key={status} className={`matrix__legend-item matrix__legend-item--${status}`}>
@@ -157,7 +168,11 @@ function MatrixTable({ matrix }: { matrix: Matrix }) {
                 <dt>
                   {engine.name} {engine.version}
                 </dt>
-                <dd>{engine.note}</dd>
+                <dd>
+                  {sentences(engine.note ?? "").map((sentence) => (
+                    <p key={sentence}>{sentence}</p>
+                  ))}
+                </dd>
               </div>
             ))}
           </dl>

@@ -465,7 +465,7 @@
       100% no-repeat scroll;
 }
 
-/* The fold checkbox is drawn here, so an empty box looks empty in both themes. */
+/* The fold control is drawn as a disclosure: a chevron that points down, and up once unfolded. */
 .tw-table__more input {
   appearance: none;
   display: inline-grid;
@@ -474,24 +474,26 @@
   width: 20px;
   height: 20px;
   margin: 0;
-  border: 2px solid var(--tw-border-strong);
-  border-radius: 4px;
-  background: var(--tw-surface);
+  border: 0;
+  background: transparent;
   cursor: pointer;
 }
 
-.tw-table__more input:checked {
-  border-color: var(--tw-accent);
-  background: var(--tw-accent);
+.tw-table__more input::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--tw-accent);
+  border-bottom: 2px solid var(--tw-accent);
+  transform: translateY(-2px) rotate(45deg);
 }
 
 .tw-table__more input:checked::after {
-  content: "";
-  width: 10px;
-  height: 5px;
-  border-left: 2px solid var(--tw-accent-text);
-  border-bottom: 2px solid var(--tw-accent-text);
-  transform: translateY(-1px) rotate(-45deg);
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.tw-table__more label {
+  color: var(--tw-accent);
 }
 
 .tw-table__more input:focus-visible {
@@ -594,4 +596,31 @@ input[type="range"]:focus-visible::-moz-range-thumb {
     linear-gradient(var(--tw-surface-raised), var(--tw-surface-raised)) 48px 104px / 75% 12px no-repeat,
     linear-gradient(var(--tw-surface-raised), var(--tw-surface-raised)) 48px 136px / 45% 12px no-repeat,
     var(--tw-surface);
+}
+
+/* A note belongs to the row above it: no rule between the two, and the note spans the table. */
+.tw-table tbody tr.tw-table__noted > * {
+  border-bottom: 0;
+}
+
+.tw-table tbody tr.tw-table__note > td {
+  padding-top: 0;
+}
+
+@media (max-width: 760px) {
+  .tw-table tbody tr.tw-table__noted {
+    margin-bottom: 0;
+    border-bottom: 0;
+    border-radius: 8px 8px 0 0;
+  }
+
+  .tw-table tbody tr.tw-table__note {
+    padding-top: 0;
+    border-top: 0;
+    border-radius: 0 0 8px 8px;
+  }
+
+  .tw-table tbody tr.tw-table__note > td {
+    display: block;
+  }
 }

@@ -22,3 +22,13 @@ export function invariantLabel(id: InvariantId): string {
 export function invariantList(ids: readonly InvariantId[]): string {
   return ids.length === 0 ? "none" : ids.map(invariantLabel).join(", ");
 }
+
+/** Every invariant id, in the order of the names above. */
+export const INVARIANT_IDS = Object.keys(NAMES) as InvariantId[];
+
+/** Ids alone, for a table that explains them once in a key: "I1, I5". */
+export function invariantIds(ids: readonly InvariantId[]): string {
+  return ids.length === 0
+    ? "none"
+    : ids.map((id) => (id === "reader-disagreement" ? NAMES[id] : id)).join(", ");
+}

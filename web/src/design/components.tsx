@@ -1,6 +1,6 @@
 // The component set: button, toggle, slider, tabs, table, tooltip, badge, and the state panel.
 // Styling is in components.css; nothing here sets inline styles.
-import { useId, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useId, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 
 function classes(...names: (string | false | undefined)[]): string {
@@ -229,6 +229,8 @@ interface DataTableProps<R> {
   readonly columns: readonly Column<R>[];
   readonly rows: readonly R[];
   readonly rowKey: (row: R) => string;
+  /** Text that belongs to one row and needs the full width: shown as a second line under the row. */
+  readonly note?: (row: R) => ReactNode;
 }
 
 function folded<R>(column: Column<R>, row: R): boolean {
@@ -239,7 +241,7 @@ function folded<R>(column: Column<R>, row: R): boolean {
  * A table that stacks into one card per row on narrow screens. The row header is the card title,
  * every other cell repeats its column label, and detail columns fold behind a checkbox per card.
  */
-export function DataTable<R>({ caption, columns, rows, rowKey }: DataTableProps<R>) {
+export function DataTable<R>({ caption, columns, rows, rowKey, note }: DataTableProps<R>) {
   const folds = columns.some((column) => column.detail);
   return (
     <div className="tw-table-wrap">
@@ -256,36 +258,47 @@ export function DataTable<R>({ caption, columns, rows, rowKey }: DataTableProps<
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={rowKey(row)}>
-              {columns.map((column) =>
-                column.rowHeader ? (
-                  <th key={column.key} scope="row">
-                    <span className="tw-table__cell">{column.cell(row)}</span>
-                  </th>
-                ) : (
-                  <td
-                    key={column.key}
-                    data-label={column.cardLabel ?? column.header}
-                    className={classes(
-                      column.numeric && "tw-table__num",
-                      folded(column, row) && "tw-table__detail",
-                    )}
-                  >
-                    <span className="tw-table__cell">{column.cell(row)}</span>
-                  </td>
-                ),
-              )}
-              {folds ? (
-                <td className="tw-table__more">
-                  <label>
-                    <input type="checkbox" />
-                    <span>All values</span>
-                  </label>
-                </td>
-              ) : null}
-            </tr>
-          ))}
+          {rows.map((row) => {
+            const noted = note?.(row);
+            const hasNote = noted !== undefined && noted !== null && noted !== false;
+            return (
+              <Fragment key={rowKey(row)}>
+                <tr className={classes(hasNote && "tw-table__noted")}>
+                  {columns.map((column) =>
+                    column.rowHeader ? (
+                      <th key={column.key} scope="row">
+                        <span className="tw-table__cell">{column.cell(row)}</span>
+                      </th>
+                    ) : (
+                      <td
+                        key={column.key}
+                        data-label={column.cardLabel ?? column.header}
+                        className={classes(
+                          column.numeric && "tw-table__num",
+                          folded(column, row) && "tw-table__detail",
+                        )}
+                      >
+                        <span className="tw-table__cell">{column.cell(row)}</span>
+                      </td>
+                    ),
+                  )}
+                  {folds ? (
+                    <td className="tw-table__more">
+                      <label>
+                        <input type="checkbox" />
+                        <span>Show all values</span>
+                      </label>
+                    </td>
+                  ) : null}
+                </tr>
+                {hasNote ? (
+                  <tr className="tw-table__note">
+                    <td colSpan={columns.length + (folds ? 1 : 0)}>{noted}</td>
+                  </tr>
+                ) : null}
+              </Fragment>
+            );
+          })}
         </tbody>
       </table>
     </div>

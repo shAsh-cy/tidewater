@@ -15,6 +15,13 @@ export function formatCount(value: number): string {
   return integer.format(value);
 }
 
+const fixedTwo = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Always two decimals, for numbers shown side by side that must not differ in precision. */
+export function formatFixed(value: number): string {
+  return fixedTwo.format(value);
+}
+
 export function formatDecimal(value: number): string {
   return Math.abs(value) >= 100 ? integer.format(value) : twoDecimals.format(value);
 }

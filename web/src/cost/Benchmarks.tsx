@@ -5,14 +5,19 @@ import {
   formatCount,
   formatDecimal,
   formatDollars,
+  formatFixed,
   NOT_AVAILABLE,
   orNotAvailable,
 } from "../format/format";
+import { groupDigits } from "../format/prose";
 import type { BenchResult, Benchmarks, EngineComparison, Stat } from "../generated/report";
 
 function stat(value: Stat | null | undefined, unit: string): string {
   if (!value) return NOT_AVAILABLE;
-  return `${formatDecimal(value.median)} ${unit} (${formatDecimal(value.min)} to ${formatDecimal(value.max)})`;
+  // One precision for the three numbers of a cell: whole numbers stay whole, anything else gets two decimals.
+  const all = [value.median, value.min, value.max];
+  const format = all.every((v) => Number.isInteger(v) || Math.abs(v) >= 100) ? formatDecimal : formatFixed;
+  return `${format(value.median)} ${unit} (${format(value.min)} to ${format(value.max)})`;
 }
 
 function target(result: BenchResult) {
@@ -24,7 +29,7 @@ function target(result: BenchResult) {
 }
 
 const RESULT_COLUMNS: readonly Column<BenchResult>[] = [
-  { key: "label", header: "Benchmark", rowHeader: true, cell: (r) => r.label },
+  { key: "label", header: "Benchmark", rowHeader: true, cell: (r) => groupDigits(r.label) },
   { key: "suite", header: "Suite", detail: true, cell: (r) => r.suite },
   { key: "stat", header: "Median (min to max)", numeric: true, cell: (r) => stat(r.stat, r.unit) },
   {
@@ -112,6 +117,12 @@ const ENGINE_COLUMNS: readonly Column<EngineComparison>[] = [
   },
 ];
 
+/** The operating system without its kernel build string: "Linux (WSL2)" or "Linux". */
+function osName(os: string): string {
+  const name = os.split(" ")[0] ?? os;
+  return /WSL2/i.test(os) ? `${name} (WSL2)` : name;
+}
+
 /** What a floor is, shown under the section heading in every state. */
 export const BENCHMARKS_INTRO =
   "The floor of a benchmark is the least the work can take, measured in the same run on the same inputs: for a rewrite, a plain copy of the same files. A ratio is the median over the median of the floor.";
@@ -122,7 +133,7 @@ export function BenchmarksBody({ benchmarks }: { benchmarks: Benchmarks }) {
     <>
       <p className="tw-muted">
         {formatCount(benchmarks.runs)} runs each on {m.cpu}, {formatCount(m.cores)} cores,{" "}
-        {formatDecimal(m.memory_gb)} GB memory, {m.disk}, {m.os}.
+        {formatDecimal(m.memory_gb)} GB memory, {osName(m.os)}.
       </p>
       {benchmarks.results.length > 0 ? (
         <DataTable

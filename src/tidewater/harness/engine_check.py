@@ -218,8 +218,8 @@ class EngineCheckResult:
         first = next(cell for cell, count in seen if count)
         return (
             f"observation: {total} snapshot(s) in the kept runs were committed together with a later snapshot of "
-            "the same catalog commit and never headed a ref; such intermediate snapshots are not compared with "
-            f"the model, every other snapshot is (first seen in {first.scenario.name})"
+            "the same catalog commit and never headed a ref. Such intermediate snapshots are not compared with "
+            f"the model; every other snapshot is compared. First seen in {first.scenario.name}"
         )
 
     def playbacks(self) -> dict[str, dict[str, Any]]:
@@ -329,8 +329,8 @@ def judge_fault(runs: FaultRuns) -> tuple[str, str]:
     if status == documents.STATUS_FINDING and runs.fault.meaning != MEANING_UNKNOWN:
         return (
             documents.STATUS_OBSERVED,
-            f"{runs.line()}; the REST specification lets a client treat this answer as a failed commit, so this "
-            "is published as an observation",
+            f"{runs.line()} (the REST specification lets a client treat this answer as a failed commit, so "
+            "this fault alone is an observation and does not make the cell a finding)",
         )
     if status in (documents.STATUS_UNSUPPORTED, documents.STATUS_NOT_EXERCISED):
         return documents.STATUS_PASS, runs.line()

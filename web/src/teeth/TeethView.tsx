@@ -9,7 +9,8 @@ import {
   orNotAvailable,
   plural,
 } from "../format/format";
-import { invariantList } from "../format/invariants";
+import { INVARIANT_IDS, invariantIds, invariantLabel } from "../format/invariants";
+import { plainText } from "../format/prose";
 import type { Mutant, Mutants, Soak } from "../generated/report";
 import { ResourceGate, SectionStatus } from "../shell/ResourceGate";
 import { activeData } from "../state/selectors";
@@ -95,7 +96,7 @@ function Other({ mutant }: { mutant: Mutant }) {
     <>
       {formatCount(mutant.other)} of {plural(mutant.searches, "search", "searches")}
       {mutant.other_fired && mutant.other_fired.length > 0 ? (
-        <span className="teeth__other-fired">{invariantList(mutant.other_fired)}</span>
+        <span className="teeth__other-fired">{invariantIds(mutant.other_fired)}</span>
       ) : null}
     </>
   );
@@ -106,15 +107,15 @@ function requiredText(mutant: Mutant): string {
   return mutant.required === 0 ? "none, by decision" : `at least ${formatCount(mutant.required)}`;
 }
 
-/** "none needed" only for a detected row; any other row without a decision says so. */
-function decisionText(mutant: Mutant): string {
-  if (mutant.decision) return mutant.decision;
-  return outcome(mutant) === "detected" ? "none needed" : "no decision recorded";
-}
-
-/** A detected row with no decision has nothing to explain, so its decision folds away on cards. */
-function nothingToExplain(mutant: Mutant): boolean {
-  return outcome(mutant) === "detected" && !mutant.decision;
+/** The line under a row: its recorded decision, or that an undetected row has none. */
+function decisionNote(mutant: Mutant) {
+  const kind = outcome(mutant);
+  if (!mutant.decision && (kind === "detected" || kind === "not_applicable")) return null;
+  return (
+    <p className="teeth__decision">
+      <strong>Decision:</strong> {mutant.decision ? plainText(mutant.decision) : "no decision recorded"}
+    </p>
+  );
 }
 
 const COLUMNS: readonly Column<Mutant>[] = [
@@ -150,16 +151,52 @@ const COLUMNS: readonly Column<Mutant>[] = [
     key: "fired",
     header: "Fired in detecting searches",
     detail: true,
-    cell: (m) => invariantList(m.fired),
+    cell: (m) => invariantIds(m.fired),
   },
-  { key: "expected", header: "Expected to fire", detail: true, cell: (m) => invariantList(m.expected) },
-  { key: "decision", header: "Decision", detail: nothingToExplain, cell: decisionText },
+  { key: "expected", header: "Expected to fire", detail: true, cell: (m) => invariantIds(m.expected) },
 ];
+
+/** Every invariant id the table uses, with its name, so the cells can carry ids alone. */
+function InvariantKey({ mutants }: { mutants: readonly Mutant[] }) {
+  const used = new Set(mutants.flatMap((m) => [...m.fired, ...m.expected, ...(m.other_fired ?? [])]));
+  const ids = INVARIANT_IDS.filter((id) => used.has(id));
+  if (ids.length === 0) return null;
+  return (
+    <p className="teeth__reading">
+      Invariants: {ids.map((id) => invariantLabel(id).replace(" (", ": ").replace(/\)$/, "")).join("; ")}.
+    </p>
+  );
+}
+
+/** What the strip under a count shows, when the report lists every search. */
+function MarksKey() {
+  return (
+    <p className="teeth__marks-key">
+      Strip under a count, one segment per search:
+      <span className="teeth__swatch teeth__swatch--detected" /> detected
+      <span className="teeth__swatch teeth__swatch--other" /> other violation
+      <span className="teeth__swatch teeth__swatch--clean" /> nothing found
+    </p>
+  );
+}
 
 type ControlWork = NonNullable<Mutants["control"]>["work"][number];
 
+/** Names for the maintenance operations of the control table. */
+const CONTROL_OPS: Readonly<Record<string, string>> = {
+  compact: "Compaction",
+  dangling: "Dangling-delete removal",
+  expire: "Snapshot expiry",
+  orphans: "Orphan cleanup",
+};
+
 const WORK_COLUMNS: readonly Column<ControlWork>[] = [
-  { key: "op", header: "Maintenance operation", rowHeader: true, cell: (w) => w.op },
+  {
+    key: "op",
+    header: "Maintenance operation",
+    rowHeader: true,
+    cell: (w) => CONTROL_OPS[w.op] ?? w.op,
+  },
   { key: "runs", header: "Finished runs", numeric: true, cell: (w) => plural(w.runs, "run") },
   {
     key: "work",
@@ -224,12 +261,15 @@ function MutantsReady({ mutants }: { mutants: Mutants }) {
         <li>{formatCount(count("not_applicable"))} not applicable, left out of the count</li>
         <li>{formatCount(withOther)} with other violations</li>
       </ul>
+      {mutants.mutants.some((m) => m.results && m.results.length > 0) ? <MarksKey /> : null}
       <DataTable
+        note={decisionNote}
         caption={`Injected bugs, measured: ${plural(mutants.mutants.length, "row")}, misses and decided rows first.`}
         columns={COLUMNS}
         rows={sorted}
         rowKey={(m) => m.id}
       />
+      <InvariantKey mutants={mutants.mutants} />
       <p className="teeth__reading">
         A bug is a source patch applied to a copy of the package; an id joined with a plus sign is two patches
         applied together. A search counts as detected when an expected invariant fires at a maintenance step.

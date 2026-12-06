@@ -294,12 +294,32 @@ function SidePanel({ scenario, frame }: { scenario: Scenario; frame: Frame }) {
     <aside className="hero__panel" aria-label="Table totals at this frame">
       <h3>Table so far</h3>
       <dl className="hero__stats">
-        <Stat label="Data files" value={formatCount(t.data_files)} unit="files" />
-        <Stat label="Delete files" value={formatCount(t.delete_files)} unit="files" />
-        <Stat label="Manifests" value={formatCount(t.manifests)} unit="files" />
+        <Stat
+          label="Data files"
+          value={formatCount(t.data_files)}
+          unit={t.data_files === 1 ? "file" : "files"}
+        />
+        <Stat
+          label="Delete files"
+          value={formatCount(t.delete_files)}
+          unit={t.delete_files === 1 ? "file" : "files"}
+        />
+        <Stat
+          label="Manifests"
+          value={formatCount(t.manifests)}
+          unit={t.manifests === 1 ? "file" : "files"}
+        />
         <Stat label="Data size" value={formatBytes(t.bytes)} />
-        <Stat label="Class A requests" value={formatCount(t.class_a)} unit="requests" />
-        <Stat label="Class B requests" value={formatCount(t.class_b)} unit="requests" />
+        <Stat
+          label="Class A requests"
+          value={formatCount(t.class_a)}
+          unit={t.class_a === 1 ? "request" : "requests"}
+        />
+        <Stat
+          label="Class B requests"
+          value={formatCount(t.class_b)}
+          unit={t.class_b === 1 ? "request" : "requests"}
+        />
       </dl>
       <p className="hero__panel-note">
         Class A: PUT, COPY, multipart and LIST requests. Class B: GET and HEAD requests.

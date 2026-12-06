@@ -90,13 +90,16 @@ export function SectionStatus<T>({
   const user = useStore(isUserReport);
   if (user && resource.status === "missing") return null;
   const status =
-    resource.status === "loading"
-      ? `Loading the ${what}`
-      : resource.status === "missing"
-        ? `No ${what} has been generated yet. Run make report to write evidence/${resource.path}.`
-        : resource.status === "error"
-          ? `The ${what} could not be shown: ${resource.reason}`
-          : null;
+    resource.status === "loading" ? (
+      `Loading the ${what}`
+    ) : resource.status === "missing" ? (
+      <>
+        No {what} has been generated yet. Run <code>make report</code> to write{" "}
+        <code>evidence/{resource.path}</code>.
+      </>
+    ) : resource.status === "error" ? (
+      `The ${what} could not be shown: ${resource.reason}`
+    ) : null;
   return (
     <section className={className} aria-labelledby={id}>
       <h3 id={id}>{title}</h3>

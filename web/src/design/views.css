@@ -1400,7 +1400,7 @@ a.strip__source {
   font-weight: 600;
   paint-order: stroke;
   stroke: var(--tw-surface);
-  stroke-width: 7px;
+  stroke-width: 10px;
   stroke-linejoin: round;
 }
 
@@ -1785,6 +1785,8 @@ a.strip__source {
     text-align: right;
   }
 
+  /* A unit that repeats the label is left out here: with it the strip is 74 px taller and the
+     first data of the cost view starts below the first screen. */
   .strip__source-word,
   .strip__unit--echo {
     display: none;
@@ -1898,4 +1900,150 @@ a.strip__source {
   font-size: var(--tw-font-sm);
   line-height: var(--tw-line-sm);
   color: var(--tw-text-muted);
+}
+
+/* Text from a report can hold a token longer than the screen (an exception name, a URI). It wraps
+   anywhere, so no such token widens the page. */
+.playback__narration,
+.playback__log-step > span,
+.playback__cell dd,
+.playback__paths code,
+.playback__violation,
+.playback__raw pre,
+.hero__narration,
+.matrix__notes dd,
+.teeth__decision {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.playback__cell > div {
+  min-width: 0;
+}
+
+.playback__more {
+  margin-top: var(--tw-space-1);
+  font-weight: 400;
+}
+
+.playback__more summary,
+.playback__raw summary {
+  cursor: pointer;
+  color: var(--tw-accent);
+  font-size: var(--tw-font-sm);
+  line-height: var(--tw-line-sm);
+  font-weight: 550;
+}
+
+.playback__more ul {
+  display: grid;
+  gap: 2px;
+  margin-top: var(--tw-space-1);
+  padding-left: var(--tw-space-4);
+  list-style: disc;
+  color: var(--tw-text-muted);
+}
+
+.playback__raw pre {
+  max-height: 320px;
+  margin-top: var(--tw-space-2);
+  padding: var(--tw-space-2) var(--tw-space-3);
+  overflow: auto;
+  border: 1px solid var(--tw-border);
+  border-radius: 6px;
+  background: var(--tw-surface-raised);
+  font-family: var(--tw-font-mono);
+  font-size: var(--tw-font-xs);
+  line-height: var(--tw-line-sm);
+  white-space: pre-wrap;
+}
+
+.playback__clean--plain {
+  font-size: var(--tw-font-sm);
+  line-height: var(--tw-line-sm);
+  color: var(--tw-text-muted);
+}
+
+.matrix__notes dd {
+  display: grid;
+  gap: 2px;
+}
+
+/* The short key of the phone layout; the wide layout shows the full legend in its place. */
+.matrix__key {
+  display: none;
+}
+
+.teeth__decision {
+  max-width: 110ch;
+  color: var(--tw-text-muted);
+}
+
+.teeth__decision strong {
+  color: var(--tw-text);
+  font-weight: 600;
+}
+
+.teeth__marks-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tw-space-1) var(--tw-space-2);
+  font-size: var(--tw-font-sm);
+  line-height: var(--tw-line-sm);
+  color: var(--tw-text-muted);
+}
+
+.teeth__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-left: var(--tw-space-2);
+}
+
+.teeth__swatch--detected {
+  background: var(--tw-good);
+}
+
+.teeth__swatch--other {
+  background: var(--tw-warning);
+}
+
+.teeth__swatch--clean {
+  background: var(--tw-border-strong);
+}
+
+/* The slug of a bug breaks at its hyphens only. */
+.teeth__name {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+@media (min-width: 761px) {
+  .teeth .tw-table td[data-label="Injected mistake"] {
+    min-width: 240px;
+  }
+}
+
+@media (max-width: 760px) {
+  .matrix > .matrix__key {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--tw-space-1) var(--tw-space-3);
+    font-size: var(--tw-font-xs);
+    line-height: var(--tw-line-xs);
+    color: var(--tw-text-muted);
+  }
+
+  .matrix__key li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--tw-space-1);
+  }
+
+  /* Room for three lines, so the controls under the narration stay where they are while stepping. */
+  .hero__narration {
+    min-height: calc(3 * var(--tw-line-md, 24px) + 2 * var(--tw-space-1));
+  }
 }

@@ -39,8 +39,8 @@ const MEASURES: readonly TabItem<CostMeasure>[] = [
 ];
 
 const FORMATTERS: Readonly<Record<CostMeasure, (value: number) => string>> = {
-  class_a: (v) => `${formatCount(v)} requests`,
-  class_b: (v) => `${formatCount(v)} requests`,
+  class_a: (v) => plural(v, "request"),
+  class_b: (v) => plural(v, "request"),
   bytes_written: formatBytes,
   dollars: formatDollars,
 };
@@ -201,8 +201,9 @@ function PredictionError({ cost }: { cost: Cost }) {
   const pct = (v: number | undefined) => orNotAvailable(v, (x) => formatPercent(x / 100));
   return (
     <p className="tw-muted">
-      Median absolute prediction error, as published in the report: Class A {pct(e.class_a_median_abs_pct)},
-      Class B {pct(e.class_b_median_abs_pct)}, bytes written {pct(e.bytes_written_median_abs_pct)}.
+      Median absolute prediction error over the {plural(cost.operations.length, "operation")} below, as
+      published in the report: Class A {pct(e.class_a_median_abs_pct)}, Class B{" "}
+      {pct(e.class_b_median_abs_pct)}, bytes written {pct(e.bytes_written_median_abs_pct)}.
     </p>
   );
 }
