@@ -1215,14 +1215,22 @@ a.strip__source {
   background: var(--tw-surface);
 }
 
+/* One column that cannot grow past its track, however long an operation name in the select is. */
 .whatif__inputs {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--tw-space-4);
+  min-width: 0;
+}
+
+.whatif__field select {
+  max-width: 100%;
 }
 
 .whatif__field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--tw-space-1);
   font-size: var(--tw-font-sm);
   line-height: var(--tw-line-sm);

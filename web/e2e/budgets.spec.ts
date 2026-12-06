@@ -57,6 +57,16 @@ test("JavaScript needed for the first hero frame stays within the budget", async
   expect(totalKb).toBeLessThanOrEqual(JS_BUDGET_KB);
 });
 
+/**
+ * The scenario file the page shows first, as the build published it: the plain name, or the name
+ * with the reference engine as a prefix, which is what the harness writes. Null before any
+ * evidence has been generated.
+ */
+function publishedHeroFile(): string | null {
+  const candidates = [HERO_FILE, HERO_FILE.replace("scenarios/", "scenarios/tidewater-")];
+  return candidates.find((file) => existsSync(`${distDir}evidence/${file}`)) ?? null;
+}
+
 test("hero scenario data stays within the budget", () => {
   const sampleKb = brotliKb(`${fixturesDir}${HERO_FILE}`);
   report(
@@ -65,18 +75,18 @@ test("hero scenario data stays within the budget", () => {
     `${HERO_DATA_BUDGET_KB} KB`,
   );
   expect(sampleKb).toBeLessThanOrEqual(HERO_DATA_BUDGET_KB);
-  const published = `${distDir}evidence/${HERO_FILE}`;
-  if (existsSync(published)) {
-    const publishedKb = brotliKb(published);
-    report(
-      "hero scenario data (published evidence), brotli",
-      `${publishedKb.toFixed(1)} KB`,
-      `${HERO_DATA_BUDGET_KB} KB`,
-    );
-    expect(publishedKb).toBeLessThanOrEqual(HERO_DATA_BUDGET_KB);
-  } else {
-    console.log("budget: hero scenario data (published evidence): not generated yet, not measured");
+  const published = publishedHeroFile();
+  if (published === null) {
+    console.log("budget: hero scenario data, brotli: no published scenario in the build, not measured");
+    return;
   }
+  const publishedKb = brotliKb(`${distDir}evidence/${published}`);
+  report(
+    "hero scenario data, brotli",
+    `${publishedKb.toFixed(1)} KB in evidence/${published}`,
+    `${HERO_DATA_BUDGET_KB} KB`,
+  );
+  expect(publishedKb).toBeLessThanOrEqual(HERO_DATA_BUDGET_KB);
 });
 
 async function firstFrameMs(page: Page): Promise<number> {
@@ -89,13 +99,15 @@ test("the first hero frame is painted within the budget at 1366x768", async ({ p
   // Other processes share this machine, so one sample can be several times too slow. The budget is
   // checked against the fastest of five fresh navigations, and every sample is printed.
   await page.setViewportSize({ width: 1366, height: 768 });
-  await routeEvidence(page);
+  // With published evidence in the build the page is timed as it is served; without it, on the samples.
+  const published = publishedHeroFile() !== null;
+  if (!published) await routeEvidence(page);
   const samples: number[] = [];
   for (let run = 0; run < 5; run += 1) samples.push(await firstFrameMs(page));
   const best = Math.min(...samples);
   report(
     "first painted hero frame at 1366x768",
-    `${best.toFixed(0)} ms after navigation start, fastest of [${samples.map((s) => s.toFixed(0)).join(", ")}] ms`,
+    `${best.toFixed(0)} ms after navigation start on ${published ? "the published evidence" : "the sample fixtures"}, fastest of [${samples.map((s) => s.toFixed(0)).join(", ")}] ms`,
     `${FIRST_FRAME_BUDGET_MS} ms`,
   );
   expect(best).toBeGreaterThan(0);

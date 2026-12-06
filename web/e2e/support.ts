@@ -19,7 +19,7 @@ export type Answer = { body: string } | "missing" | "hang";
 
 export type Overrides = Readonly<Record<string, Answer>>;
 
-async function answer(route: Route, reply: Answer): Promise<void> {
+export async function answer(route: Route, reply: Answer): Promise<void> {
   if (reply === "hang") return;
   if (reply === "missing") {
     await route.fulfill({ status: 404, contentType: "text/plain", body: "not found" });

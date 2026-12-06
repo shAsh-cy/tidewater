@@ -138,7 +138,7 @@ function MatrixTable({ matrix }: { matrix: Matrix }) {
       </ul>
       <TierNote matrix={matrix} />
       <p className="matrix__engines">
-        Engines: {matrix.engines.map((e) => `${e.name} ${e.version}`).join(", ")}.
+        Engines: {matrix.engines.map((e) => `${e.name} ${e.version}${e.note ? " *" : ""}`).join(", ")}.
       </p>
       <div className="matrix__table">
         <DataTable

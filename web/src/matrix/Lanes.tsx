@@ -78,13 +78,13 @@ export function Lanes({ steps, selected, onSelect }: LanesProps) {
         }}
       >
         <ol className="lanes__track">
-          {steps.map((step) => (
+          {steps.map((step, place) => (
             <li key={step.index} className="lanes__col">
               <button
                 type="button"
                 className="lanes__step"
                 aria-pressed={step.index === selected}
-                aria-label={`Step ${step.index}, ${step.lane}: ${narrate(step)}`}
+                aria-label={`Step ${place + 1}, ${step.lane}: ${narrate(step)}`}
                 title={narrate(step)}
                 onClick={() => {
                   onSelect(step.index);
@@ -95,7 +95,7 @@ export function Lanes({ steps, selected, onSelect }: LanesProps) {
                     {lane === step.lane ? <Marker kind={markerKind(step)} /> : null}
                   </span>
                 ))}
-                <span className="lanes__tick">{step.index}</span>
+                <span className="lanes__tick">{place + 1}</span>
               </button>
             </li>
           ))}
