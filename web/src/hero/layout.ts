@@ -96,6 +96,22 @@ export function maxPartitionBytes(scenario: Scenario): number {
   return max;
 }
 
+/** A target up to this many times the largest partition still sets the scale. */
+const TARGET_FIT = 2;
+
+/**
+ * Bytes that the full band width stands for. It is the largest partition, or the target file
+ * size when that is larger, so the scale bracket of one target-size file fits the band and a
+ * healed partition is read against the target. A target far above all the data would shrink
+ * every file to a sliver, so beyond TARGET_FIT times the largest partition the data alone sets
+ * the scale.
+ */
+export function scaleBytes(scenario: Scenario): number {
+  const largest = maxPartitionBytes(scenario);
+  const target = scenario.target_file_size_bytes;
+  return target > largest && target <= largest * TARGET_FIT ? target : largest;
+}
+
 /**
  * Lays out one frame. Every band has the same height; a band is filled from the left in proportion
  * to the partition's bytes against maxBytes, so one byte covers the same area in every band and frame.

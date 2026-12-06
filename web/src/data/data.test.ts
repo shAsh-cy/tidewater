@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { bundle, fixture, fixtureText, reportFile, validators } from "../testing/harness";
 import { datasetFromDocument, loadingDataset, playbackKey, readyData } from "./dataset";
-import { MAX_REPORT_BYTES, parseDocument, parseReportFile } from "./parse";
+import {
+  MAX_ARRAY_ITEMS,
+  MAX_REPORT_BYTES,
+  MAX_VALUES,
+  parseDocument,
+  parseReportFile,
+  sizeProblem,
+} from "./parse";
 
 const FIXTURES = [
   ["summary.json", "summary"],
@@ -53,6 +60,21 @@ describe("parseDocument", () => {
 
   it("rejects text that is not JSON", () => {
     expect(reason("{ nope")).toMatch(/^The file is not valid JSON \(/);
+  });
+
+  it("refuses a document with a list or a value count that could freeze the tab", () => {
+    const longList = JSON.stringify({
+      schema_version: "1.0",
+      kind: "matrix",
+      cells: new Array(MAX_ARRAY_ITEMS + 1).fill(0),
+    });
+    expect(reason(longList)).toBe("The file holds a list of 100,001 items; the limit is 100,000.");
+    const rows = Array.from({ length: 40 }, () => Array.from({ length: MAX_ARRAY_ITEMS }, () => 0));
+    expect(40 * MAX_ARRAY_ITEMS).toBeGreaterThan(MAX_VALUES);
+    expect(sizeProblem({ rows })).toBe("The file holds more than 3,000,000 values.");
+    expect(sizeProblem({ a: [1, { b: null }], c: "text" })).toBeNull();
+    // Every sample document is far inside both limits.
+    for (const [path] of FIXTURES) expect(sizeProblem(JSON.parse(fixtureText(path)))).toBeNull();
   });
 
   it("rejects JSON that is not an object", () => {

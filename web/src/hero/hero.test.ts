@@ -14,6 +14,7 @@ import {
   layoutBands,
   MAX_BAND_HEIGHT,
   maxPartitionBytes,
+  scaleBytes,
   squarify,
   type Rect,
 } from "./layout";
@@ -129,6 +130,13 @@ describe("layoutBands", () => {
     const last = scenario.frames.at(-1)?.partitions ?? [];
     const sizes = last.map((p) => p.files.reduce((sum, f) => sum + f[1], 0));
     expect(maxPartitionBytes(scenario)).toBe(Math.max(...sizes));
+    // The target sets the scale when it is above the data but within twice of it.
+    const largest = Math.max(...sizes);
+    const withTarget = (target: number) => scaleBytes({ ...scenario, target_file_size_bytes: target });
+    expect(withTarget(largest / 2)).toBe(largest);
+    expect(withTarget(largest * 1.5)).toBe(largest * 1.5);
+    expect(withTarget(largest * 2)).toBe(largest * 2);
+    expect(withTarget(largest * 2 + 1)).toBe(largest);
   });
 });
 

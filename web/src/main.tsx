@@ -15,7 +15,11 @@ const controller = bootstrap({
 });
 
 const root = document.getElementById("root");
-if (root) {
+// The Content Security Policy is a meta tag, which cannot carry frame-ancestors, so the page
+// itself declines to run inside a frame of another page.
+if (root && window.top !== window.self) {
+  root.textContent = "Tidewater does not run inside a frame. Open it in its own tab.";
+} else if (root) {
   createRoot(root).render(
     <StrictMode>
       <StoreContext.Provider value={appStore}>

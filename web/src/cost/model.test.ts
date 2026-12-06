@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { predictionError } from "../format/format";
 import { fixture } from "../testing/harness";
 import { baselineFrom, daysToMs, measureValue, paybackCurve, requestDollars, roundUp, whatIf } from "./model";
 
@@ -19,6 +20,24 @@ describe("request dollars", () => {
     expect(measureValue(compact.measured, "class_b", r2)).toBe(318);
     expect(measureValue(compact.measured, "bytes_written", r2)).toBe(2290 * MB);
     expect(measureValue(compact.measured, "dollars", r2)).toBeCloseTo((66 * 4.5 + 318 * 0.36) / 1e6, 12);
+  });
+});
+
+describe("prediction error", () => {
+  it("is the definition whose medians the sample report publishes", () => {
+    const median = (values: number[]) => {
+      const sorted = [...values].sort((a, b) => a - b);
+      const mid = sorted.length / 2;
+      return ((sorted[Math.floor(mid - 0.5)] ?? 0) + (sorted[Math.ceil(mid - 0.5)] ?? 0)) / 2;
+    };
+    const errors = (key: "class_a" | "class_b" | "bytes_written") =>
+      cost.operations.map((o) => Math.abs(predictionError(o.predicted[key], o.measured[key]) ?? 0));
+    expect(median(errors("class_a"))).toBeCloseTo(cost.prediction_error?.class_a_median_abs_pct ?? -1, 1);
+    expect(median(errors("class_b"))).toBeCloseTo(cost.prediction_error?.class_b_median_abs_pct ?? -1, 1);
+    expect(median(errors("bytes_written"))).toBeCloseTo(
+      cost.prediction_error?.bytes_written_median_abs_pct ?? -1,
+      1,
+    );
   });
 });
 

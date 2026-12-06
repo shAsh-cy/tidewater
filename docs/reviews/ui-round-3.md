@@ -136,3 +136,15 @@ screenshots show sample fixtures, not real evidence.
   (`scenarios/tidewater-<scenario>.json`) when `scenarios/<scenario>.json` is absent.
 - Simulated time is shown as elapsed since the first frame.
 - "1 seed", not "1 seeds", in the playback header.
+
+## Lows revisited in the next code pass
+
+Measured with the sample fixtures in the browser tests; decisions are in
+docs/adr/0066-web-reads-the-fuller-matrix-and-bug-documents.md.
+
+| Id | Resolution |
+| --- | --- |
+| L1 | Not fixed, and worse. The matrix legend now counts six statuses and takes three lines at 1366 px; in your-report mode the last matrix row ends at y 878. The banner itself is 50 px. |
+| L5 | Fixed. A loading panel is at least 240 px high and shows three placeholder lines, so the content that replaces it moves the page less. |
+| L8 | Changed. The error uses the definition of the report, 100 x (predicted - measured) / measured, so the orphan cleanup row reads -18.2% and -16.5%; the caption states the formula. |
+| L9 | Partly fixed. Step numbers are 11 px on a phone so two-digit numbers no longer touch. Columns of 24 px were tried: an 11-step run then overflows 390 px by 13 px, so the minimum stays 20 px. |

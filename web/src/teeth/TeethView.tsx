@@ -1,12 +1,11 @@
 // View 4, injected bugs (view id "teeth"): each injected bug and how often the harness caught it.
 // The soak run is shown underneath.
 import { Badge, DataTable, Lede, StatePanel, type Column } from "../design/components";
-import { Icon } from "../design/icons";
 import {
   formatCount,
   formatDecimal,
   formatDuration,
-  formatPercent,
+  NOT_AVAILABLE,
   orNotAvailable,
   plural,
 } from "../format/format";
@@ -16,72 +15,106 @@ import { ResourceGate, SectionStatus } from "../shell/ResourceGate";
 import { activeData } from "../state/selectors";
 import { useStore } from "../state/store";
 
-type Outcome = "missed" | "partial" | "not_applicable" | "caught";
+export type Outcome = "missed" | "by_decision" | "not_applicable" | "detected";
 
 /** Rows are listed in this order, so the ones that need reading come first. */
-const OUTCOME_ORDER: readonly Outcome[] = ["missed", "partial", "not_applicable", "caught"];
+const OUTCOME_ORDER: readonly Outcome[] = ["missed", "by_decision", "not_applicable", "detected"];
 
+/**
+ * How a row reads. The report states how many detecting searches each bug requires: a bug with a
+ * requirement of zero is left undetected by a recorded decision, and a bug below its requirement
+ * is a miss. A document without the requirement counts an undetected bug as decided when it
+ * carries a decision.
+ */
 export function outcome(mutant: Mutant): Outcome {
   if (mutant.status === "not_applicable") return "not_applicable";
-  if (mutant.detected === 0) return "missed";
-  return mutant.detected < mutant.searches ? "partial" : "caught";
+  if (mutant.detected > 0 && mutant.detected >= (mutant.required ?? 1)) return "detected";
+  const decided = mutant.required === undefined ? Boolean(mutant.decision) : mutant.required === 0;
+  return mutant.detected === 0 && decided ? "by_decision" : "missed";
 }
 
-/** True when a bug that was detected fired a different set of invariants than the one expected. */
-export function firedUnexpected(mutant: Mutant): boolean {
-  if (mutant.status !== "ran" || mutant.detected === 0) return false;
-  const expected = new Set<string>(mutant.expected);
-  return mutant.fired.length !== expected.size || mutant.fired.some((id) => !expected.has(id));
-}
+const DETECTION_TONES = {
+  missed: "critical",
+  by_decision: "neutral",
+  detected: "good",
+} as const;
 
-/** A row with nothing to explain: every search caught it and the expected invariants fired. */
-function unremarkable(mutant: Mutant): boolean {
-  return outcome(mutant) === "caught" && !firedUnexpected(mutant);
-}
-
-/** A partial detection has its own icon, so it is not read as "unsupported". */
-const DETECTION_ICONS = { good: "check", warning: "partial", critical: "alert" } as const;
-
-function Detection({ mutant }: { mutant: Mutant }) {
-  if (mutant.status === "not_applicable") return <Badge tone="neutral">not applicable</Badge>;
+/** One mark per search when the report lists them, in seed order; a bar of the share otherwise. */
+function SearchMarks({ mutant, tone }: { mutant: Mutant; tone: string }) {
+  const results = mutant.results;
+  if (results && results.length > 0) {
+    const sorted = [...results].sort((a, b) => a.seed - b.seed);
+    return (
+      <svg
+        className="teeth__marks"
+        viewBox={`0 0 ${sorted.length * 5} 6`}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        {sorted.map((result, i) => (
+          <rect
+            key={result.seed}
+            className={`teeth__mark teeth__mark--${result.counted}`}
+            x={i * 5}
+            width="4"
+            height="6"
+          />
+        ))}
+      </svg>
+    );
+  }
   const rate = mutant.searches > 0 ? mutant.detected / mutant.searches : 0;
-  const tone = rate === 1 ? "good" : rate === 0 ? "critical" : "warning";
+  return (
+    <svg className="teeth__bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">
+      <rect className="teeth__track" width="100" height="6" />
+      <rect className={`teeth__fill teeth__fill--${tone}`} width={rate * 100} height="6" />
+    </svg>
+  );
+}
+
+function Detected({ mutant }: { mutant: Mutant }) {
+  const kind = outcome(mutant);
+  if (kind === "not_applicable") return <Badge tone="neutral">not applicable</Badge>;
+  const tone = DETECTION_TONES[kind];
   return (
     <span className="teeth__detection">
-      <Badge tone={tone} icon={DETECTION_ICONS[tone]}>
-        {formatCount(mutant.detected)} of {formatCount(mutant.searches)} ({formatPercent(rate)})
+      <Badge tone={tone}>
+        {formatCount(mutant.detected)} of {plural(mutant.searches, "search", "searches")}
+        {kind === "by_decision" ? ", by decision" : ""}
       </Badge>
-      <svg className="teeth__bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">
-        <rect className="teeth__track" width="100" height="6" />
-        <rect className={`teeth__fill teeth__fill--${tone}`} width={rate * 100} height="6" />
-      </svg>
+      <SearchMarks mutant={mutant} tone={tone} />
     </span>
   );
 }
 
-function Fired({ mutant }: { mutant: Mutant }) {
+/** Violations that are not detections. They are shown next to the detections and never added to them. */
+function Other({ mutant }: { mutant: Mutant }) {
+  if (mutant.status === "not_applicable" || mutant.other === undefined) return NOT_AVAILABLE;
+  if (mutant.other === 0) return "0";
   return (
     <>
-      {invariantList(mutant.fired)}
-      {firedUnexpected(mutant) ? (
-        <span className="teeth__mismatch">
-          <Icon name="alert" /> not the expected set
-        </span>
+      {formatCount(mutant.other)} of {plural(mutant.searches, "search", "searches")}
+      {mutant.other_fired && mutant.other_fired.length > 0 ? (
+        <span className="teeth__other-fired">{invariantList(mutant.other_fired)}</span>
       ) : null}
     </>
   );
 }
 
-/** Misses first, then partial detections, rows not applicable, and rows caught by an unexpected set. */
-function readingRank(mutant: Mutant): number {
-  const rank = OUTCOME_ORDER.indexOf(outcome(mutant));
-  return unremarkable(mutant) ? rank + 1 : rank;
+function requiredText(mutant: Mutant): string {
+  if (mutant.status === "not_applicable" || mutant.required === undefined) return NOT_AVAILABLE;
+  return mutant.required === 0 ? "none, by decision" : `at least ${formatCount(mutant.required)}`;
 }
 
-/** "none needed" only for a row caught in every search by the expected invariants. */
+/** "none needed" only for a detected row; any other row without a decision says so. */
 function decisionText(mutant: Mutant): string {
   if (mutant.decision) return mutant.decision;
-  return unremarkable(mutant) ? "none needed" : "no decision recorded";
+  return outcome(mutant) === "detected" ? "none needed" : "no decision recorded";
+}
+
+/** A detected row with no decision has nothing to explain, so its decision folds away on cards. */
+function nothingToExplain(mutant: Mutant): boolean {
+  return outcome(mutant) === "detected" && !mutant.decision;
 }
 
 const COLUMNS: readonly Column<Mutant>[] = [
@@ -96,12 +129,9 @@ const COLUMNS: readonly Column<Mutant>[] = [
       </>
     ),
   },
-  {
-    key: "rate",
-    header: "Detection rate (searches that caught it)",
-    cardLabel: "Detection rate",
-    cell: (m) => <Detection mutant={m} />,
-  },
+  { key: "detected", header: "Detected", cell: (m) => <Detected mutant={m} /> },
+  { key: "other", header: "Other violations", cell: (m) => <Other mutant={m} /> },
+  { key: "required", header: "Detections required", detail: true, cell: requiredText },
   {
     key: "steps",
     header: "Median steps to detection",
@@ -116,15 +146,50 @@ const COLUMNS: readonly Column<Mutant>[] = [
     detail: true,
     cell: (m) => orNotAvailable(m.median_seconds_to_detect, (v) => `${formatDecimal(v)} s`),
   },
-  { key: "fired", header: "Invariant that fired", detail: unremarkable, cell: (m) => <Fired mutant={m} /> },
   {
-    key: "expected",
-    header: "Expected to fire",
-    detail: unremarkable,
-    cell: (m) => invariantList(m.expected),
+    key: "fired",
+    header: "Fired in detecting searches",
+    detail: true,
+    cell: (m) => invariantList(m.fired),
   },
-  { key: "decision", header: "Decision", detail: unremarkable, cell: decisionText },
+  { key: "expected", header: "Expected to fire", detail: true, cell: (m) => invariantList(m.expected) },
+  { key: "decision", header: "Decision", detail: nothingToExplain, cell: decisionText },
 ];
+
+type ControlWork = NonNullable<Mutants["control"]>["work"][number];
+
+const WORK_COLUMNS: readonly Column<ControlWork>[] = [
+  { key: "op", header: "Maintenance operation", rowHeader: true, cell: (w) => w.op },
+  { key: "runs", header: "Finished runs", numeric: true, cell: (w) => plural(w.runs, "run") },
+  {
+    key: "work",
+    header: "Runs that had work",
+    numeric: true,
+    cell: (w) => `${formatCount(w.with_work)} of ${formatCount(w.runs)}`,
+  },
+];
+
+/** The same searches with no bug injected: they must stay clean and must do real maintenance. */
+function Control({ control }: { control: NonNullable<Mutants["control"]> }) {
+  return (
+    <section className="teeth__control" aria-labelledby="control-title">
+      <h3 id="control-title">Control searches</h3>
+      <p className="tw-muted">
+        The same searches with no bug injected: {plural(control.searches, "search", "searches")},{" "}
+        {plural(control.violations, "violation")}. The table shows that maintenance had work to do in them, so
+        a clean result is not an idle one.
+      </p>
+      {control.work.length > 0 ? (
+        <DataTable
+          caption="Maintenance in the control searches"
+          columns={WORK_COLUMNS}
+          rows={control.work}
+          rowKey={(w) => w.op}
+        />
+      ) : null}
+    </section>
+  );
+}
 
 function MutantsReady({ mutants }: { mutants: Mutants }) {
   if (mutants.mutants.length === 0) {
@@ -139,30 +204,38 @@ function MutantsReady({ mutants }: { mutants: Mutants }) {
   }
   const count = (kind: Outcome) => mutants.mutants.filter((m) => outcome(m) === kind).length;
   const ran = mutants.mutants.length - count("not_applicable");
-  const unexpected = mutants.mutants.filter(firedUnexpected).length;
-  const sorted = [...mutants.mutants].sort((a, b) => readingRank(a) - readingRank(b));
+  const withOther = mutants.mutants.filter((m) => (m.other ?? 0) > 0).length;
+  const sorted = [...mutants.mutants].sort(
+    (a, b) => OUTCOME_ORDER.indexOf(outcome(a)) - OUTCOME_ORDER.indexOf(outcome(b)),
+  );
   return (
     <>
       <p className="teeth__summary">
         <strong>
-          {formatCount(ran - count("missed"))} of {formatCount(ran)}
+          {formatCount(count("detected"))} of {formatCount(ran)}
         </strong>{" "}
-        injected bugs that ran were caught at least once. Each ran {formatCount(mutants.searches_per_mutant)}{" "}
-        independent searches with a budget of {formatCount(mutants.budget_steps)} steps.
+        injected bugs that ran were detected in at least one search. Each ran{" "}
+        {formatCount(mutants.searches_per_mutant)} independent searches with a budget of{" "}
+        {formatCount(mutants.budget_steps)} steps.
       </p>
       <ul className="teeth__counts" aria-label="Rows that need reading, listed first in the table">
-        <li>{formatCount(count("missed"))} missed in every search</li>
-        <li>{formatCount(count("partial"))} caught in some searches only</li>
+        <li>{formatCount(count("missed"))} detected in fewer searches than required</li>
+        <li>{formatCount(count("by_decision"))} left undetected by a recorded decision</li>
         <li>{formatCount(count("not_applicable"))} not applicable, left out of the count</li>
-        <li>{formatCount(unexpected)} caught by an invariant other than the expected set</li>
-        <li>{formatCount(mutants.mutants.filter(unremarkable).length)} caught in every search as expected</li>
+        <li>{formatCount(withOther)} with other violations</li>
       </ul>
       <DataTable
-        caption={`Injected bugs, measured: ${plural(mutants.mutants.length, "row")}, misses and partial detections first. A bug is a source patch applied to a copy of the package. The decision column records what was decided about each row that was not caught in every search.`}
+        caption={`Injected bugs, measured: ${plural(mutants.mutants.length, "row")}, misses and decided rows first.`}
         columns={COLUMNS}
         rows={sorted}
         rowKey={(m) => m.id}
       />
+      <p className="teeth__reading">
+        A bug is a source patch applied to a copy of the package; an id joined with a plus sign is two patches
+        applied together. A search counts as detected when an expected invariant fires at a maintenance step.
+        Any other violation is counted under other violations and is never added to the detections.
+      </p>
+      {mutants.control ? <Control control={mutants.control} /> : null}
     </>
   );
 }

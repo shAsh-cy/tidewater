@@ -585,3 +585,13 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   outline: 2px solid var(--tw-focus);
   outline-offset: 2px;
 }
+
+/* A loading panel holds about the height of the content that replaces it, so the page jumps less. */
+.tw-state--loading {
+  min-height: 240px;
+  background:
+    linear-gradient(var(--tw-surface-raised), var(--tw-surface-raised)) 48px 72px / 60% 12px no-repeat,
+    linear-gradient(var(--tw-surface-raised), var(--tw-surface-raised)) 48px 104px / 75% 12px no-repeat,
+    linear-gradient(var(--tw-surface-raised), var(--tw-surface-raised)) 48px 136px / 45% 12px no-repeat,
+    var(--tw-surface);
+}

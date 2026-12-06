@@ -11,7 +11,7 @@ import { ResourceGate } from "../shell/ResourceGate";
 import { activeData, heroFocus, heroFrame, heroResource } from "../state/selectors";
 import { useStore } from "../state/store";
 import { HeroCanvas } from "./HeroCanvas";
-import { changedPartitions, maxPartitionBytes } from "./layout";
+import { changedPartitions, scaleBytes } from "./layout";
 import { SIZE_CLASSES } from "./scale";
 
 function ScenarioPicker() {
@@ -98,7 +98,7 @@ function PartitionLabels({ frame, changed }: { frame: Frame; changed: readonly s
  * size drawn at full band height, and the bytes the full band width stands for.
  */
 function Scale({ scenario }: { scenario: Scenario }) {
-  const maxBytes = useMemo(() => maxPartitionBytes(scenario), [scenario]);
+  const maxBytes = useMemo(() => scaleBytes(scenario), [scenario]);
   const target = scenario.target_file_size_bytes;
   const share = maxBytes > 0 ? target / maxBytes : 0;
   const fits = share > 0 && share <= 1;

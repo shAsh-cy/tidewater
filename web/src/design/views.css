@@ -1499,14 +1499,17 @@ a.strip__source {
 
 /* A cell that was not run or is unsupported is not a result, so it is drawn as quietly as a pass. */
 .matrix__cell--not_run,
+.matrix__cell--not_exercised,
 .matrix__cell--unsupported {
   border-color: transparent;
   background: transparent;
 }
 
 .matrix__cell--not_run .tw-badge,
+.matrix__cell--not_exercised .tw-badge,
 .matrix__cell--unsupported .tw-badge,
 .matrix__legend-item--not_run .tw-badge,
+.matrix__legend-item--not_exercised .tw-badge,
 .matrix__legend-item--unsupported .tw-badge {
   padding-left: 0;
   border-color: transparent;
@@ -1793,4 +1796,98 @@ a.strip__source {
   .hero__scale-full {
     display: none;
   }
+}
+
+/* An observed violation did not repeat: marked more than a non-result, less than a finding. */
+.matrix__cell--observed {
+  border-color: var(--tw-warning);
+  border-left-width: 4px;
+}
+
+.matrix__notes {
+  display: grid;
+  gap: var(--tw-space-2);
+  font-size: var(--tw-font-sm);
+  line-height: var(--tw-line-sm);
+}
+
+.matrix__notes dl {
+  display: grid;
+  gap: var(--tw-space-2);
+}
+
+.matrix__notes dt {
+  font-weight: 650;
+}
+
+.matrix__notes dd {
+  max-width: 100ch;
+  color: var(--tw-text-muted);
+}
+
+.playback__missing {
+  display: grid;
+  gap: 2px;
+}
+
+.teeth__marks {
+  display: block;
+  width: 120px;
+  height: 6px;
+  margin-top: var(--tw-space-1);
+}
+
+.teeth__mark--detected {
+  fill: var(--tw-good);
+}
+
+.teeth__mark--other {
+  fill: var(--tw-warning);
+}
+
+.teeth__mark--clean {
+  fill: var(--tw-border-strong);
+}
+
+.teeth__fill--neutral {
+  fill: var(--tw-neutral);
+}
+
+.teeth__other-fired {
+  display: block;
+  color: var(--tw-text-muted);
+}
+
+.teeth__control {
+  display: grid;
+  gap: var(--tw-space-2);
+}
+
+@media (max-width: 760px) {
+  /* On a phone the cards come first: each names its result in words, and the key with the
+     counts follows them, before the notes and the open playback. */
+  .matrix > .matrix__legend {
+    order: 1;
+  }
+
+  .matrix > .matrix__notes {
+    order: 2;
+  }
+
+  .matrix > .playback {
+    order: 3;
+  }
+
+  /* Two-digit step numbers keep a gap between them in a column 25 px wide. */
+  .lanes__tick {
+    font-size: 11px;
+    letter-spacing: -0.02em;
+  }
+}
+
+.teeth__reading {
+  max-width: 100ch;
+  font-size: var(--tw-font-sm);
+  line-height: var(--tw-line-sm);
+  color: var(--tw-text-muted);
 }

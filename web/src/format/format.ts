@@ -72,10 +72,19 @@ export function formatPercent(fraction: number): string {
   return `${oneDecimal.format(fraction * 100)}%`;
 }
 
-/** Signed relative difference of measured against predicted, or n/a when predicted is zero. */
-export function formatDelta(predicted: number, measured: number): string {
-  if (predicted === 0) return measured === 0 ? "0%" : NOT_AVAILABLE;
-  const pct = ((measured - predicted) / predicted) * 100;
+/**
+ * Prediction error in percent, as the report defines it for its medians (meter/cost.py):
+ * 100 * (predicted - measured) / measured. Positive when the model predicted more than was
+ * measured. Null when nothing was measured and something was predicted.
+ */
+export function predictionError(predicted: number, measured: number): number | null {
+  if (measured === 0) return predicted === 0 ? 0 : null;
+  return (100 * (predicted - measured)) / measured;
+}
+
+export function formatPredictionError(predicted: number, measured: number): string {
+  const pct = predictionError(predicted, measured);
+  if (pct === null) return NOT_AVAILABLE;
   return `${pct > 0 ? "+" : ""}${oneDecimal.format(pct)}%`;
 }
 

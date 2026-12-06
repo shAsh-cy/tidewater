@@ -6,7 +6,7 @@ import { formatBytes, plural } from "../format/format";
 import type { Scenario } from "../generated/report";
 import { heroFocus, heroFrame } from "../state/selectors";
 import { StoreContext, useStore } from "../state/store";
-import { changedPartitions, maxPartitionBytes } from "./layout";
+import { changedPartitions, scaleBytes } from "./layout";
 import { FIRST_FRAME_MARK, TimelapseRenderer } from "./TimelapseRenderer";
 
 export function HeroCanvas({ scenario }: { scenario: Scenario }) {
@@ -24,7 +24,7 @@ export function HeroCanvas({ scenario }: { scenario: Scenario }) {
     const renderer = new TimelapseRenderer(ctx, () => {
       performance.mark(FIRST_FRAME_MARK);
     });
-    const maxBytes = maxPartitionBytes(scenario);
+    const maxBytes = scaleBytes(scenario);
     let drawnFor: unknown = null;
     const draw = (force: boolean) => {
       const state = store.getSnapshot();

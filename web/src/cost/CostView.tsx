@@ -15,9 +15,10 @@ import {
 import {
   formatBytes,
   formatCount,
-  formatDelta,
+  formatPredictionError,
   formatDollars,
   formatPercent,
+  predictionError,
   NOT_AVAILABLE,
   orNotAvailable,
   plural,
@@ -100,9 +101,9 @@ function Pair({
     <span className="cost__pair">
       <span>{format(predicted)} predicted</span>
       <span>
-        {format(measured)} measured (
+        {format(measured)} measured (error{" "}
         <span className={largeError(predicted, measured) ? "cost__error cost__error--large" : "cost__error"}>
-          {formatDelta(predicted, measured)}
+          {formatPredictionError(predicted, measured)}
         </span>
         )
       </span>
@@ -110,11 +111,12 @@ function Pair({
   );
 }
 
-/** Errors from this size up are set apart in the table, so they are not read past. */
-const LARGE_ERROR = 0.1;
+/** Errors from this size up, in percent, are set apart in the table, so they are not read past. */
+const LARGE_ERROR_PCT = 10;
 
 function largeError(predicted: number, measured: number): boolean {
-  return predicted !== 0 && Math.abs(measured - predicted) / predicted >= LARGE_ERROR;
+  const pct = predictionError(predicted, measured);
+  return pct !== null && Math.abs(pct) >= LARGE_ERROR_PCT;
 }
 
 function operationColumns(table: PriceTable): Column<CostOperation>[] {
@@ -199,8 +201,8 @@ function PredictionError({ cost }: { cost: Cost }) {
   const pct = (v: number | undefined) => orNotAvailable(v, (x) => formatPercent(x / 100));
   return (
     <p className="tw-muted">
-      Median absolute prediction error: Class A {pct(e.class_a_median_abs_pct)}, Class B{" "}
-      {pct(e.class_b_median_abs_pct)}, bytes written {pct(e.bytes_written_median_abs_pct)}.
+      Median absolute prediction error, as published in the report: Class A {pct(e.class_a_median_abs_pct)},
+      Class B {pct(e.class_b_median_abs_pct)}, bytes written {pct(e.bytes_written_median_abs_pct)}.
     </p>
   );
 }
@@ -269,7 +271,7 @@ function CostReady({ cost, benchmarks }: { cost: Cost; benchmarks: Benchmarks | 
           </div>
           <PredictionError cost={cost} />
           <DataTable
-            caption={`All measures per operation. Request dollars use the ${table.label} prices and exclude free allowances. The computed minimum is the fewest requests the operation could send, a lower bound and not a prediction. A prediction error of 10% or more is set in bold. Payback is the figure from the report: full reads of the affected files until the measured rewrite has paid for itself in request cost.`}
+            caption={`All measures per operation. Request dollars use the ${table.label} prices and exclude free allowances. The computed minimum is the fewest requests the operation could send, a lower bound and not a prediction. Prediction error is 100 x (predicted - measured) / measured, the definition the report uses for its medians: positive when the model predicted more than was measured. An error of 10% or more is set in bold. Payback is the figure from the report: full reads of the affected files until the measured rewrite has paid for itself in request cost.`}
             columns={operationColumns(table)}
             rows={cost.operations}
             rowKey={(o) => o.id}

@@ -4,12 +4,21 @@ import { useController } from "../app/controller";
 import { playbackKey, readyData, type CellRef } from "../data/dataset";
 import { Badge, DataTable, Lede, StatePanel, type Column } from "../design/components";
 import { Icon } from "../design/icons";
+import { plural } from "../format/format";
 import type { Cell, Matrix, Playback, Tier } from "../generated/report";
 import { ResourceGate } from "../shell/ResourceGate";
 import { activeData } from "../state/selectors";
 import { useStore } from "../state/store";
 import { PlaybackPanel } from "./PlaybackPanel";
-import { STATUS_INFO, STATUS_ORDER, StatusBadge, statusLabel, TIER_NOTES } from "./status";
+import {
+  STATUS_ICONS,
+  STATUS_INFO,
+  STATUS_ORDER,
+  StatusBadge,
+  statusCounts,
+  statusLabel,
+  TIER_NOTES,
+} from "./status";
 
 type ScenarioRow = Matrix["scenarios"][number];
 
@@ -34,6 +43,18 @@ function CellButton({ cell, open, showTier }: { cell: Cell; open: boolean; showT
         <Icon name="next" />
       </span>
     </button>
+  );
+}
+
+function LegendBadge({ status }: { status: Cell["status"] }) {
+  const icon = STATUS_ICONS[status];
+  const info = STATUS_INFO[status];
+  return icon ? (
+    <Badge tone={info.tone} icon={icon}>
+      {info.label}
+    </Badge>
+  ) : (
+    <Badge tone={info.tone}>{info.label}</Badge>
   );
 }
 
@@ -74,7 +95,7 @@ function MatrixTable({ matrix }: { matrix: Matrix }) {
       },
       ...matrix.engines.map((engine) => ({
         key: engine.name,
-        header: `${engine.name} ${engine.version}`,
+        header: `${engine.name} ${engine.version}${engine.note ? " *" : ""}`,
         cardLabel: engine.name,
         cell: (row: ScenarioRow) => {
           const cells = cellsFor(engine.name, row.name);
@@ -101,13 +122,17 @@ function MatrixTable({ matrix }: { matrix: Matrix }) {
       </StatePanel>
     );
   }
+  const counts = statusCounts(matrix.cells);
+  const noted = matrix.engines.filter((engine) => engine.note);
   return (
     <>
-      <ul className="matrix__legend" aria-label="Cell results">
-        {STATUS_ORDER.map((status) => (
+      <ul className="matrix__legend" aria-label="Cell results, with the number of cells of each">
+        {STATUS_ORDER.filter((status) => counts.has(status)).map((status) => (
           <li key={status} className={`matrix__legend-item matrix__legend-item--${status}`}>
-            <Badge tone={STATUS_INFO[status].tone}>{STATUS_INFO[status].label}</Badge>
-            <span>{STATUS_INFO[status].meaning}</span>
+            <LegendBadge status={status} />
+            <span>
+              {plural(counts.get(status) ?? 0, "cell")}: {STATUS_INFO[status].meaning}
+            </span>
           </li>
         ))}
       </ul>
@@ -123,6 +148,21 @@ function MatrixTable({ matrix }: { matrix: Matrix }) {
           rowKey={(row) => row.name}
         />
       </div>
+      {noted.length > 0 ? (
+        <section className="matrix__notes" aria-labelledby="matrix-notes-title">
+          <h3 id="matrix-notes-title">* Notes on engines</h3>
+          <dl>
+            {noted.map((engine) => (
+              <div key={engine.name}>
+                <dt>
+                  {engine.name} {engine.version}
+                </dt>
+                <dd>{engine.note}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
     </>
   );
 }
