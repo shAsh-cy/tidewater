@@ -99,6 +99,13 @@ export function plural(count: number, singular: string, pluralForm = `${singular
   return `${formatCount(count)} ${count === 1 ? singular : pluralForm}`;
 }
 
+/** "1st", "2nd", "3rd", "4th", "11th", "22nd": the place of a whole number in a sequence. */
+export function ordinal(value: number): string {
+  const tens = value % 100;
+  const suffix = tens >= 11 && tens <= 13 ? "th" : (["th", "st", "nd", "rd"][value % 10] ?? "th");
+  return `${formatCount(value)}${suffix}`;
+}
+
 export function orNotAvailable(value: number | null | undefined, format: (v: number) => string): string {
   return value === null || value === undefined ? NOT_AVAILABLE : format(value);
 }

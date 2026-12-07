@@ -707,10 +707,12 @@ a.strip__source {
 }
 
 /* The lede says what the table is, so the caption is kept for assistive technology only. */
-.matrix__table .tw-table caption {
+.matrix__table .tw-table__caption {
   position: absolute;
   width: 1px;
   height: 1px;
+  padding: 0;
+  border: 0;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
@@ -786,6 +788,7 @@ a.strip__source {
 }
 
 .matrix__cell--finding .tw-badge,
+.playback__result--finding .tw-badge,
 .matrix__legend-item--finding .tw-badge {
   border-color: var(--tw-critical);
   background: var(--tw-critical);
@@ -794,6 +797,7 @@ a.strip__source {
 }
 
 .matrix__cell--finding .tw-badge > span,
+.playback__result--finding .tw-badge > span,
 .matrix__legend-item--finding .tw-badge > span {
   color: var(--tw-surface);
 }
@@ -877,7 +881,7 @@ a.strip__source {
 
 .playback__log-step {
   display: grid;
-  grid-template-columns: 176px minmax(0, 1fr) auto;
+  grid-template-columns: 208px minmax(0, 1fr) auto;
   align-items: baseline;
   gap: var(--tw-space-2);
   width: 100%;
@@ -1398,10 +1402,11 @@ a.strip__source {
   fill: var(--tw-text);
   font-size: var(--tw-font-xs);
   font-weight: 600;
-  paint-order: stroke;
-  stroke: var(--tw-surface);
-  stroke-width: 10px;
-  stroke-linejoin: round;
+}
+
+.payback__label-box {
+  flood-color: var(--tw-surface);
+  flood-opacity: 1;
 }
 
 @media (max-width: 900px) {
@@ -1555,12 +1560,13 @@ a.strip__source {
 
 .playback__lane {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-columns: 96px minmax(0, 1fr);
   gap: var(--tw-space-2);
 }
 
 .playback__index {
   min-width: 0;
+  white-space: nowrap;
 }
 
 .playback__log-step .tw-badge {
@@ -1785,11 +1791,25 @@ a.strip__source {
     text-align: right;
   }
 
-  /* A unit that repeats the label is left out here: with it the strip is 74 px taller and the
-     first data of the cost view starts below the first screen. */
   .strip__source-word,
-  .strip__unit--echo {
+  .strip__source-ext {
     display: none;
+  }
+
+  /* Every value keeps its unit. The label gives way first: it is small and may take two lines. */
+  .strip__label {
+    font-size: 11px;
+    line-height: 14px;
+  }
+
+  .strip__unit,
+  .strip__unit .tw-tooltip {
+    font-size: 11px;
+    line-height: 1;
+  }
+
+  .strip .strip__tiles {
+    column-gap: var(--tw-space-2);
   }
 
   /* The unit sits in the right half of the row, so its tooltip opens leftward. */
@@ -2046,4 +2066,152 @@ a.strip__source {
   .hero__narration {
     min-height: calc(3 * var(--tw-line-md, 24px) + 2 * var(--tw-space-1));
   }
+}
+
+/* The inner tabs are pills: they wrap onto further lines and never scroll out of view. */
+.tw-tabs--sm {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  background: none;
+}
+
+.playback__key {
+  display: block;
+  color: var(--tw-text-muted);
+  font-size: var(--tw-font-xs);
+  font-weight: 400;
+}
+
+.playback__paths--full {
+  margin-top: var(--tw-space-1);
+  list-style: none;
+  padding-left: 0;
+}
+
+.teeth__mark--clean,
+.teeth__swatch--clean {
+  fill: color-mix(in srgb, var(--tw-text-muted) 55%, transparent);
+  background: color-mix(in srgb, var(--tw-text-muted) 55%, transparent);
+}
+
+.teeth__decision-fold summary {
+  cursor: pointer;
+  color: var(--tw-accent);
+  font-weight: 550;
+}
+
+.teeth__decision-fold p {
+  margin: var(--tw-space-1) 0 0;
+}
+
+.playback__repeat {
+  color: var(--tw-text-muted);
+}
+
+@media (max-width: 760px) {
+  .teeth__decision-fold summary {
+    padding: 12px 0;
+  }
+}
+
+.cost__classes {
+  display: none;
+}
+
+@media (max-width: 520px) {
+  .cost__classes {
+    display: block;
+  }
+}
+
+@media (max-width: 760px) {
+  /* Each metric is its own row, so a long value in one row does not narrow the label of another.
+     The source column has one width, which keeps the right edges of the values in line. */
+  .strip .strip__tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .strip .strip__tile {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .strip .strip__label {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* One line height for the three parts of a row, so the baseline alignment adds no height. */
+  .strip .strip__label,
+  .strip .strip__value,
+  .strip .strip__source {
+    line-height: 20px;
+  }
+
+  .strip .strip__value {
+    flex: none;
+  }
+
+  .strip a.strip__source,
+  .strip .strip__tile:not(.strip__tile--absent) .strip__source {
+    flex: none;
+    width: 64px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+}
+
+/* Round 7 */
+
+.lanes__mark--fault {
+  fill: var(--tw-surface);
+  stroke: var(--tw-warning);
+}
+
+.playback__log-clock {
+  display: none;
+  padding: var(--tw-space-1) var(--tw-space-2);
+  font-size: var(--tw-font-sm);
+  color: var(--tw-text-muted);
+}
+
+@media (max-width: 760px) {
+  .playback__log-clock {
+    display: block;
+  }
+
+  .playback__log-tick {
+    display: none;
+  }
+}
+
+.teeth__decision-lead {
+  margin: 0;
+}
+
+.strip__aside {
+  display: block;
+  line-height: var(--tw-line-xs);
+  font-size: var(--tw-font-xs);
+  font-weight: 500;
+  color: var(--tw-text-muted);
+}
+
+@media (max-width: 900px) {
+  /* The one-line rows of the narrow strip have no room for the clause; the view states it. */
+  .strip__aside {
+    display: none;
+  }
+}
+
+/* Round 8 */
+
+.cost__minimum {
+  display: grid;
+}
+
+.cost__minimum > span,
+.teeth__nowrap {
+  white-space: nowrap;
 }

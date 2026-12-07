@@ -26,9 +26,10 @@ export function invariantList(ids: readonly InvariantId[]): string {
 /** Every invariant id, in the order of the names above. */
 export const INVARIANT_IDS = Object.keys(NAMES) as InvariantId[];
 
-/** Ids alone, for a table that explains them once in a key: "I1, I5". */
+/** Ids alone, in the order of the key, for a table that explains them once: "I1, I5". */
 export function invariantIds(ids: readonly InvariantId[]): string {
-  return ids.length === 0
+  const ordered = [...ids].sort((a, b) => INVARIANT_IDS.indexOf(a) - INVARIANT_IDS.indexOf(b));
+  return ordered.length === 0
     ? "none"
-    : ids.map((id) => (id === "reader-disagreement" ? NAMES[id] : id)).join(", ");
+    : ordered.map((id) => (id === "reader-disagreement" ? NAMES[id] : id)).join(", ");
 }

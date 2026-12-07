@@ -1,12 +1,14 @@
 // Client-side cost arithmetic: request dollars and the what-if payback model.
 // The model is stated in the view next to its result and in docs/adr/0061-web-what-if-model.md.
 import type { Benchmarks, Cost, CostOperation, PriceTable, Requests } from "../generated/report";
+import { formatCount, formatDuration, formatFixed, ordinal, plural } from "../format/format";
 import type { CostMeasure } from "../state/store";
 
 export const TARGET_SIZES_MB: readonly number[] = [8, 16, 32, 64, 128, 256, 512, 1024];
 export const READS_PER_DAY: readonly number[] = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
 
 const MB = 1024 * 1024;
+const MS_PER_DAY = 86_400_000;
 
 /** Dollars for the requests alone, before any free allowance of the price table. */
 export function requestDollars(requests: Pick<Requests, "class_a" | "class_b">, table: PriceTable): number {
@@ -108,9 +110,39 @@ export function whatIf(
     savedDollarsPerRead,
     savedDollarsPerDay: savedDollarsPerRead * readsPerDay,
     savedMsPerRead: fewer * coefficients.per_file_open_ms,
-    paybackDays: paybackReads === null ? null : paybackReads / readsPerDay,
+    paybackDays: paybackReads === null ? null : (paybackReads * readIntervalMs(readsPerDay)) / MS_PER_DAY,
     paybackReads,
   };
+}
+
+/** Time between two reads when they are spread evenly over the day. */
+export function readIntervalMs(readsPerDay: number): number {
+  return MS_PER_DAY / readsPerDay;
+}
+
+/**
+ * The break-even as a read count, exact to two decimals: "1.04 full reads", or "2 full reads"
+ * when it is a whole number. Never rounded up, so the time beside it is the same quantity.
+ */
+export function fullReads(reads: number): string {
+  const hundredths = Math.round(reads * 100);
+  if (hundredths % 100 === 0) return plural(hundredths / 100, "full read");
+  return `${formatFixed(hundredths / 100)} full reads`;
+}
+
+/**
+ * The payback headline. The read count and the time are one quantity in two units: the time is
+ * the exact read count times the interval between reads. The first whole read that covers the
+ * cost is named beside it when the break-even falls between two reads.
+ */
+export function paybackHeadline(result: WhatIf, readsPerDay: number): string {
+  if (result.paybackReads === null) return "never: this target does not reduce the file count";
+  const reads = result.paybackReads;
+  const whole = Math.round(reads * 100) % 100 === 0;
+  const completes = whole ? "" : ` (the ${ordinal(Math.ceil(reads))} read completes it)`;
+  const time = formatDuration(reads * readIntervalMs(readsPerDay));
+  const rate = `${formatCount(readsPerDay)} ${readsPerDay === 1 ? "read" : "reads"} per day`;
+  return `after ${fullReads(reads)}${completes}, which is ${time} at ${rate}`;
 }
 
 export interface Curve {
@@ -122,7 +154,6 @@ export interface Curve {
   readonly savedAtHorizon: number;
 }
 
-const MS_PER_DAY = 86_400_000;
 const MINUTE = 1 / 1440;
 const HOUR = 1 / 24;
 

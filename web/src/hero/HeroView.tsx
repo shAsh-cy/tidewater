@@ -5,7 +5,7 @@ import { readyData } from "../data/dataset";
 import { Badge, Button, Slider, StatePanel } from "../design/components";
 import { Icon } from "../design/icons";
 import { formatBytes, formatCount, formatDuration, formatPercent, plural } from "../format/format";
-import { narrate, snapshotNote } from "../format/narrate";
+import { frameSnapshots, narrateFrame } from "../format/narrate";
 import type { Frame, PartitionState, Scenario } from "../generated/report";
 import { ResourceGate } from "../shell/ResourceGate";
 import { activeData, heroFocus, heroFrame, heroResource } from "../state/selectors";
@@ -284,12 +284,32 @@ function Stat({ label, value, unit }: { label: string; value: string; unit?: str
   );
 }
 
+/**
+ * A request total of the maintenance runs. Before the first maintenance run there is nothing to
+ * count, which reads "none yet": a bare 0 beside thirty written files would look like a mistake.
+ */
+interface RequestStatProps {
+  readonly label: string;
+  readonly count: number;
+  /** A maintenance run has happened by this frame. */
+  readonly maintained: boolean;
+  /** The scenario has a maintenance run in some frame. */
+  readonly ever: boolean;
+}
+
+function RequestStat({ label, count, maintained, ever }: RequestStatProps) {
+  if (!maintained && count === 0) return <Stat label={label} value={ever ? "none yet" : "none"} />;
+  return <Stat label={label} value={formatCount(count)} unit={count === 1 ? "request" : "requests"} />;
+}
+
 function SidePanel({ scenario, frame }: { scenario: Scenario; frame: Frame }) {
   const index = useStore((s) => s.hero.frame);
   const focus = useStore(heroFocus);
   const partition = frame.partitions.find((p) => p.partition === focus);
   const partitionBytes = partition?.files.reduce((sum, f) => sum + f[1], 0) ?? 0;
   const t = frame.totals;
+  const maintained = scenario.frames.slice(0, index + 1).some((f) => f.step.lane === "maintainer");
+  const ever = maintained || scenario.frames.some((f) => f.step.lane === "maintainer");
   return (
     <aside className="hero__panel" aria-label="Table totals at this frame">
       <h3>Table so far</h3>
@@ -310,19 +330,16 @@ function SidePanel({ scenario, frame }: { scenario: Scenario; frame: Frame }) {
           unit={t.manifests === 1 ? "file" : "files"}
         />
         <Stat label="Data size" value={formatBytes(t.bytes)} />
-        <Stat
-          label="Class A requests"
-          value={formatCount(t.class_a)}
-          unit={t.class_a === 1 ? "request" : "requests"}
-        />
-        <Stat
-          label="Class B requests"
-          value={formatCount(t.class_b)}
-          unit={t.class_b === 1 ? "request" : "requests"}
-        />
+      </dl>
+      <h3>Maintenance requests so far</h3>
+      <dl className="hero__stats">
+        <RequestStat label="Class A" count={t.class_a} maintained={maintained} ever={ever} />
+        <RequestStat label="Class B" count={t.class_b} maintained={maintained} ever={ever} />
       </dl>
       <p className="hero__panel-note">
-        Class A: PUT, COPY, multipart and LIST requests. Class B: GET and HEAD requests.
+        {ever ? "" : "No maintenance runs in this scenario. "}
+        Class A: PUT, COPY, multipart and LIST requests. Class B: GET and HEAD requests. Only the requests of
+        maintenance runs are metered; the requests of the writers are not in these documents.
       </p>
       <h3>Highlighted partition</h3>
       <p className="hero__focus">
@@ -389,13 +406,12 @@ function Controls({ scenario, frame }: { scenario: Scenario; frame: Frame }) {
   );
 }
 
-function Narration({ frame }: { frame: Frame }) {
+function Narration({ frames, index }: { frames: readonly Frame[]; index: number }) {
   const playing = useStore((s) => s.hero.playing);
-  const snapshot = snapshotNote(frame.step);
   return (
     <p className="hero__narration" aria-live={playing ? "off" : "polite"}>
-      {narrate(frame.step)}
-      {snapshot ? <span className="hero__narration-note"> ({snapshot})</span> : null}
+      {narrateFrame(frames, index)}
+      <span className="hero__narration-note"> ({frameSnapshots(frames, index)})</span>
     </p>
   );
 }
@@ -437,7 +453,7 @@ function HeroReady({ scenario }: { scenario: Scenario }) {
             <PartitionLabels frame={frame} changed={changed} />
             <HeroCanvas scenario={scenario} />
           </div>
-          <Narration frame={frame} />
+          <Narration frames={scenario.frames} index={index} />
           <Controls scenario={scenario} frame={frame} />
           <Legend scenario={scenario} />
         </div>

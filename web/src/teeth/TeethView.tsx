@@ -5,6 +5,7 @@ import {
   formatCount,
   formatDecimal,
   formatDuration,
+  formatFixed,
   NOT_AVAILABLE,
   orNotAvailable,
   plural,
@@ -15,24 +16,10 @@ import type { Mutant, Mutants, Soak } from "../generated/report";
 import { ResourceGate, SectionStatus } from "../shell/ResourceGate";
 import { activeData } from "../state/selectors";
 import { useStore } from "../state/store";
+import { outcome, type Outcome } from "./outcome";
 
-export type Outcome = "missed" | "by_decision" | "not_applicable" | "detected";
-
-/** Rows are listed in this order, so the ones that need reading come first. */
-const OUTCOME_ORDER: readonly Outcome[] = ["missed", "by_decision", "not_applicable", "detected"];
-
-/**
- * How a row reads. The report states how many detecting searches each bug requires: a bug with a
- * requirement of zero is left undetected by a recorded decision, and a bug below its requirement
- * is a miss. A document without the requirement counts an undetected bug as decided when it
- * carries a decision.
- */
-export function outcome(mutant: Mutant): Outcome {
-  if (mutant.status === "not_applicable") return "not_applicable";
-  if (mutant.detected > 0 && mutant.detected >= (mutant.required ?? 1)) return "detected";
-  const decided = mutant.required === undefined ? Boolean(mutant.decision) : mutant.required === 0;
-  return mutant.detected === 0 && decided ? "by_decision" : "missed";
-}
+/** Rows are listed in this order at every width; the caption of the table says so. */
+const OUTCOME_ORDER: readonly Outcome[] = ["missed", "detected", "by_decision", "not_applicable"];
 
 const DETECTION_TONES = {
   missed: "critical",
@@ -40,35 +27,37 @@ const DETECTION_TONES = {
   detected: "good",
 } as const;
 
-/** One mark per search when the report lists them, in seed order; a bar of the share otherwise. */
-function SearchMarks({ mutant, tone }: { mutant: Mutant; tone: string }) {
+/**
+ * One segment per search. With the per-search results of the report the segments are in seed
+ * order; without them the counts are laid out as detected, other, then nothing found.
+ */
+function searchMarks(mutant: Mutant): readonly string[] {
   const results = mutant.results;
   if (results && results.length > 0) {
-    const sorted = [...results].sort((a, b) => a.seed - b.seed);
-    return (
-      <svg
-        className="teeth__marks"
-        viewBox={`0 0 ${sorted.length * 5} 6`}
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        {sorted.map((result, i) => (
-          <rect
-            key={result.seed}
-            className={`teeth__mark teeth__mark--${result.counted}`}
-            x={i * 5}
-            width="4"
-            height="6"
-          />
-        ))}
-      </svg>
-    );
+    return [...results].sort((a, b) => a.seed - b.seed).map((result) => result.counted);
   }
-  const rate = mutant.searches > 0 ? mutant.detected / mutant.searches : 0;
+  const other = mutant.other ?? 0;
+  const clean = Math.max(0, mutant.searches - mutant.detected - other);
+  return [
+    ...Array.from({ length: mutant.detected }, () => "detected"),
+    ...Array.from({ length: other }, () => "other"),
+    ...Array.from({ length: clean }, () => "clean"),
+  ];
+}
+
+function SearchMarks({ mutant }: { mutant: Mutant }) {
+  const marks = searchMarks(mutant);
+  if (marks.length === 0) return null;
   return (
-    <svg className="teeth__bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">
-      <rect className="teeth__track" width="100" height="6" />
-      <rect className={`teeth__fill teeth__fill--${tone}`} width={rate * 100} height="6" />
+    <svg
+      className="teeth__marks"
+      viewBox={`0 0 ${marks.length * 5} 6`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      {marks.map((counted, i) => (
+        <rect key={i} className={`teeth__mark teeth__mark--${counted}`} x={i * 5} width="4" height="6" />
+      ))}
     </svg>
   );
 }
@@ -83,7 +72,7 @@ function Detected({ mutant }: { mutant: Mutant }) {
         {formatCount(mutant.detected)} of {plural(mutant.searches, "search", "searches")}
         {kind === "by_decision" ? ", by decision" : ""}
       </Badge>
-      <SearchMarks mutant={mutant} tone={tone} />
+      <SearchMarks mutant={mutant} />
     </span>
   );
 }
@@ -91,12 +80,23 @@ function Detected({ mutant }: { mutant: Mutant }) {
 /** Violations that are not detections. They are shown next to the detections and never added to them. */
 function Other({ mutant }: { mutant: Mutant }) {
   if (mutant.status === "not_applicable" || mutant.other === undefined) return NOT_AVAILABLE;
-  if (mutant.other === 0) return "0";
+  if (mutant.other === 0) {
+    return <span className="teeth__nowrap">0 of {plural(mutant.searches, "search", "searches")}</span>;
+  }
+  const fired = mutant.other_fired ?? [];
+  // A detection is an expected invariant at a maintenance step, so an expected invariant counted
+  // here fired at some other step.
+  const expectedElsewhere = fired.some((id) => mutant.expected.includes(id));
   return (
     <>
-      {formatCount(mutant.other)} of {plural(mutant.searches, "search", "searches")}
-      {mutant.other_fired && mutant.other_fired.length > 0 ? (
-        <span className="teeth__other-fired">{invariantIds(mutant.other_fired)}</span>
+      <span className="teeth__nowrap">
+        {formatCount(mutant.other)} of {plural(mutant.searches, "search", "searches")}
+      </span>
+      {fired.length > 0 ? (
+        <span className="teeth__other-fired">
+          {invariantIds(fired)}
+          {expectedElsewhere ? ", expected, but fired outside a maintenance step" : ""}
+        </span>
       ) : null}
     </>
   );
@@ -104,17 +104,32 @@ function Other({ mutant }: { mutant: Mutant }) {
 
 function requiredText(mutant: Mutant): string {
   if (mutant.status === "not_applicable" || mutant.required === undefined) return NOT_AVAILABLE;
-  return mutant.required === 0 ? "none, by decision" : `at least ${formatCount(mutant.required)}`;
+  return mutant.required === 0
+    ? "none, by decision"
+    : `at least ${plural(mutant.required, "search", "searches")}`;
 }
 
 /** The line under a row: its recorded decision, or that an undetected row has none. */
 function decisionNote(mutant: Mutant) {
   const kind = outcome(mutant);
   if (!mutant.decision && (kind === "detected" || kind === "not_applicable")) return null;
+  if (!mutant.decision) return <p className="teeth__decision">Decision: none recorded.</p>;
+  const text = plainText(mutant.decision);
+  // The first sentence is the reason, in the row. The whole text folds, so a screen of the table
+  // shows rows and not paragraphs.
+  const lead = /^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
   return (
-    <p className="teeth__decision">
-      <strong>Decision:</strong> {mutant.decision ? plainText(mutant.decision) : "no decision recorded"}
-    </p>
+    <div className="teeth__decision">
+      <p className="teeth__decision-lead">
+        <strong>Why:</strong> {lead}
+      </p>
+      {lead.length < text.length ? (
+        <details className="teeth__decision-fold">
+          <summary>The rest of the decision</summary>
+          <p>{text.slice(lead.length).trim()}</p>
+        </details>
+      ) : null}
+    </div>
   );
 }
 
@@ -132,7 +147,12 @@ const COLUMNS: readonly Column<Mutant>[] = [
   },
   { key: "detected", header: "Detected", cell: (m) => <Detected mutant={m} /> },
   { key: "other", header: "Other violations", cell: (m) => <Other mutant={m} /> },
-  { key: "required", header: "Detections required", detail: true, cell: requiredText },
+  {
+    key: "required",
+    header: "Detections required",
+    detail: true,
+    cell: (m) => <span className="teeth__nowrap">{requiredText(m)}</span>,
+  },
   {
     key: "steps",
     header: "Median steps to detection",
@@ -145,7 +165,7 @@ const COLUMNS: readonly Column<Mutant>[] = [
     header: "Median time to detection",
     numeric: true,
     detail: true,
-    cell: (m) => orNotAvailable(m.median_seconds_to_detect, (v) => `${formatDecimal(v)} s`),
+    cell: (m) => orNotAvailable(m.median_seconds_to_detect, (v) => `${formatFixed(v)} s`),
   },
   {
     key: "fired",
@@ -202,7 +222,7 @@ const WORK_COLUMNS: readonly Column<ControlWork>[] = [
     key: "work",
     header: "Runs that had work",
     numeric: true,
-    cell: (w) => `${formatCount(w.with_work)} of ${formatCount(w.runs)}`,
+    cell: (w) => `${formatCount(w.with_work)} of ${plural(w.runs, "run")}`,
   },
 ];
 
@@ -255,16 +275,17 @@ function MutantsReady({ mutants }: { mutants: Mutants }) {
         {formatCount(mutants.searches_per_mutant)} independent searches with a budget of{" "}
         {formatCount(mutants.budget_steps)} steps.
       </p>
-      <ul className="teeth__counts" aria-label="Rows that need reading, listed first in the table">
-        <li>{formatCount(count("missed"))} detected in fewer searches than required</li>
+      <ul className="teeth__counts" aria-label="Rows by outcome">
+        <li>{plural(count("missed"), "miss", "misses")} (detected in fewer searches than required)</li>
         <li>{formatCount(count("by_decision"))} left undetected by a recorded decision</li>
         <li>{formatCount(count("not_applicable"))} not applicable, left out of the count</li>
         <li>{formatCount(withOther)} with other violations</li>
       </ul>
-      {mutants.mutants.some((m) => m.results && m.results.length > 0) ? <MarksKey /> : null}
+      <MarksKey />
       <DataTable
         note={decisionNote}
-        caption={`Injected bugs, measured: ${plural(mutants.mutants.length, "row")}, misses and decided rows first.`}
+        rowClass={(m) => `teeth__row--${outcome(m)}`}
+        caption={`Injected bugs, measured: ${plural(mutants.mutants.length, "row")}. Order: misses, detected, undetected by decision, not applicable.`}
         columns={COLUMNS}
         rows={sorted}
         rowKey={(m) => m.id}
@@ -292,9 +313,10 @@ const SOAK_INTRO =
 
 function SoakStats({ soak }: { soak: Soak }) {
   const stats: readonly (readonly [string, string])[] = [
-    ["Steps", `${formatCount(soak.steps)} steps`],
-    ["Seeds", `${formatCount(soak.seeds)} seeds`],
-    ["Violations", `${formatCount(soak.violations)} violations`],
+    // The label is the unit of these three, so the value does not repeat it.
+    ["Steps", formatCount(soak.steps)],
+    ["Seeds", formatCount(soak.seeds)],
+    ["Violations", formatCount(soak.violations)],
     ["Duration", formatDuration(soak.seconds * 1000)],
     ["Rate", `${formatDecimal(soak.steps_per_second)} steps per second`],
     [

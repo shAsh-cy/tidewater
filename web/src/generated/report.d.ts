@@ -129,11 +129,11 @@ export interface Totals {
   manifests: number;
   bytes: number;
   /**
-   * Cumulative Class A requests so far.
+   * Cumulative Class A requests of the maintenance engine so far. Writer requests are not metered.
    */
   class_a: number;
   /**
-   * Cumulative Class B requests so far.
+   * Cumulative Class B requests of the maintenance engine so far. Writer requests are not metered.
    */
   class_b: number;
   free_ops: number;

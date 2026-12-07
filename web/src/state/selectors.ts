@@ -1,5 +1,6 @@
 // Derived reads of the state. Each returns a primitive or a reference already held in the state.
 import { playbackKey, readyData, type Dataset, type Resource } from "../data/dataset";
+import { explainingSteps } from "../matrix/explain";
 import type { Cell, Frame, Playback, Scenario } from "../generated/report";
 import type { AppState } from "./store";
 
@@ -44,9 +45,16 @@ export function openPlayback(state: AppState): Resource<Playback> | undefined {
   return ref ? activeData(state).playbacks[playbackKey(ref)] : undefined;
 }
 
-/** The step shown in the playback: the user's pick, else the violating step, else the first. */
+/**
+ * The step shown in the playback: the user's pick, else the first step that explains the result
+ * of the cell (the violating step, or the run that shows why a cell was not exercised), else the
+ * first step.
+ */
 export function playbackStepIndex(state: AppState): number | null {
   const playback = readyData(openPlayback(state));
   if (!playback) return null;
-  return state.matrix.step ?? playback.violation?.step ?? playback.steps[0]?.index ?? null;
+  const explained = explainingSteps(playback, openCell(state)).find((index) =>
+    playback.steps.some((step) => step.index === index),
+  );
+  return state.matrix.step ?? explained ?? playback.steps[0]?.index ?? null;
 }

@@ -27,6 +27,20 @@ export function fixture<K extends DocumentKind>(
   return value as Extract<TidewaterDocument, { kind: K }>;
 }
 
+/**
+ * Reads a published evidence file and checks it against the schema. Tests that must hold for the
+ * real documents, and not only for the sample, read them here.
+ */
+export function published<K extends DocumentKind>(
+  path: string,
+  kind: K,
+): Extract<TidewaterDocument, { kind: K }> {
+  const value: unknown = JSON.parse(readFileSync(resolve(process.cwd(), "../evidence", path), "utf8"));
+  const validator = validators[kind];
+  if (!validator(value)) throw new Error(`${path}: ${JSON.stringify(validator.errors)}`);
+  return value as Extract<TidewaterDocument, { kind: K }>;
+}
+
 export function bundle(): Extract<TidewaterDocument, { kind: "bundle" }> {
   return {
     schema_version: "1.0",
@@ -38,7 +52,10 @@ export function bundle(): Extract<TidewaterDocument, { kind: "bundle" }> {
     benchmarks: fixture("benchmarks.json", "benchmarks"),
     soak: fixture("soak.json", "soak"),
     scenarios: [fixture("scenarios/merge-pressure.json", "scenario")],
-    playbacks: [fixture("playbacks/engine-b--race-the-merge.json", "playback")],
+    playbacks: [
+      fixture("playbacks/engine-b--race-the-merge.json", "playback"),
+      fixture("playbacks/engine-c--race-the-merge.json", "playback"),
+    ],
   };
 }
 

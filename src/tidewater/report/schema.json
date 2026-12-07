@@ -92,8 +92,8 @@
         "delete_files": { "type": "integer" },
         "manifests": { "type": "integer" },
         "bytes": { "type": "integer" },
-        "class_a": { "type": "integer", "description": "Cumulative Class A requests so far." },
-        "class_b": { "type": "integer", "description": "Cumulative Class B requests so far." },
+        "class_a": { "type": "integer", "description": "Cumulative Class A requests of the maintenance engine so far. Writer requests are not metered." },
+        "class_b": { "type": "integer", "description": "Cumulative Class B requests of the maintenance engine so far. Writer requests are not metered." },
         "free_ops": { "type": "integer" }
       }
     },

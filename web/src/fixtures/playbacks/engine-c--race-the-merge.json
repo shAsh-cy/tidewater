@@ -1,0 +1,117 @@
+{
+  "schema_version": "1.0",
+  "kind": "playback",
+  "engine": "engine-c",
+  "engine_version": "0.9.0-sample",
+  "scenario": "race-the-merge",
+  "tier": "model",
+  "seed": 2,
+  "violation": {
+    "invariant": "I2",
+    "step": 7,
+    "summary": "Sample: snapshot 3 is still retained, but a read of it fails after the expiry at step 7 because one of its data files was deleted.",
+    "reader": "DuckDB",
+    "rows": [
+      {
+        "key": "3104",
+        "detail": "missing",
+        "seen_at_step": 7
+      },
+      {
+        "key": "3105",
+        "detail": "missing",
+        "seen_at_step": 7
+      }
+    ],
+    "paths": [
+      "data/ts_day=2026-12-01/00004-sample.parquet"
+    ]
+  },
+  "steps": [
+    {
+      "index": 1,
+      "sim_time_ms": 0,
+      "lane": "writer",
+      "op": "append",
+      "by": "DuckDB",
+      "outcome": "committed",
+      "partition": "ts_day=2026-12-01",
+      "snapshot_seq": 1,
+      "added_data_files": 3
+    },
+    {
+      "index": 2,
+      "sim_time_ms": 30000,
+      "lane": "writer",
+      "op": "append",
+      "by": "DuckDB",
+      "outcome": "committed",
+      "partition": "ts_day=2026-12-01",
+      "snapshot_seq": 2,
+      "added_data_files": 2
+    },
+    {
+      "index": 3,
+      "sim_time_ms": 60000,
+      "lane": "maintainer",
+      "op": "compact",
+      "by": "engine-c",
+      "outcome": "ok",
+      "reason": "started"
+    },
+    {
+      "index": 4,
+      "sim_time_ms": 90000,
+      "lane": "writer",
+      "op": "merge",
+      "by": "DuckDB",
+      "outcome": "committed",
+      "partition": "ts_day=2026-12-01",
+      "snapshot_seq": 3,
+      "added_data_files": 1,
+      "added_delete_files": 1
+    },
+    {
+      "index": 5,
+      "sim_time_ms": 120000,
+      "lane": "maintainer",
+      "op": "compact",
+      "by": "engine-c",
+      "outcome": "committed",
+      "phase": "commit",
+      "partition": "ts_day=2026-12-01",
+      "snapshot_seq": 4,
+      "added_data_files": 1,
+      "removed_data_files": 5
+    },
+    {
+      "index": 6,
+      "sim_time_ms": 150000,
+      "lane": "storage",
+      "op": "advance-clock",
+      "by": "harness",
+      "outcome": "ok",
+      "amount_ms": 3600000
+    },
+    {
+      "index": 7,
+      "sim_time_ms": 180000,
+      "lane": "maintainer",
+      "op": "expire",
+      "by": "engine-c",
+      "outcome": "committed",
+      "deleted_objects": 6,
+      "violation": true,
+      "reason": "expired 1 snapshot(s), removed 0 ref(s)"
+    },
+    {
+      "index": 8,
+      "sim_time_ms": 210000,
+      "lane": "writer",
+      "op": "read",
+      "by": "DuckDB",
+      "outcome": "ok",
+      "partition": "ts_day=2026-12-01"
+    }
+  ]
+}

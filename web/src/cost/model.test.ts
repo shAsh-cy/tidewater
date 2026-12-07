@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { predictionError } from "../format/format";
-import { fixture } from "../testing/harness";
-import { baselineFrom, daysToMs, measureValue, paybackCurve, requestDollars, roundUp, whatIf } from "./model";
+import { formatDuration, predictionError } from "../format/format";
+import { fixture, published } from "../testing/harness";
+import {
+  baselineFrom,
+  daysToMs,
+  fullReads,
+  measureValue,
+  paybackCurve,
+  paybackHeadline,
+  READS_PER_DAY,
+  readIntervalMs,
+  requestDollars,
+  roundUp,
+  TARGET_SIZES_MB,
+  whatIf,
+} from "./model";
 
 const cost = fixture("cost.json", "cost");
 const [r2, s3] = cost.price_tables;
@@ -139,5 +152,77 @@ describe("what-if model", () => {
 
   it("converts days to milliseconds", () => {
     expect(daysToMs(1.5)).toBe(129_600_000);
+  });
+});
+
+describe("payback headline", () => {
+  /** Every setting of the panel for every compaction of a cost document and every price table. */
+  const settings = (document: typeof cost, benchmarks: ReturnType<typeof fixture<"benchmarks">>) =>
+    document.operations
+      .filter((operation) => operation.op === "compact")
+      .flatMap((operation) =>
+        document.price_tables.flatMap((table) =>
+          TARGET_SIZES_MB.flatMap((targetMb) =>
+            READS_PER_DAY.map((readsPerDay) => ({
+              readsPerDay,
+              result: whatIf(
+                baselineFrom(operation, document.coefficients, benchmarks),
+                targetMb,
+                readsPerDay,
+                document.coefficients,
+                table,
+              ),
+            })),
+          ),
+        ),
+      );
+
+  const documents = [
+    [
+      "the published coefficients",
+      published("cost.json", "cost"),
+      published("benchmarks.json", "benchmarks"),
+    ],
+    ["the sample", cost, fixture("benchmarks.json", "benchmarks")],
+  ] as const;
+
+  it.each(documents)(
+    "states a time that is the read count times the interval, for %s",
+    (_name, doc, bench) => {
+      const cases = settings(doc, bench).filter((c) => c.result.paybackReads !== null);
+      expect(cases.length).toBeGreaterThan(50);
+      for (const { readsPerDay, result } of cases) {
+        const reads = result.paybackReads ?? 0;
+        const ms = reads * readIntervalMs(readsPerDay);
+        expect(Math.abs(daysToMs(result.paybackDays ?? 0) - ms)).toBeLessThanOrEqual(1);
+        const headline = paybackHeadline(result, readsPerDay);
+        // The read count of the sentence is the exact one, to two decimals, never rounded up.
+        const stated = Number(/^after ([\d,.]+) full reads?/.exec(headline)?.[1]?.replace(/,/g, ""));
+        expect(Math.abs(stated - reads), headline).toBeLessThanOrEqual(0.005 + 1e-9);
+        expect(headline, headline).toContain(`which is ${formatDuration(ms)} at `);
+        // The time of the sentence is within one hundredth of a read of the stated count.
+        expect(Math.abs(stated * readIntervalMs(readsPerDay) - ms)).toBeLessThanOrEqual(
+          0.0051 * readIntervalMs(readsPerDay),
+        );
+      }
+    },
+  );
+
+  it("names the read that completes the payback only when it falls between two reads", () => {
+    const result = whatIf(baselineFrom(compact, cost.coefficients), 128, 100, cost.coefficients, r2);
+    expect(paybackHeadline({ ...result, paybackReads: 1.04 }, 100)).toBe(
+      "after 1.04 full reads (the 2nd read completes it), which is 14 min 58 s at 100 reads per day",
+    );
+    expect(paybackHeadline({ ...result, paybackReads: 2 }, 1)).toBe(
+      "after 2 full reads, which is 2 d at 1 read per day",
+    );
+    expect(paybackHeadline({ ...result, paybackReads: 1 }, 24)).toBe(
+      "after 1 full read, which is 1 h at 24 reads per day",
+    );
+    expect(paybackHeadline({ ...result, paybackReads: null }, 24)).toBe(
+      "never: this target does not reduce the file count",
+    );
+    expect(fullReads(3875.5)).toBe("3,875.50 full reads");
+    expect(fullReads(41)).toBe("41 full reads");
   });
 });

@@ -83,9 +83,8 @@ class SampleTable {
 
   append(by, picks, op = "append") {
     for (const [partition, bytes] of picks) this.addFile(partition, bytes);
+    // Requests are metered for maintenance runs only, as in the published scenario documents.
     this.totals.manifests += 1;
-    this.totals.class_a += picks.length + 3;
-    this.totals.class_b += 2;
     this.commit({ lane: "writer", op, by, added_data_files: picks.length });
   }
 
@@ -98,8 +97,6 @@ class SampleTable {
     }
     this.totals.delete_files += touched.length;
     this.totals.manifests += 1;
-    this.totals.class_a += touched.length + 3;
-    this.totals.class_b += touched.length + 2;
     this.commit({ lane: "writer", op, by, partition, added_delete_files: touched.length });
   }
 

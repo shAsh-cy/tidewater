@@ -68,6 +68,7 @@ function UserBanner() {
 function DropError() {
   const controller = useController();
   const error = useStore((s) => s.dropError);
+  const user = useStore((s) => s.user !== null);
   if (!error) return null;
   return (
     <StatePanel kind="error" title="This report file cannot be shown">
@@ -80,12 +81,12 @@ function DropError() {
         evidence.
       </p>
       <Button
-        icon="back"
+        {...(user ? { icon: "back" as const } : {})}
         onClick={() => {
           controller.backToEvidence();
         }}
       >
-        Back to published evidence
+        {user ? "Back to published evidence" : "Close this message"}
       </Button>
     </StatePanel>
   );
@@ -149,6 +150,9 @@ export function App({ evidenceUrl }: { evidenceUrl: string }) {
         <p>
           Static page. It reads generated files under <code>evidence/</code> or a report you open here, and
           has no backend. You can also drop a report file anywhere on the page.
+        </p>
+        <p>
+          An ADR number in a text names a decision record under <code>docs/adr</code> in the repository.
         </p>
       </footer>
     </div>

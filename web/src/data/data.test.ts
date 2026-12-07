@@ -147,7 +147,10 @@ describe("datasetFromDocument", () => {
     expect(data.summary.status).toBe("ready");
     expect(data.cost.status).toBe("ready");
     expect(Object.keys(data.scenarios)).toEqual(["merge-pressure"]);
-    expect(Object.keys(data.playbacks)).toEqual(["engine-b/race-the-merge/model"]);
+    expect(Object.keys(data.playbacks)).toEqual([
+      "engine-b/race-the-merge/model",
+      "engine-c/race-the-merge/model",
+    ]);
   });
 
   it("marks what a minimal bundle lacks as missing", () => {

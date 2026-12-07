@@ -147,6 +147,12 @@ it("renders a table whose cells repeat their column label for the stacked layout
   expect(cell.getAttribute("data-label")).toBe("Size");
   expect(cell.className).toContain("tw-table__num");
   expect(within(table).queryByRole("checkbox")).toBeNull();
+  // The caption names the table from outside the box that scrolls sideways, so it wraps to the card.
+  const caption = screen.getByText("Files");
+  expect(caption.tagName).toBe("P");
+  expect(caption.closest(".tw-table__scroll")).toBeNull();
+  expect(table.closest(".tw-table__scroll")).not.toBeNull();
+  expect(caption.closest(".tw-table-wrap")).toBe(table.closest(".tw-table-wrap"));
 });
 
 it("folds detail columns behind one checkbox per row", async () => {

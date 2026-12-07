@@ -17,6 +17,8 @@ import { useStore } from "../state/store";
 import {
   baselineFrom,
   daysToMs,
+  fullReads,
+  paybackHeadline,
   paybackCurve,
   READS_PER_DAY,
   requestDollars,
@@ -40,6 +42,7 @@ function PaybackChart({ result }: { result: WhatIf }) {
   const y = (dollars: number) => percent(1 - dollars / curve.maxDollars);
   const crossing = result.paybackDays === null ? null : result.paybackDays / curve.horizonDays;
   const payback = result.paybackDays === null ? null : formatDuration(daysToMs(result.paybackDays));
+  const labelBox = useId();
   return (
     <figure className="payback">
       <figcaption>Payback curve: cumulative request dollars against time after compaction</figcaption>
@@ -103,12 +106,19 @@ function PaybackChart({ result }: { result: WhatIf }) {
                 cy={y(result.compactionDollars)}
                 r="4"
               />
+              {/* One text run on one filled box. Right of the marker the saving line runs above the
+                  cost line, so the label goes below it; left of the marker it is the other way round. */}
+              <filter id={labelBox} x="-0.03" y="-0.2" width="1.06" height="1.4">
+                <feFlood className="payback__label-box" result="box" />
+                <feComposite in="SourceGraphic" in2="box" operator="over" />
+              </filter>
               <text
                 className="payback__label"
+                filter={`url(#${labelBox})`}
                 x={percent(crossing)}
                 y={y(result.compactionDollars)}
-                dx={crossing > 0.6 ? -8 : 8}
-                dy="16"
+                dx={crossing > 0.6 ? -12 : 12}
+                dy={crossing > 0.6 ? -12 : 22}
                 textAnchor={crossing > 0.6 ? "end" : "start"}
               >
                 paid back after {payback}, at {formatDollars(result.compactionDollars)}
@@ -159,11 +169,7 @@ function Results({ result, baseline, readsPerDay }: ResultsProps) {
     <dl className="whatif__results">
       <div className="whatif__headline">
         <dt>Payback in this model</dt>
-        <dd>
-          {result.paybackDays === null || result.paybackReads === null
-            ? "never: this target does not reduce the file count"
-            : `${plural(Math.ceil(result.paybackReads), "full read")}, which is ${formatDuration(daysToMs(result.paybackDays))} at ${plural(readsPerDay, "read")} per day`}
-        </dd>
+        <dd>{paybackHeadline(result, readsPerDay)}</dd>
       </div>
       <div>
         <dt>Data files</dt>
@@ -210,15 +216,15 @@ function TwoBases({
         <div>
           <dt>Report, as measured</dt>
           <dd>
-            {orNotAvailable(operation.payback_reads, (v) => plural(v, "full read"))}, for{" "}
+            {orNotAvailable(operation.payback_reads, fullReads)}, for{" "}
             {formatDollars(requestDollars(operation.measured, table))} of requests
           </dd>
         </div>
         <div>
           <dt>This model, at your settings</dt>
           <dd>
-            {orNotAvailable(result.paybackReads, (v) => plural(Math.ceil(v), "full read"))}, for{" "}
-            {formatDollars(result.compactionDollars)} of requests
+            {orNotAvailable(result.paybackReads, fullReads)}, for {formatDollars(result.compactionDollars)} of
+            requests
           </dd>
         </div>
       </dl>

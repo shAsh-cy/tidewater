@@ -28,7 +28,7 @@ import { ResourceGate, SectionStatus } from "../shell/ResourceGate";
 import { activeData } from "../state/selectors";
 import { useStore, type CostMeasure } from "../state/store";
 import { BENCHMARKS_INTRO, BenchmarksBody } from "./Benchmarks";
-import { measureValue, requestDollars } from "./model";
+import { fullReads, measureValue, requestDollars } from "./model";
 import { WhatIfPanel } from "./WhatIfPanel";
 
 const MEASURES: readonly TabItem<CostMeasure>[] = [
@@ -164,15 +164,20 @@ function operationColumns(table: PriceTable): Column<CostOperation>[] {
       numeric: true,
       detail: true,
       cell: (o) =>
-        o.minimum
-          ? `${formatCount(o.minimum.class_a)} Class A, ${formatCount(o.minimum.class_b)} Class B`
-          : NOT_AVAILABLE,
+        o.minimum ? (
+          <span className="cost__minimum">
+            <span>{formatCount(o.minimum.class_a)} Class A</span>
+            <span>{formatCount(o.minimum.class_b)} Class B</span>
+          </span>
+        ) : (
+          NOT_AVAILABLE
+        ),
     },
     {
       key: "payback",
       header: "Payback, as measured",
       numeric: true,
-      cell: (o) => orNotAvailable(o.payback_reads, (v) => plural(v, "full read")),
+      cell: (o) => orNotAvailable(o.payback_reads, fullReads),
     },
   ];
 }
@@ -270,6 +275,10 @@ function CostReady({ cost, benchmarks }: { cost: Cost; benchmarks: Benchmarks | 
             </ul>
             <OperationBars cost={cost} table={table} measure={state.measure} />
           </div>
+          {/* The short introduction of the phone layout leaves the request classes to this line. */}
+          <p className="tw-muted cost__classes">
+            Class A: PUT, COPY, multipart and LIST requests. Class B: GET and HEAD requests.
+          </p>
           <PredictionError cost={cost} />
           <DataTable
             caption={`All measures per operation. Request dollars use the ${table.label} prices and exclude free allowances. The computed minimum is the fewest requests the operation could send, a lower bound and not a prediction. Prediction error is 100 x (predicted - measured) / measured, the definition the report uses for its medians: positive when the model predicted more than was measured. An error of 10% or more is set in bold. Payback is the figure from the report: full reads of the affected files until the measured rewrite has paid for itself in request cost.`}
@@ -295,7 +304,7 @@ export default function CostView() {
   return (
     <section className="cost" aria-labelledby="cost-title">
       <h2 id="cost-title">Cost</h2>
-      <Lede short="Requests, bytes and dollars per operation, predicted and measured. Class A: PUT, COPY, multipart, LIST. Class B: GET, HEAD.">
+      <Lede short="Requests, bytes and dollars per operation, predicted and measured.">
         Object-store requests, bytes and dollars for each maintenance operation: what the cost model predicted
         and what the metering store counted. Stores bill requests in two classes. Class A is PUT, COPY,
         multipart and LIST requests; Class B is GET and HEAD requests.

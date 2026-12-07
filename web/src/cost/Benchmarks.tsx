@@ -17,12 +17,26 @@ function stat(value: Stat | null | undefined, unit: string): string {
   // One precision for the three numbers of a cell: whole numbers stay whole, anything else gets two decimals.
   const all = [value.median, value.min, value.max];
   const format = all.every((v) => Number.isInteger(v) || Math.abs(v) >= 100) ? formatDecimal : formatFixed;
+  // A range whose ends are equal is one value.
+  if (value.min === value.max) return `${format(value.median)} ${unit}`;
   return `${format(value.median)} ${unit} (${format(value.min)} to ${format(value.max)})`;
+}
+
+/**
+ * A target in the terms of its own row. A row with a floor is judged by its ratio to the floor.
+ * A row without one is judged by its own median, so the target names the unit of the row and the
+ * value that was measured against it.
+ */
+function targetWords(result: BenchResult, goal: number): string {
+  if (result.floor) return `at most ${formatDecimal(goal)} x the floor`;
+  // A unit that is a multiple of something ("x target file size") is said in full once.
+  const short = result.unit.startsWith("x ") ? "x" : result.unit;
+  return `at most ${formatDecimal(goal)} ${result.unit}; measured ${formatDecimal(result.stat.median)} ${short}`;
 }
 
 function target(result: BenchResult) {
   if (result.met === null || result.met === undefined) return NOT_AVAILABLE;
-  const goal = orNotAvailable(result.target_ratio, (v) => `at most ${formatDecimal(v)} x the floor`);
+  const goal = orNotAvailable(result.target_ratio, (v) => targetWords(result, v));
   return (
     <Badge tone={result.met ? "good" : "critical"}>{result.met ? `met (${goal})` : `missed (${goal})`}</Badge>
   );
@@ -50,7 +64,7 @@ const RESULT_COLUMNS: readonly Column<BenchResult>[] = [
 
 function files(before: number | undefined, after: number | undefined): string {
   if (before === undefined || after === undefined) return NOT_AVAILABLE;
-  return `${formatCount(before)} to ${formatCount(after)} files`;
+  return `from ${formatCount(before)} to ${formatCount(after)} files`;
 }
 
 const ENGINE_COLUMNS: readonly Column<EngineComparison>[] = [
@@ -59,7 +73,9 @@ const ENGINE_COLUMNS: readonly Column<EngineComparison>[] = [
     key: "status",
     header: "Status",
     cell: (e) =>
-      e.status === "ran" ? (
+      e.engine === "none" ? (
+        "no maintenance, the baseline"
+      ) : e.status === "ran" ? (
         <Badge tone="good">ran</Badge>
       ) : (
         `${e.status.replace("_", " ")}: ${e.reason ?? "no reason recorded"}`
@@ -112,10 +128,16 @@ const ENGINE_COLUMNS: readonly Column<EngineComparison>[] = [
     detail: true,
     cell: (e) =>
       e.query_ms_before && e.query_ms_after
-        ? `${formatDecimal(e.query_ms_before.median)} ms to ${formatDecimal(e.query_ms_after.median)} ms`
+        ? queryChange(e.query_ms_before.median, e.query_ms_after.median)
         : NOT_AVAILABLE,
   },
 ];
+
+/** Query time before and after; one value when the two read the same. */
+function queryChange(before: number, after: number): string {
+  const [from, to] = [formatDecimal(before), formatDecimal(after)];
+  return from === to ? `${from} ms, unchanged` : `${from} ms to ${to} ms`;
+}
 
 /** The operating system without its kernel build string: "Linux (WSL2)" or "Linux". */
 function osName(os: string): string {

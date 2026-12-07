@@ -132,7 +132,7 @@ function MatrixTable({ matrix }: { matrix: Matrix }) {
         {STATUS_ORDER.filter((status) => counts.has(status)).map((status) => (
           <li key={status} className={`matrix__legend-item matrix__legend-item--${status}`}>
             <LegendBadge status={status} />
-            <span>{counts.get(status)}</span>
+            <span>{plural(counts.get(status) ?? 0, "cell")}</span>
           </li>
         ))}
         <li>explained under the cards</li>

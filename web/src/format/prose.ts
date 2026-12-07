@@ -73,3 +73,34 @@ export function sentences(text: string): readonly string[] {
 export function groupDigits(text: string): string {
   return text.replace(/\b\d{4,}\b/g, (digits) => Number(digits).toLocaleString("en-US"));
 }
+
+/**
+ * One sentence for a cell whose subject did not occur, built from the words the reason gives for
+ * each missing fact: "No dangling-delete removal committed a snapshot, so what this scenario tests
+ * did not happen."
+ */
+export function notExercisedSentence(reason: string, missing: readonly string[]): string {
+  const parts = missing.map((key, place) => {
+    const words = factWords(reason, key);
+    const negated = /^an? /.test(words) ? words.replace(/^an? /, "no ") : `no case of: ${words}`;
+    return place === 0 ? `${negated.charAt(0).toUpperCase()}${negated.slice(1)}` : negated;
+  });
+  return `${parts.join(", and ")}, so what this scenario tests did not happen.`;
+}
+
+/** What a fault key of the ambiguous-commit scenario stands for. */
+export function faultName(key: string): string {
+  const status = /^applied-(\d{3})$/.exec(key);
+  if (status) return `commit applied, answered HTTP ${status[1] ?? ""}`;
+  if (key === "applied-dropped") return "commit applied, connection dropped";
+  return key.replace(/-/g, " ");
+}
+
+/** The last two segments of a path or URI: the partition directory and the file name. */
+export function shortPath(path: string): string {
+  return path
+    .split("/")
+    .filter((part) => part !== "")
+    .slice(-2)
+    .join("/");
+}

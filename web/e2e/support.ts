@@ -61,7 +61,10 @@ export function sampleBundle(): Record<string, unknown> {
     benchmarks: fixtureJson("benchmarks.json"),
     soak: fixtureJson("soak.json"),
     scenarios: [fixtureJson("scenarios/merge-pressure.json")],
-    playbacks: [fixtureJson("playbacks/engine-b--race-the-merge.json")],
+    playbacks: [
+      fixtureJson("playbacks/engine-b--race-the-merge.json"),
+      fixtureJson("playbacks/engine-c--race-the-merge.json"),
+    ],
   };
 }
 

@@ -5,6 +5,7 @@ import { formatDecimal, NOT_AVAILABLE } from "../format/format";
 import type { Metric, Summary } from "../generated/report";
 import { activeData } from "../state/selectors";
 import { useStore } from "../state/store";
+import { undetectedByDecision } from "../teeth/outcome";
 
 /**
  * The metrics the strip shows, in order: id, label and unit. The strip uses these words in every
@@ -14,7 +15,7 @@ export const STRIP_METRICS: readonly (readonly [string, string, string])[] = [
   ["seeds_explored", "Seeds explored", "seeds"],
   ["scenarios_run", "Scenarios run", "scenarios"],
   ["engines_tested", "Engines tested", "engines"],
-  ["mutants_caught", "Injected bugs caught", "injected bugs"],
+  ["mutants_caught", "Injected bugs caught", "bugs"],
   ["compaction_vs_floor", "Rewrite time over the floor", "x floor"],
 ];
 
@@ -73,6 +74,18 @@ function Unit({ unit, label }: { unit: string; label: string }) {
   );
 }
 
+/** The file name with its extension apart, so the one-line rows of the phone layout can leave ".json" out. */
+function SourceName({ file }: { file: string }) {
+  const dot = file.lastIndexOf(".");
+  if (dot <= 0) return file;
+  return (
+    <>
+      {file.slice(0, dot)}
+      <span className="strip__source-ext">{file.slice(dot)}</span>
+    </>
+  );
+}
+
 interface TileProps {
   readonly label: string;
   readonly unit: string;
@@ -80,9 +93,11 @@ interface TileProps {
   /** Null when the numbers come from a report the user opened. */
   readonly evidenceUrl: string | null;
   readonly problem: string | null;
+  /** A short clause after the unit, for example "6 undetected by decision". */
+  readonly aside?: string | null;
 }
 
-function Tile({ label, unit, metric, evidenceUrl, problem }: TileProps) {
+function Tile({ label, unit, metric, evidenceUrl, problem, aside }: TileProps) {
   if (!metric) {
     return (
       <li className="strip__tile strip__tile--absent">
@@ -106,16 +121,17 @@ function Tile({ label, unit, metric, evidenceUrl, problem }: TileProps) {
       <span className="strip__label">{label}</span>
       <span className="strip__value">
         {metricValue(metric)} <Unit unit={unit} label={label} />
+        {aside ? <span className="strip__aside">{aside}</span> : null}
       </span>
       {evidenceUrl === null ? (
         <span className="strip__source">
           <span className="strip__source-word">your report, </span>
-          {metric.source}
+          <SourceName file={metric.source} />
         </span>
       ) : (
         <a className="strip__source" href={`${evidenceUrl}${metric.source}`}>
           <span className="strip__source-word">source: </span>
-          {metric.source}
+          <SourceName file={metric.source} />
         </a>
       )}
     </li>
@@ -124,6 +140,10 @@ function Tile({ label, unit, metric, evidenceUrl, problem }: TileProps) {
 
 function Tiles({ summary, evidenceUrl }: { summary: Summary; evidenceUrl: string | null }) {
   const data = useStore(activeData);
+  // The gap between the two numbers of the injected-bug tile is not a list of misses: the rows
+  // left undetected by a recorded decision are counted from the table itself.
+  const byDecision = undetectedByDecision(readyData(data.mutants)?.mutants ?? []);
+  const decided = byDecision > 0 ? `${formatDecimal(byDecision)} undetected by decision` : null;
   return (
     <ul className="strip__tiles">
       {STRIP_METRICS.map(([id, label, unit]) => {
@@ -138,6 +158,7 @@ function Tiles({ summary, evidenceUrl }: { summary: Summary; evidenceUrl: string
             metric={metric}
             evidenceUrl={evidenceUrl}
             problem={problem}
+            aside={id === "mutants_caught" && problem === null ? decided : null}
           />
         );
       })}
