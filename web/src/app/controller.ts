@@ -11,6 +11,7 @@ import {
   TOP_LEVEL_KINDS,
   type CellRef,
   type Resource,
+  type TopLevelKind,
 } from "../data/dataset";
 import {
   parseDocument,
@@ -55,6 +56,17 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : "unknown error";
 }
 
+/**
+ * The top-level documents a view shows itself. The summary and the matrix are not listed: the
+ * strip and the scenario picker need them on every view.
+ */
+const KINDS_OF_VIEW: Readonly<Record<ViewId, readonly TopLevelKind[]>> = {
+  timelapse: [],
+  matrix: [],
+  cost: ["cost", "benchmarks"],
+  teeth: ["mutants", "soak"],
+};
+
 /** The engine whose runs the time-lapse shows. Its name prefixes the scenario files of the harness. */
 const REFERENCE_ENGINE = "tidewater";
 
@@ -69,17 +81,28 @@ export class Controller {
     return this.#deps.store;
   }
 
-  /** Fetches the published evidence. The hero scenario goes first: it gates the first painted frame. */
+  /**
+   * Fetches the published evidence in two rounds. First what the first screen needs: the hero
+   * scenario, which gates the first painted frame, the summary, the matrix, and the documents of
+   * the view that is open. The other documents follow once those have arrived, so reading and
+   * validating them does not compete with the first frame.
+   */
   async start(): Promise<void> {
-    const scenario = this.store.getSnapshot().hero.scenario;
+    const { hero, view } = this.store.getSnapshot();
+    const first = new Set<TopLevelKind>(["summary", "matrix", ...KINDS_OF_VIEW[view]]);
     await Promise.all([
-      this.#loadScenario(scenario),
-      ...TOP_LEVEL_KINDS.map(async (kind) => {
-        const resource = await this.#fetchDocument(`${kind}.json`, kind);
-        // Each kind's resource has the type its slot expects; the union is too wide for the checker.
-        this.store.update(actions.setTopLevel(kind, resource as never));
-      }),
+      this.#loadScenario(hero.scenario),
+      ...TOP_LEVEL_KINDS.filter((kind) => first.has(kind)).map((kind) => this.#loadTopLevel(kind)),
     ]);
+    await Promise.all(
+      TOP_LEVEL_KINDS.filter((kind) => !first.has(kind)).map((kind) => this.#loadTopLevel(kind)),
+    );
+  }
+
+  async #loadTopLevel(kind: TopLevelKind): Promise<void> {
+    const resource = await this.#fetchDocument(`${kind}.json`, kind);
+    // Each kind's resource has the type its slot expects; the union is too wide for the checker.
+    this.store.update(actions.setTopLevel(kind, resource as never));
   }
 
   /** Fetches the published evidence again, for the "Try again" action of an error panel. */
@@ -163,11 +186,11 @@ export class Controller {
   async #loadScenario(name: string): Promise<void> {
     this.store.update(actions.setScenario(name, LOADING));
     const file = encodeURIComponent(name);
-    let resource = await this.#fetchDocument(`scenarios/${file}.json`, "scenario");
+    // The harness writes the time-lapse of its own engine as <engine>-<scenario>.json, so that
+    // name is asked for first. The plain name is the fallback, for evidence put together by hand.
+    let resource = await this.#fetchDocument(`scenarios/${REFERENCE_ENGINE}-${file}.json`, "scenario");
     if (resource.status === "missing") {
-      // The harness writes the time-lapse of its own engine as <engine>-<scenario>.json.
-      const prefixed = await this.#fetchDocument(`scenarios/${REFERENCE_ENGINE}-${file}.json`, "scenario");
-      if (prefixed.status !== "missing") resource = prefixed;
+      resource = await this.#fetchDocument(`scenarios/${file}.json`, "scenario");
     }
     this.store.update(actions.setScenario(name, resource));
   }
@@ -204,7 +227,7 @@ export class Controller {
       const result = parseDocument(await response.text(), validators);
       if (!result.ok) return failed(result.reason);
       if (result.doc.kind !== kind) return failed(`Expected a ${kind} document, found ${result.doc.kind}.`);
-      return ready(result.doc as DocumentOf<K>);
+      return ready(result.doc as DocumentOf<K>, path);
     } catch (error) {
       return failed(`The file could not be fetched (${errorText(error)}).`, true);
     }

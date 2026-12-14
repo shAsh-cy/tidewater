@@ -16,29 +16,27 @@ export function fixtureText(path: string): string {
   return readFileSync(resolve(process.cwd(), "src/fixtures", path), "utf8");
 }
 
-/** Reads a fixture and checks it against the schema, which also gives it its generated type. */
-export function fixture<K extends DocumentKind>(
-  path: string,
-  kind: K,
-): Extract<TidewaterDocument, { kind: K }> {
-  const value: unknown = JSON.parse(fixtureText(path));
+type Document<K extends DocumentKind> = Extract<TidewaterDocument, { kind: K }>;
+
+/** Reads a document under a directory and checks it against the schema, which also gives it its generated type. */
+function readValidated<K extends DocumentKind>(directory: string, path: string, kind: K): Document<K> {
+  const value: unknown = JSON.parse(readFileSync(resolve(process.cwd(), directory, path), "utf8"));
   const validator = validators[kind];
   if (!validator(value)) throw new Error(`${path}: ${JSON.stringify(validator.errors)}`);
-  return value as Extract<TidewaterDocument, { kind: K }>;
+  return value as Document<K>;
+}
+
+/** A sample fixture, checked against the schema. */
+export function fixture<K extends DocumentKind>(path: string, kind: K): Document<K> {
+  return readValidated("src/fixtures", path, kind);
 }
 
 /**
- * Reads a published evidence file and checks it against the schema. Tests that must hold for the
- * real documents, and not only for the sample, read them here.
+ * A published evidence file, checked against the schema. Tests that must hold for the real
+ * documents, and not only for the sample, read them here.
  */
-export function published<K extends DocumentKind>(
-  path: string,
-  kind: K,
-): Extract<TidewaterDocument, { kind: K }> {
-  const value: unknown = JSON.parse(readFileSync(resolve(process.cwd(), "../evidence", path), "utf8"));
-  const validator = validators[kind];
-  if (!validator(value)) throw new Error(`${path}: ${JSON.stringify(validator.errors)}`);
-  return value as Extract<TidewaterDocument, { kind: K }>;
+export function published<K extends DocumentKind>(path: string, kind: K): Document<K> {
+  return readValidated("../evidence", path, kind);
 }
 
 export function bundle(): Extract<TidewaterDocument, { kind: "bundle" }> {

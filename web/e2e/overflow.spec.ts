@@ -3,12 +3,11 @@
 // or when the page itself does. The one exception is a declared scroll region: an element marked
 // data-scroll-region whose container shows a note (data-scroll-note) that says it scrolls.
 import { expect, test } from "@playwright/test";
-import { routePublished, SHOTS } from "./states";
+import { SHOTS } from "./states";
+import { DESKTOP, routePublished, WIDE } from "./support";
 
-const VIEWPORTS = [
-  { width: 1366, height: 768 },
-  { width: 1440, height: 900 },
-] as const;
+// The phone layout stacks tables into cards and has its own tests in smoke.spec.ts.
+const VIEWPORTS = [DESKTOP, WIDE] as const;
 
 interface Overflow {
   readonly element: string;

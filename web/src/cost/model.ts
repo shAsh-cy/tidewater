@@ -1,14 +1,11 @@
 // Client-side cost arithmetic: request dollars and the what-if payback model.
 // The model is stated in the view next to its result and in docs/adr/0061-web-what-if-model.md.
 import type { Benchmarks, Cost, CostOperation, PriceTable, Requests } from "../generated/report";
-import { formatCount, formatDuration, formatFixed, ordinal, plural } from "../format/format";
+import { formatCount, formatDuration, formatFixed, MIB, MS_PER_DAY, ordinal, plural } from "../format/format";
 import type { CostMeasure } from "../state/store";
 
 export const TARGET_SIZES_MB: readonly number[] = [8, 16, 32, 64, 128, 256, 512, 1024];
 export const READS_PER_DAY: readonly number[] = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
-
-const MB = 1024 * 1024;
-const MS_PER_DAY = 86_400_000;
 
 /** Dollars for the requests alone, before any free allowance of the price table. */
 export function requestDollars(requests: Pick<Requests, "class_a" | "class_b">, table: PriceTable): number {
@@ -87,7 +84,7 @@ export function whatIf(
   coefficients: Cost["coefficients"],
   table: PriceTable,
 ): WhatIf {
-  const targetBytes = targetMb * MB;
+  const targetBytes = targetMb * MIB;
   const filesAfter = Math.max(1, Math.ceil(baseline.rewrittenBytes / targetBytes));
   const fewer = Math.max(0, baseline.filesBefore - filesAfter);
   const compactionDollars = requestDollars(

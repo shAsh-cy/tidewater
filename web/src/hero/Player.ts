@@ -9,6 +9,33 @@ export interface Timers {
 
 export const FRAME_INTERVAL_MS = 600;
 
+type FrameWindow = Pick<Window, "setInterval" | "clearInterval" | "requestAnimationFrame">;
+
+/**
+ * Timers of a window whose callback runs at the start of the next animation frame. A step of the
+ * time-lapse then updates the page and draws the canvas inside one frame, instead of delaying the
+ * frame the timer happened to fire in and the one after it. At most one callback waits for a
+ * frame, so a tab that was hidden does not run a burst of steps when it is shown again.
+ */
+export function frameAlignedTimers(win: FrameWindow): Timers {
+  return {
+    setInterval: (callback, ms) => {
+      let waiting = false;
+      return win.setInterval(() => {
+        if (waiting) return;
+        waiting = true;
+        win.requestAnimationFrame(() => {
+          waiting = false;
+          callback();
+        });
+      }, ms);
+    },
+    clearInterval: (handle) => {
+      win.clearInterval(handle as number);
+    },
+  };
+}
+
 export class Player {
   readonly #store: Store<AppState>;
   readonly #timers: Timers;

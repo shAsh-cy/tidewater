@@ -16,6 +16,15 @@
     format("woff2-variations");
 }
 
+/* The display face, for the wordmark and the title of a view. Source and checksum: docs/design/THEME.md. */
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./fonts/InstrumentSerif-Regular.woff2") format("woff2");
+}
+
 *,
 *::before,
 *::after {
@@ -55,17 +64,21 @@ ol {
   list-style: none;
 }
 
-h1 {
-  font-size: var(--tw-font-xl);
-  line-height: var(--tw-line-xl);
-  font-weight: 700;
-  letter-spacing: -0.01em;
+h1,
+h2 {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-weight: 400;
 }
 
+h1 {
+  font-size: 28px;
+  line-height: var(--tw-line-xl);
+}
+
+/* The serif is narrow and light, so the title of a view is set a step larger on the same line. */
 h2 {
-  font-size: var(--tw-font-lg);
+  font-size: 22px;
   line-height: var(--tw-line-lg);
-  font-weight: 650;
 }
 
 h3 {

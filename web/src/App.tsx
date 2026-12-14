@@ -3,8 +3,12 @@ import { lazy, Suspense } from "react";
 import { useController } from "./app/controller";
 import { Button, panelId, StatePanel, tabId, Tabs, Toggle, type TabItem } from "./design/components";
 import { Icon } from "./design/icons";
+import { Backdrop, WaveDivider, Wordmark } from "./design/water";
 import { HeroView } from "./hero/HeroView";
+import { MAX_REPORT_BYTES } from "./data/parse";
+import { formatBytes } from "./format/format";
 import { EvidenceStrip } from "./shell/EvidenceStrip";
+import { isUserReport } from "./state/selectors";
 import { useStore, type ViewId } from "./state/store";
 
 // The hero ships in the first script; the other views load when first opened.
@@ -22,7 +26,7 @@ const VIEWS: readonly TabItem<ViewId>[] = [
 function FilePicker() {
   const controller = useController();
   return (
-    <label className="tw-button tw-button--default app__file">
+    <label className="tw-button tw-button--default app__file" data-ripple="">
       <Icon name="file" />
       <span>Open a report file</span>
       <input
@@ -68,14 +72,17 @@ function UserBanner() {
 function DropError() {
   const controller = useController();
   const error = useStore((s) => s.dropError);
-  const user = useStore((s) => s.user !== null);
+  const user = useStore(isUserReport);
   if (!error) return null;
   return (
     <StatePanel kind="error" title="This report file cannot be shown">
       <p>
         <code>{error.fileName}</code>: {error.reason}
       </p>
-      <p>The page accepts a Tidewater report document or bundle, as JSON, up to 20 MB.</p>
+      <p>
+        The page accepts a Tidewater report document or bundle, as JSON, up to {formatBytes(MAX_REPORT_BYTES)}
+        .
+      </p>
       <p>
         Nothing was loaded from this file.{" "}
         {user
@@ -103,30 +110,54 @@ function CurrentView({ view }: { view: ViewId }) {
   );
 }
 
+function Header() {
+  const controller = useController();
+  const theme = useStore((s) => s.theme);
+  return (
+    <header className="app__header">
+      <div className="app__brand">
+        <h1>
+          <Wordmark />
+        </h1>
+        <p>Conformance and cost evidence for Apache Iceberg table maintenance</p>
+      </div>
+      <div className="app__actions">
+        <FilePicker />
+        <Toggle
+          label="Dark theme"
+          icon={theme === "dark" ? "moon" : "sun"}
+          checked={theme === "dark"}
+          onChange={() => {
+            controller.toggleTheme();
+          }}
+        />
+      </div>
+    </header>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className="app__footer">
+      <WaveDivider />
+      <p>
+        Static page. It reads generated files under <code>evidence/</code> or a report you open here, and has
+        no backend. You can also drop a report file anywhere on the page.
+      </p>
+      <p>
+        An ADR number in a text names a decision record under <code>docs/adr</code> in the repository.
+      </p>
+    </footer>
+  );
+}
+
 export function App({ evidenceUrl }: { evidenceUrl: string }) {
   const controller = useController();
   const view = useStore((s) => s.view);
-  const theme = useStore((s) => s.theme);
   const failed = useStore((s) => s.dropError !== null);
   return (
     <div className="app">
-      <header className="app__header">
-        <div className="app__brand">
-          <h1>Tidewater</h1>
-          <p>Conformance and cost evidence for Apache Iceberg table maintenance</p>
-        </div>
-        <div className="app__actions">
-          <FilePicker />
-          <Toggle
-            label="Dark theme"
-            icon={theme === "dark" ? "moon" : "sun"}
-            checked={theme === "dark"}
-            onChange={() => {
-              controller.toggleTheme();
-            }}
-          />
-        </div>
-      </header>
+      <Header />
       <UserBanner />
       <EvidenceStrip evidenceUrl={evidenceUrl} />
       <nav className="app__nav" aria-label="Views">
@@ -148,15 +179,8 @@ export function App({ evidenceUrl }: { evidenceUrl: string }) {
       >
         {failed ? <DropError /> : <CurrentView view={view} />}
       </main>
-      <footer className="app__footer">
-        <p>
-          Static page. It reads generated files under <code>evidence/</code> or a report you open here, and
-          has no backend. You can also drop a report file anywhere on the page.
-        </p>
-        <p>
-          An ADR number in a text names a decision record under <code>docs/adr</code> in the repository.
-        </p>
-      </footer>
+      <Footer />
+      <Backdrop />
     </div>
   );
 }

@@ -3,18 +3,21 @@ import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
 /** Observers created by the code under test, so a test can fire a resize. */
-export const resizeObservers: { fire: () => void }[] = [];
+export const resizeObservers: { fire: () => void; disconnected: boolean }[] = [];
 
 class ResizeObserverStub {
   readonly #callback: () => void;
+  readonly #record: { fire: () => void; disconnected: boolean };
 
   constructor(callback: () => void) {
     this.#callback = callback;
-    resizeObservers.push({
+    this.#record = {
       fire: () => {
         this.#callback();
       },
-    });
+      disconnected: false,
+    };
+    resizeObservers.push(this.#record);
   }
 
   observe(): void {
@@ -22,7 +25,7 @@ class ResizeObserverStub {
   }
 
   disconnect(): void {
-    // Nothing held.
+    this.#record.disconnected = true;
   }
 }
 
@@ -36,11 +39,9 @@ export function recordingContext() {
     beginPath: vi.fn(),
     moveTo: vi.fn(),
     lineTo: vi.fn(),
-    rect: vi.fn(),
-    clip: vi.fn(),
     stroke: vi.fn(),
-    save: vi.fn(),
-    restore: vi.fn(),
+    setLineDash: vi.fn(),
+    lineDashOffset: 0,
     fillStyle: "",
     strokeStyle: "",
     lineWidth: 1,

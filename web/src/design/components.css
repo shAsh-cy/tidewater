@@ -429,17 +429,6 @@
   color: var(--tw-critical);
 }
 
-.tw-state--loading .tw-state__icon {
-  color: var(--tw-accent);
-  animation: tw-pulse 1.2s ease-in-out infinite;
-}
-
-@keyframes tw-pulse {
-  50% {
-    opacity: 0.3;
-  }
-}
-
 /* Small tab strips are a choice inside a view, drawn as pills so they do not read as navigation. */
 .tw-tabs--sm {
   gap: var(--tw-space-2);
@@ -596,16 +585,6 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   outline-offset: 2px;
 }
 
-/* A loading panel holds about the height of the content that replaces it, so the page jumps less. */
-.tw-state--loading {
-  min-height: 240px;
-  background:
-    linear-gradient(var(--tw-surface-raised), var(--tw-surface-raised)) 48px 72px / 60% 12px no-repeat,
-    linear-gradient(var(--tw-surface-raised), var(--tw-surface-raised)) 48px 104px / 75% 12px no-repeat,
-    linear-gradient(var(--tw-surface-raised), var(--tw-surface-raised)) 48px 136px / 45% 12px no-repeat,
-    var(--tw-surface);
-}
-
 /* A note belongs to the row above it: no rule between the two, and the note spans the table. */
 .tw-table tbody tr.tw-table__noted > * {
   border-bottom: 0;
@@ -631,4 +610,333 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   .tw-table tbody tr.tw-table__note > td {
     display: block;
   }
+}
+
+/* Tidewater theme: the water motifs. Motion is transform and opacity only, stops under reduced
+   motion (base.css), and pauses while the tab is hidden or the element is out of view
+   (design/motion.ts sets the two attributes). The decorative loops also rest while the
+   time-lapse plays (app/bootstrap.ts sets data-playing): the picture is then the one thing that
+   moves, and its frames do not share the main thread with a wave. The loading shimmer is not
+   one of them, since a scenario can be loading while playback is switched on. */
+
+[data-page-hidden] [data-loop],
+[data-page-hidden] [data-loop] *,
+[data-playing] [data-loop]:not(.tw-shimmer),
+[data-playing] [data-loop]:not(.tw-shimmer) *,
+[data-loop][data-offscreen],
+[data-loop][data-offscreen] * {
+  animation-play-state: paused !important;
+}
+
+/* The mark: three stacked wave lines. */
+.tw-mark {
+  flex: none;
+  fill: none;
+  stroke: var(--tw-accent);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+.tw-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tw-space-2);
+  letter-spacing: 0.01em;
+}
+
+/* The wave line: a box in one colour, cut to a wave by a mask that repeats one wavelength. The
+   line is exactly as wide as its box, so it never reaches past the box or the page. */
+.tw-wave {
+  --tw-wave-thin: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='8'%3E%3Cpath d='M0 4q12 -4 24 0t24 0' fill='none' stroke='%23000' stroke-width='1.25'/%3E%3C/svg%3E");
+  --tw-wave-bold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='8'%3E%3Cpath d='M0 4q12 -5 24 0t24 0' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E");
+
+  display: block;
+  height: 8px;
+  pointer-events: none;
+}
+
+.tw-wave__line {
+  display: block;
+  height: 8px;
+  background-color: var(--tw-border-strong);
+  opacity: 0.55;
+  mask: var(--tw-wave-thin) repeat-x 0 0 / 48px 8px;
+}
+
+/* A drifting wave is one wavelength shorter than its box and moves right by one wavelength, so it
+   stays inside the box and the loop has no seam. The box fades out at both ends, and the fade
+   hides the wavelength that the line leaves empty at either end. */
+.tw-wave--drift {
+  mask-image: linear-gradient(
+    90deg,
+    transparent 48px,
+    #000 96px,
+    #000 calc(100% - 96px),
+    transparent calc(100% - 48px)
+  );
+}
+
+.tw-wave--drift .tw-wave__line {
+  width: calc(100% - 48px);
+  animation: tw-drift 16s linear infinite;
+}
+
+@keyframes tw-drift {
+  to {
+    transform: translateX(48px);
+  }
+}
+
+/* The ripple: a ring that expands and fades from a point of its host. */
+[data-ripple] {
+  position: relative;
+  overflow: hidden;
+}
+
+.tw-ripple {
+  position: absolute;
+  left: var(--tw-ripple-x);
+  top: var(--tw-ripple-y);
+  width: var(--tw-ripple-size);
+  height: var(--tw-ripple-size);
+  margin: calc(var(--tw-ripple-size) / -2) 0 0 calc(var(--tw-ripple-size) / -2);
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: tw-ripple 450ms ease-out;
+}
+
+@keyframes tw-ripple {
+  from {
+    transform: scale(0.05);
+    opacity: 0.5;
+  }
+
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+/* The tide gauge: a fraction as a water level, with its label, value and note as text. */
+.tw-gauge {
+  display: flex;
+  align-items: center;
+  gap: var(--tw-space-3);
+  min-width: 0;
+}
+
+.tw-gauge__glass {
+  position: relative;
+  flex: none;
+  width: 18px;
+  height: 42px;
+  border: 1px solid var(--tw-border-strong);
+  border-radius: 3px 3px 6px 6px;
+  background: var(--tw-surface-raised);
+  overflow: hidden;
+}
+
+.tw-gauge__glass svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  height: 100%;
+}
+
+.tw-gauge__glass svg:first-child {
+  width: 100%;
+}
+
+.tw-gauge__water {
+  fill: var(--tw-size-near);
+}
+
+.tw-gauge__surface {
+  stroke: var(--tw-text);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.tw-gauge__text {
+  display: grid;
+  min-width: 0;
+}
+
+.tw-gauge__label,
+.tw-gauge__note {
+  font-size: var(--tw-font-xs);
+  line-height: var(--tw-line-xs);
+  color: var(--tw-text-muted);
+}
+
+.tw-gauge__value {
+  font-size: var(--tw-font-lg);
+  line-height: var(--tw-line-md);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The drawing behind the track of a slider, for example the tide timeline. */
+.tw-slider__track {
+  position: relative;
+  display: block;
+  grid-column: 1;
+  min-width: 0;
+}
+
+.tw-slider__track input {
+  position: relative;
+  display: block;
+}
+
+.tw-slider__track--drawn {
+  padding-top: 12px;
+}
+
+.tw-slider__track > svg {
+  position: absolute;
+  top: 0;
+  /* The thumb travels between half its width from either end; the drawing spans the same range. */
+  left: calc(var(--tw-range-thumb, 18px) / 2);
+  width: calc(100% - var(--tw-range-thumb, 18px));
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Loading: wave lines that fade in turn where the content will be. Not a spinner. */
+.tw-state--loading {
+  flex-direction: column;
+  min-height: 240px;
+  background: var(--tw-surface);
+}
+
+.tw-shimmer {
+  display: grid;
+  gap: var(--tw-space-6);
+  width: 100%;
+  padding-top: var(--tw-space-4);
+}
+
+.tw-shimmer .tw-wave {
+  animation: tw-shimmer 2.4s ease-in-out infinite;
+}
+
+.tw-shimmer .tw-wave__line {
+  background-color: var(--tw-text-muted);
+  opacity: 1;
+  mask-image: var(--tw-wave-bold);
+}
+
+.tw-shimmer__line--0 {
+  width: 60%;
+}
+
+.tw-shimmer__line--1 {
+  width: 75%;
+  animation-delay: 0.4s !important;
+}
+
+.tw-shimmer__line--2 {
+  width: 45%;
+  animation-delay: 0.8s !important;
+}
+
+@keyframes tw-shimmer {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+
+  50% {
+    opacity: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tw-shimmer .tw-wave {
+    opacity: 0.6;
+  }
+}
+
+/* Empty: still water under a low sun, beside the reason and the next action. */
+.tw-state--empty {
+  align-items: center;
+  border-left-width: 1px;
+}
+
+.tw-still {
+  flex: none;
+  fill: none;
+  stroke: var(--tw-border-strong);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.tw-still__sun {
+  fill: var(--tw-surface-raised);
+}
+
+.tw-still__horizon {
+  stroke: var(--tw-text-muted);
+}
+
+.tw-still__water {
+  stroke: var(--tw-accent);
+}
+
+.tw-state__text {
+  min-width: 0;
+}
+
+@media (max-width: 520px) {
+  .tw-still {
+    width: 64px;
+    height: 37px;
+  }
+}
+
+/* The one background shape: two layered waves along the bottom of the viewport. Static. */
+/* The backdrop lies along the bottom of the page, behind the footer, never behind a picture. */
+body {
+  position: relative;
+  min-height: 100dvh;
+}
+
+.tw-backdrop {
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 96px;
+  fill: var(--tw-border);
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.tw-backdrop path + path {
+  fill: var(--tw-border);
+}
+
+/* Controls take the water tones: rounder corners and a teal edge on hover. */
+.tw-button,
+select {
+  border-radius: 8px;
+}
+
+.tw-button:hover:not(:disabled),
+.tw-tabs__tab:hover {
+  background: var(--tw-surface-raised);
+}
+
+.tw-button--primary:hover:not(:disabled) {
+  background: var(--tw-accent);
+}
+
+.tw-state--loading .tw-state__title {
+  color: var(--tw-text-muted);
 }

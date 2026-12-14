@@ -14,7 +14,8 @@ import type {
 
 export type Resource<T> =
   | { readonly status: "loading" }
-  | { readonly status: "ready"; readonly data: T }
+  /** `path` is the file the data was read from, under evidence/, when it came from a file. */
+  | { readonly status: "ready"; readonly data: T; readonly path?: string }
   /** The file does not exist: evidence not generated yet, or not part of a dropped report. */
   | { readonly status: "missing"; readonly path: string }
   | {
@@ -54,8 +55,8 @@ export const TOP_LEVEL_KINDS: readonly TopLevelKind[] = [
 
 export const LOADING = { status: "loading" } as const;
 
-export function ready<T>(data: T): Resource<T> {
-  return { status: "ready", data };
+export function ready<T>(data: T, path?: string): Resource<T> {
+  return path === undefined ? { status: "ready", data } : { status: "ready", data, path };
 }
 
 export function missing(path: string): Resource<never> {

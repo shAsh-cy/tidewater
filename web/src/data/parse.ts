@@ -1,4 +1,5 @@
 // Parses and validates report text. Used for fetched evidence and for dropped files alike.
+import { formatBytes, formatCount, MIB } from "../format/format";
 import type { TidewaterDocument } from "../generated/report";
 
 export interface ValidationIssue {
@@ -19,7 +20,7 @@ export type ParseResult =
   { readonly ok: true; readonly doc: TidewaterDocument } | { readonly ok: false; readonly reason: string };
 
 export const SUPPORTED_SCHEMA_VERSION = "1.0";
-export const MAX_REPORT_BYTES = 20 * 1024 * 1024;
+export const MAX_REPORT_BYTES = 20 * MIB;
 /** Longest array and most values a document may hold. A file inside the size cap can still carry
  * enough rows to freeze the tab that renders them; such a file is refused before validation. */
 export const MAX_ARRAY_ITEMS = 100_000;
@@ -32,10 +33,10 @@ export function sizeProblem(value: unknown): string | null {
   while (pending.length > 0) {
     const next = pending.pop();
     seen += 1;
-    if (seen > MAX_VALUES) return `The file holds more than ${MAX_VALUES.toLocaleString("en-US")} values.`;
+    if (seen > MAX_VALUES) return `The file holds more than ${formatCount(MAX_VALUES)} values.`;
     if (Array.isArray(next)) {
       if (next.length > MAX_ARRAY_ITEMS) {
-        return `The file holds a list of ${next.length.toLocaleString("en-US")} items; the limit is ${MAX_ARRAY_ITEMS.toLocaleString("en-US")}.`;
+        return `The file holds a list of ${formatCount(next.length)} items; the limit is ${formatCount(MAX_ARRAY_ITEMS)}.`;
       }
       for (const item of next) pending.push(item);
     } else if (typeof next === "object" && next !== null) {
@@ -100,8 +101,7 @@ export interface ReportFile {
 /** Reads a dropped file with the size cap applied before any content is read. */
 export async function parseReportFile(file: ReportFile, validators: Validators): Promise<ParseResult> {
   if (file.size > MAX_REPORT_BYTES) {
-    const mb = (file.size / (1024 * 1024)).toFixed(1);
-    return fail(`The file is ${mb} MB; the limit is 20 MB.`);
+    return fail(`The file is ${formatBytes(file.size)}, over the limit of ${formatBytes(MAX_REPORT_BYTES)}.`);
   }
   return parseDocument(await file.text(), validators);
 }

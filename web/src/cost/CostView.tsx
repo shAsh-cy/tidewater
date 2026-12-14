@@ -25,7 +25,7 @@ import {
 } from "../format/format";
 import type { Benchmarks, Cost, CostOperation, PriceTable, Requests } from "../generated/report";
 import { ResourceGate, SectionStatus } from "../shell/ResourceGate";
-import { activeData } from "../state/selectors";
+import { activeData, isUserReport } from "../state/selectors";
 import { useStore, type CostMeasure } from "../state/store";
 import { BENCHMARKS_INTRO, BenchmarksBody } from "./Benchmarks";
 import { fullReads, measureValue, requestDollars } from "./model";
@@ -119,10 +119,33 @@ function largeError(predicted: number, measured: number): boolean {
   return pct !== null && Math.abs(pct) >= LARGE_ERROR_PCT;
 }
 
-function operationColumns(table: PriceTable): Column<CostOperation>[] {
-  const pair = (pick: (r: Requests) => number, format: (v: number) => string) => (o: CostOperation) => (
-    <Pair predicted={pick(o.predicted)} measured={pick(o.measured)} format={format} />
+/** A column that sets the predicted value of one measure beside the measured one. */
+function pairColumn(
+  key: string,
+  header: string,
+  pick: (r: Requests) => number,
+  format: (v: number) => string,
+): Column<CostOperation> {
+  return {
+    key,
+    header,
+    numeric: true,
+    detail: true,
+    cell: (o) => <Pair predicted={pick(o.predicted)} measured={pick(o.measured)} format={format} />,
+  };
+}
+
+function minimumCell(o: CostOperation) {
+  if (!o.minimum) return NOT_AVAILABLE;
+  return (
+    <span className="cost__minimum">
+      <span>{formatCount(o.minimum.class_a)} Class A</span>
+      <span>{formatCount(o.minimum.class_b)} Class B</span>
+    </span>
   );
+}
+
+function operationColumns(table: PriceTable): Column<CostOperation>[] {
   return [
     { key: "label", header: "Operation", rowHeader: true, cell: (o) => o.label },
     {
@@ -131,48 +154,15 @@ function operationColumns(table: PriceTable): Column<CostOperation>[] {
       detail: true,
       cell: (o) => `${o.scenario}${o.tier ? `, ${o.tier} tier` : ""}`,
     },
+    pairColumn("a", "Class A requests", (r) => r.class_a, formatCount),
+    pairColumn("b", "Class B requests", (r) => r.class_b, formatCount),
+    pairColumn("bytes", "Bytes written", (r) => r.bytes_written, formatBytes),
+    // Request dollars stay on the row itself; the other measures fold into its details.
     {
-      key: "a",
-      header: "Class A requests",
-      numeric: true,
-      detail: true,
-      cell: pair((r) => r.class_a, formatCount),
+      ...pairColumn("dollars", "Request dollars", (r) => requestDollars(r, table), formatDollars),
+      detail: false,
     },
-    {
-      key: "b",
-      header: "Class B requests",
-      numeric: true,
-      detail: true,
-      cell: pair((r) => r.class_b, formatCount),
-    },
-    {
-      key: "bytes",
-      header: "Bytes written",
-      numeric: true,
-      detail: true,
-      cell: pair((r) => r.bytes_written, formatBytes),
-    },
-    {
-      key: "dollars",
-      header: "Request dollars",
-      numeric: true,
-      cell: pair((r) => requestDollars(r, table), formatDollars),
-    },
-    {
-      key: "minimum",
-      header: "Computed minimum requests",
-      numeric: true,
-      detail: true,
-      cell: (o) =>
-        o.minimum ? (
-          <span className="cost__minimum">
-            <span>{formatCount(o.minimum.class_a)} Class A</span>
-            <span>{formatCount(o.minimum.class_b)} Class B</span>
-          </span>
-        ) : (
-          NOT_AVAILABLE
-        ),
-    },
+    { key: "minimum", header: "Computed minimum requests", numeric: true, detail: true, cell: minimumCell },
     {
       key: "payback",
       header: "Payback, as measured",
@@ -213,20 +203,78 @@ function PredictionError({ cost }: { cost: Cost }) {
   );
 }
 
+const TABLE_CAPTION_REST =
+  "The computed minimum is the fewest requests the operation could send, a lower bound and not a prediction. Prediction error is 100 x (predicted - measured) / measured, the definition the report uses for its medians: positive when the model predicted more than was measured. An error of 10% or more is set in bold. Payback is the figure from the report: full reads of the affected files until the measured rewrite has paid for itself in request cost.";
+
+/** The bars of one measure, chosen by its own tabs, with the legend of the two series. */
+function MeasureBars({ cost, table }: { cost: Cost; table: PriceTable }) {
+  const controller = useController();
+  const measure = useStore((s) => s.cost.measure);
+  return (
+    <>
+      <Tabs
+        label="Measure"
+        idPrefix="measure"
+        size="sm"
+        tabs={MEASURES}
+        selected={measure}
+        onSelect={(next) => {
+          controller.patchCost({ measure: next });
+        }}
+      />
+      <div role="tabpanel" id={panelId("measure", measure)} aria-labelledby={tabId("measure", measure)}>
+        <ul className="bars__legend">
+          <li>
+            <span className="bars__key bars__key--predicted" aria-hidden="true" />
+            predicted by the cost model
+          </li>
+          <li>
+            <span className="bars__key bars__key--measured" aria-hidden="true" />
+            measured by the metering store
+          </li>
+        </ul>
+        <OperationBars cost={cost} table={table} measure={measure} />
+      </div>
+    </>
+  );
+}
+
+function Comparison({ cost, table }: { cost: Cost; table: PriceTable }) {
+  return (
+    <section aria-labelledby="cost-compare-title">
+      <h3 id="cost-compare-title">Predicted against measured, per operation</h3>
+      <MeasureBars cost={cost} table={table} />
+      {/* The short introduction of the phone layout leaves the request classes to this line. */}
+      <p className="tw-muted cost__classes">
+        Class A: PUT, COPY, multipart and LIST requests. Class B: GET and HEAD requests.
+      </p>
+      <PredictionError cost={cost} />
+      <DataTable
+        caption={`All measures per operation. Request dollars use the ${table.label} prices and exclude free allowances. ${TABLE_CAPTION_REST}`}
+        columns={operationColumns(table)}
+        rows={cost.operations}
+        rowKey={(o) => o.id}
+      />
+    </section>
+  );
+}
+
+function NoOperations() {
+  return (
+    <StatePanel kind="empty" title="The cost file has no measured operations">
+      <p>It needs at least one operation and one price table before there is anything to compare.</p>
+      <p>
+        Run <code>make report</code> after the cost runs have finished, then rebuild the site.
+      </p>
+    </StatePanel>
+  );
+}
+
 function CostReady({ cost, benchmarks }: { cost: Cost; benchmarks: Benchmarks | null }) {
   const controller = useController();
-  const state = useStore((s) => s.cost);
-  const table = cost.price_tables.find((t) => t.id === state.priceTable) ?? cost.price_tables[0];
-  if (!table || cost.operations.length === 0) {
-    return (
-      <StatePanel kind="empty" title="The cost file has no measured operations">
-        <p>It needs at least one operation and one price table before there is anything to compare.</p>
-        <p>
-          Run <code>make report</code> after the cost runs have finished, then rebuild the site.
-        </p>
-      </StatePanel>
-    );
-  }
+  const chosen = useStore((s) => s.cost.priceTable);
+  const table = cost.price_tables.find((t) => t.id === chosen) ?? cost.price_tables[0];
+  if (!table || cost.operations.length === 0) return <NoOperations />;
   return (
     <>
       <Tabs
@@ -246,47 +294,7 @@ function CostReady({ cost, benchmarks }: { cost: Cost; benchmarks: Benchmarks | 
         className="cost__body"
       >
         <PriceNote table={table} />
-        <section aria-labelledby="cost-compare-title">
-          <h3 id="cost-compare-title">Predicted against measured, per operation</h3>
-          <Tabs
-            label="Measure"
-            idPrefix="measure"
-            size="sm"
-            tabs={MEASURES}
-            selected={state.measure}
-            onSelect={(measure) => {
-              controller.patchCost({ measure });
-            }}
-          />
-          <div
-            role="tabpanel"
-            id={panelId("measure", state.measure)}
-            aria-labelledby={tabId("measure", state.measure)}
-          >
-            <ul className="bars__legend">
-              <li>
-                <span className="bars__key bars__key--predicted" aria-hidden="true" />
-                predicted by the cost model
-              </li>
-              <li>
-                <span className="bars__key bars__key--measured" aria-hidden="true" />
-                measured by the metering store
-              </li>
-            </ul>
-            <OperationBars cost={cost} table={table} measure={state.measure} />
-          </div>
-          {/* The short introduction of the phone layout leaves the request classes to this line. */}
-          <p className="tw-muted cost__classes">
-            Class A: PUT, COPY, multipart and LIST requests. Class B: GET and HEAD requests.
-          </p>
-          <PredictionError cost={cost} />
-          <DataTable
-            caption={`All measures per operation. Request dollars use the ${table.label} prices and exclude free allowances. The computed minimum is the fewest requests the operation could send, a lower bound and not a prediction. Prediction error is 100 x (predicted - measured) / measured, the definition the report uses for its medians: positive when the model predicted more than was measured. An error of 10% or more is set in bold. Payback is the figure from the report: full reads of the affected files until the measured rewrite has paid for itself in request cost.`}
-            columns={operationColumns(table)}
-            rows={cost.operations}
-            rowKey={(o) => o.id}
-          />
-        </section>
+        <Comparison cost={cost} table={table} />
         <section aria-labelledby="whatif-title">
           <h3 id="whatif-title">What if: when does a compaction pay for itself?</h3>
           <WhatIfPanel cost={cost} table={table} benchmarks={benchmarks} />
@@ -299,8 +307,7 @@ function CostReady({ cost, benchmarks }: { cost: Cost; benchmarks: Benchmarks | 
 export default function CostView() {
   const cost = useStore((s) => activeData(s).cost);
   const benchmarks = useStore((s) => activeData(s).benchmarks);
-  const benchmarksOnly =
-    useStore((s) => s.user !== null) && cost.status !== "ready" && benchmarks.status === "ready";
+  const benchmarksOnly = useStore(isUserReport) && cost.status !== "ready" && benchmarks.status === "ready";
   return (
     <section className="cost" aria-labelledby="cost-title">
       <h2 id="cost-title">Cost</h2>

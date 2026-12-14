@@ -11,15 +11,22 @@ const significant = new Intl.NumberFormat("en-US", {
 
 export const NOT_AVAILABLE = "n/a";
 
+/** Bytes in a mebibyte, and milliseconds in a day. */
+export const MIB = 1024 * 1024;
+export const MS_PER_DAY = 86_400_000;
+
+/** A share of a length as a CSS percentage, for geometry drawn without a viewBox. */
+export function cssPercent(share: number): string {
+  return `${(share * 100).toFixed(2)}%`;
+}
+
 export function formatCount(value: number): string {
   return integer.format(value);
 }
 
-const fixedTwo = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
 /** Always two decimals, for numbers shown side by side that must not differ in precision. */
 export function formatFixed(value: number): string {
-  return fixedTwo.format(value);
+  return cents.format(value);
 }
 
 export function formatDecimal(value: number): string {
@@ -55,7 +62,7 @@ export function formatDollars(dollars: number): string {
 }
 
 const DURATION_UNITS: readonly (readonly [string, number])[] = [
-  ["d", 86_400_000],
+  ["d", MS_PER_DAY],
   ["h", 3_600_000],
   ["min", 60_000],
   ["s", 1000],

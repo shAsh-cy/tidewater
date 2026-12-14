@@ -36,6 +36,44 @@ function worst(largest: number, smallest: number, sum: number, side: number): nu
 }
 
 /**
+ * The row that starts at `start`: areas are added while one more does not worsen the worst
+ * aspect ratio of the row. Returns the index after the last area of the row and the row's sum.
+ */
+function rowFrom(areas: readonly number[], start: number, side: number): { end: number; sum: number } {
+  const first = areas[start] ?? 0;
+  let sum = first;
+  let end = start + 1;
+  for (; end < areas.length; end += 1) {
+    const next = areas[end] ?? 0;
+    if (worst(first, next, sum + next, side) > worst(first, areas[end - 1] ?? first, sum, side)) break;
+    sum += next;
+  }
+  return { end, sum };
+}
+
+/**
+ * Lays one row of areas across the short side of the free rectangle, appends its rectangles to
+ * `out`, and returns what is left of the free rectangle.
+ */
+function layRow(row: readonly number[], sum: number, free: Rect, out: Rect[]): Rect {
+  const wide = free.w >= free.h;
+  const thickness = sum / Math.min(free.w, free.h);
+  let offset = 0;
+  for (const area of row) {
+    const length = area / thickness;
+    out.push(
+      wide
+        ? { x: free.x, y: free.y + offset, w: thickness, h: length }
+        : { x: free.x + offset, y: free.y, w: length, h: thickness },
+    );
+    offset += length;
+  }
+  return wide
+    ? { x: free.x + thickness, y: free.y, w: free.w - thickness, h: free.h }
+    : { x: free.x, y: free.y + thickness, w: free.w, h: free.h - thickness };
+}
+
+/**
  * Squarified treemap (Bruls, Huizing, van Wijk). Values must be sorted descending; values that are
  * not positive get an empty rectangle. Returns one rectangle per value, in the same order.
  */
@@ -47,37 +85,11 @@ export function squarify(values: readonly number[], rect: Rect): Rect[] {
   const scale = (rect.w * rect.h) / total;
   const areas = positive.map((v) => v * scale);
   const out: Rect[] = [];
-  let { x, y, w, h } = rect;
-  let i = 0;
-  while (i < areas.length) {
-    const side = Math.min(w, h);
-    const first = areas[i] ?? 0;
-    let sum = first;
-    let j = i + 1;
-    for (; j < areas.length; j += 1) {
-      const next = areas[j] ?? 0;
-      if (worst(first, next, sum + next, side) > worst(first, areas[j - 1] ?? first, sum, side)) break;
-      sum += next;
-    }
-    const thickness = sum / side;
-    let offset = 0;
-    for (let k = i; k < j; k += 1) {
-      const length = (areas[k] ?? 0) / thickness;
-      out.push(
-        w >= h
-          ? { x, y: y + offset, w: thickness, h: length }
-          : { x: x + offset, y, w: length, h: thickness },
-      );
-      offset += length;
-    }
-    if (w >= h) {
-      x += thickness;
-      w -= thickness;
-    } else {
-      y += thickness;
-      h -= thickness;
-    }
-    i = j;
+  let free = rect;
+  for (let start = 0; start < areas.length;) {
+    const { end, sum } = rowFrom(areas, start, Math.min(free.w, free.h));
+    free = layRow(areas.slice(start, end), sum, free, out);
+    start = end;
   }
   let cursor = 0;
   return values.map((v) => (v > 0 ? (out[cursor++] ?? empty) : empty));
@@ -85,6 +97,21 @@ export function squarify(values: readonly number[], rect: Rect): Rect[] {
 
 function partitionBytes(partition: PartitionState): number {
   return partition.files.reduce((sum, f) => sum + f[1], 0);
+}
+
+/**
+ * The data files a frame draws: how many, and their bytes. The page states these two from the
+ * picture, so the text beside the bands cannot disagree with them. (`totals.bytes` of a frame is
+ * not used: in published scenarios it is larger than the data files drawn once delete files exist.)
+ */
+export function drawnFiles(partitions: readonly PartitionState[]): { files: number; bytes: number } {
+  let files = 0;
+  let bytes = 0;
+  for (const partition of partitions) {
+    files += partition.files.length;
+    bytes += partitionBytes(partition);
+  }
+  return { files, bytes };
 }
 
 /** Largest partition size in any frame. Fixes the bytes-to-area scale for the whole scenario. */
@@ -110,6 +137,49 @@ export function scaleBytes(scenario: Scenario): number {
   const largest = maxPartitionBytes(scenario);
   const target = scenario.target_file_size_bytes;
   return target > largest && target <= largest * TARGET_FIT ? target : largest;
+}
+
+/** The sparkline is drawn in a box 100 units wide and 32 tall, with the baseline at 30. */
+const SPARK_BASE = 30;
+const SPARK_HEIGHT = 28;
+
+/** What a scenario fixes for every frame of its time-lapse. Computed once per scenario object. */
+export interface ScenarioFacts {
+  /** Bytes that the full band width stands for. */
+  readonly maxBytes: number;
+  /** The most partitions any frame holds, and at least one. */
+  readonly bands: number;
+  /** A maintenance run happens in some frame. */
+  readonly hasMaintenance: boolean;
+  /** Data files per frame as the points of a polyline, and the largest count (at least one). */
+  readonly spark: { readonly points: string; readonly peak: number };
+}
+
+function sparkOf(scenario: Scenario): ScenarioFacts["spark"] {
+  const counts = scenario.frames.map((f) => drawnFiles(f.partitions).files);
+  const peak = Math.max(1, ...counts);
+  const last = Math.max(1, counts.length - 1);
+  const points = counts
+    .map((c, i) => `${((i / last) * 100).toFixed(2)},${(SPARK_BASE - (c / peak) * SPARK_HEIGHT).toFixed(2)}`)
+    .join(" ");
+  return { points, peak };
+}
+
+const FACTS = new WeakMap<Scenario, ScenarioFacts>();
+
+/** The facts of a scenario, from a cache that lives as long as the scenario object does. */
+export function scenarioFacts(scenario: Scenario): ScenarioFacts {
+  let facts = FACTS.get(scenario);
+  if (!facts) {
+    facts = {
+      maxBytes: scaleBytes(scenario),
+      bands: Math.max(1, ...scenario.frames.map((f) => f.partitions.length)),
+      hasMaintenance: scenario.frames.some((f) => f.step.lane === "maintainer"),
+      spark: sparkOf(scenario),
+    };
+    FACTS.set(scenario, facts);
+  }
+  return facts;
 }
 
 /**

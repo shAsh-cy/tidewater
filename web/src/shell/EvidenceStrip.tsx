@@ -1,9 +1,11 @@
 // View 5, the evidence strip shown above every view: a few numbers, each linked to its source file.
 import { readyData, TOP_LEVEL_KINDS, type Dataset, type TopLevelKind } from "../data/dataset";
 import { Tooltip } from "../design/components";
+import { TideGauge, WaveDivider } from "../design/water";
 import { formatDecimal, NOT_AVAILABLE } from "../format/format";
 import type { Metric, Summary } from "../generated/report";
-import { activeData } from "../state/selectors";
+import { healthBrief, healthNote, healthValue } from "../hero/scale";
+import { activeData, finalHealth, heroResource, isUserReport } from "../state/selectors";
 import { useStore } from "../state/store";
 import { undetectedByDecision } from "../teeth/outcome";
 
@@ -138,6 +140,73 @@ function Tile({ label, unit, metric, evidenceUrl, problem, aside }: TileProps) {
   );
 }
 
+const HEALTH_LABEL = "Table health, last frame";
+
+/** The tile while the scenario is loading, or when there is none to read. */
+function AbsentHealth({ loading }: { loading: boolean }) {
+  return (
+    <li className="strip__tile strip__tile--absent">
+      <span className="strip__label">{HEALTH_LABEL}</span>
+      <span className="strip__value strip__value--quiet">{loading ? "loading" : "unavailable"}</span>
+      <span className="strip__source">{loading ? "source not read yet" : "no scenario to read"}</span>
+    </li>
+  );
+}
+
+interface HealthSourceProps {
+  readonly name: string;
+  /** Address of the scenario file, or null for a report the user opened or a file without a path. */
+  readonly href: string | null;
+  readonly file: string | undefined;
+}
+
+function HealthSource({ name, href, file }: HealthSourceProps) {
+  if (href === null || file === undefined) {
+    return (
+      <span className="strip__source">
+        <span className="strip__source-word">your report, </span>
+        {name}
+      </span>
+    );
+  }
+  return (
+    <a className="strip__source" href={href}>
+      <span className="strip__source-word">source: </span>
+      <SourceName file={file} />
+    </a>
+  );
+}
+
+/**
+ * The table-health gauge: the share of bytes in well-sized files in the last frame of the
+ * time-lapse scenario on screen, computed from that scenario file and linked to it.
+ */
+function HealthTile({ evidenceUrl }: { evidenceUrl: string | null }) {
+  const resource = useStore(heroResource);
+  const share = useStore(finalHealth);
+  if (resource === undefined) return <AbsentHealth loading={evidenceUrl !== null} />;
+  if (resource.status !== "ready") return <AbsentHealth loading={resource.status === "loading"} />;
+  const scenario = resource.data;
+  const told = `In the last frame of the ${scenario.name} time-lapse, ${healthValue(share)} ${healthNote(share, scenario.target_file_size_bytes)}.`;
+  const linked = evidenceUrl !== null && resource.path !== undefined;
+  return (
+    <li className="strip__tile strip__tile--gauge">
+      <TideGauge
+        className="strip__gauge"
+        fraction={share}
+        label={HEALTH_LABEL}
+        value={healthValue(share)}
+        note={<Tooltip text={told}>{healthBrief(share)}</Tooltip>}
+      />
+      <HealthSource
+        name={scenario.name}
+        href={linked ? `${evidenceUrl}${resource.path}` : null}
+        file={resource.path?.split("/").at(-1)}
+      />
+    </li>
+  );
+}
+
 function Tiles({ summary, evidenceUrl }: { summary: Summary; evidenceUrl: string | null }) {
   const data = useStore(activeData);
   // The gap between the two numbers of the injected-bug tile is not a list of misses: the rows
@@ -162,12 +231,13 @@ function Tiles({ summary, evidenceUrl }: { summary: Summary; evidenceUrl: string
           />
         );
       })}
+      <HealthTile evidenceUrl={evidenceUrl} />
     </ul>
   );
 }
 
 /** Holds the height of the strip while the summary loads, so the page does not jump when it arrives. */
-function LoadingTiles() {
+function LoadingTiles({ evidenceUrl }: { evidenceUrl: string | null }) {
   return (
     <ul className="strip__tiles" aria-busy="true">
       {STRIP_METRICS.map(([id, label]) => (
@@ -177,6 +247,7 @@ function LoadingTiles() {
           <span className="strip__source">source not read yet</span>
         </li>
       ))}
+      <HealthTile evidenceUrl={evidenceUrl} />
     </ul>
   );
 }
@@ -185,39 +256,49 @@ function Message({ children }: { children: string }) {
   return <p className="strip__message">{children}</p>;
 }
 
-export function EvidenceStrip({ evidenceUrl }: { evidenceUrl: string }) {
+function StripTitle({ user }: { user: boolean }) {
+  return (
+    <h2 className="strip__title">
+      {user ? (
+        <Tooltip text="These numbers are read from the report you opened, not from the published evidence.">
+          Your report
+        </Tooltip>
+      ) : (
+        <Tooltip text="Every number here is read from a generated file. Nothing is typed in by hand.">
+          Evidence
+        </Tooltip>
+      )}
+    </h2>
+  );
+}
+
+/** The tiles, their loading placeholders, or one line saying why there are no totals. */
+function StripBody({ user, evidenceUrl }: { user: boolean; evidenceUrl: string | null }) {
   const summary = useStore((s) => activeData(s).summary);
-  const user = useStore((s) => s.user !== null);
+  if (summary.status === "ready") return <Tiles summary={summary.data} evidenceUrl={evidenceUrl} />;
+  if (summary.status === "loading") return <LoadingTiles evidenceUrl={evidenceUrl} />;
+  if (summary.status === "error") {
+    return <Message>{`The summary could not be read: ${summary.reason}`}</Message>;
+  }
+  return (
+    <Message>
+      {user
+        ? "Your report has no summary document, so there are no totals to show for it."
+        : "No evidence has been generated yet, so there are no numbers to show."}
+    </Message>
+  );
+}
+
+export function EvidenceStrip({ evidenceUrl }: { evidenceUrl: string }) {
+  const user = useStore(isUserReport);
   return (
     <section
       className={user ? "strip strip--user" : "strip"}
       aria-label={user ? "Summary of your report" : "Evidence summary"}
     >
-      <h2 className="strip__title">
-        {user ? (
-          <Tooltip text="These numbers are read from the report you opened, not from the published evidence.">
-            Your report
-          </Tooltip>
-        ) : (
-          <Tooltip text="Every number here is read from a generated file. Nothing is typed in by hand.">
-            Evidence
-          </Tooltip>
-        )}
-      </h2>
-      {summary.status === "ready" ? (
-        <Tiles summary={summary.data} evidenceUrl={user ? null : evidenceUrl} />
-      ) : null}
-      {summary.status === "loading" ? <LoadingTiles /> : null}
-      {summary.status === "error" ? (
-        <Message>{`The summary could not be read: ${summary.reason}`}</Message>
-      ) : null}
-      {summary.status === "missing" ? (
-        <Message>
-          {user
-            ? "Your report has no summary document, so there are no totals to show for it."
-            : "No evidence has been generated yet, so there are no numbers to show."}
-        </Message>
-      ) : null}
+      <WaveDivider drift className="strip__wave" />
+      <StripTitle user={user} />
+      <StripBody user={user} evidenceUrl={user ? null : evidenceUrl} />
     </section>
   );
 }

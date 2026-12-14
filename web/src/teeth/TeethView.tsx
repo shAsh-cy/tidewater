@@ -14,7 +14,7 @@ import { INVARIANT_IDS, invariantIds, invariantLabel } from "../format/invariant
 import { noWidow, plainText } from "../format/prose";
 import type { InvariantId, Mutant, Mutants, Soak } from "../generated/report";
 import { ResourceGate, SectionStatus } from "../shell/ResourceGate";
-import { activeData } from "../state/selectors";
+import { activeData, isUserReport } from "../state/selectors";
 import { useStore } from "../state/store";
 import { controlReading, controlRows, workText, type Control, type ControlRow } from "./control";
 import { outcome, type Outcome } from "./outcome";
@@ -254,6 +254,50 @@ function ControlSection({ control }: { control: Control }) {
   );
 }
 
+/** The counts the sentences above the table state, each counted from the rows. */
+function tally(mutants: Mutants) {
+  const rows = mutants.mutants;
+  const count = (kind: Outcome) => rows.filter((m) => outcome(m) === kind).length;
+  const ranRows = rows.filter((m) => m.status === "ran");
+  return {
+    missed: count("missed"),
+    byDecision: count("by_decision"),
+    notApplicable: count("not_applicable"),
+    ran: rows.length - count("not_applicable"),
+    // A row detected in fewer searches than required is a miss in the list and is still detected
+    // in at least one search, which is what the first sentence counts.
+    detectedOnce: ranRows.filter((m) => m.detected > 0).length,
+    sameSearches: ranRows.every((m) => m.searches === mutants.searches_per_mutant),
+    withOther: rows.filter((m) => (m.other ?? 0) > 0).length,
+  };
+}
+
+type Tally = ReturnType<typeof tally>;
+
+function MutantsSummary({ mutants, counts }: { mutants: Mutants; counts: Tally }) {
+  const searches = formatCount(mutants.searches_per_mutant);
+  return (
+    <>
+      <p className="teeth__summary">
+        <strong>
+          {formatCount(counts.detectedOnce)} of {formatCount(counts.ran)}
+        </strong>{" "}
+        injected bugs that ran were detected in at least one search.{" "}
+        {counts.sameSearches
+          ? `Each ran ${searches} independent searches`
+          : `Each was set to run ${searches} independent searches, and the rows give the number each ran,`}{" "}
+        with a budget of {formatCount(mutants.budget_steps)} steps.
+      </p>
+      <ul className="teeth__counts" aria-label="Rows by outcome">
+        <li>{plural(counts.missed, "miss", "misses")} (detected in fewer searches than required)</li>
+        <li>{formatCount(counts.byDecision)} left undetected by a recorded decision</li>
+        <li>{formatCount(counts.notApplicable)} not applicable, left out of the count</li>
+        <li>{formatCount(counts.withOther)} with other violations</li>
+      </ul>
+    </>
+  );
+}
+
 function MutantsReady({ mutants }: { mutants: Mutants }) {
   if (mutants.mutants.length === 0) {
     return (
@@ -265,40 +309,18 @@ function MutantsReady({ mutants }: { mutants: Mutants }) {
       </StatePanel>
     );
   }
-  const count = (kind: Outcome) => mutants.mutants.filter((m) => outcome(m) === kind).length;
-  const ran = mutants.mutants.length - count("not_applicable");
-  // Counted from the rows as the sentence says it: a row detected in fewer searches than required
-  // is a miss in the list below and is still detected in at least one search.
-  const detectedOnce = mutants.mutants.filter((m) => m.status === "ran" && m.detected > 0).length;
-  const ranRows = mutants.mutants.filter((m) => m.status === "ran");
-  const sameSearches = ranRows.every((m) => m.searches === mutants.searches_per_mutant);
-  const withOther = mutants.mutants.filter((m) => (m.other ?? 0) > 0).length;
+  const counts = tally(mutants);
   const sorted = [...mutants.mutants].sort(
     (a, b) => OUTCOME_ORDER.indexOf(outcome(a)) - OUTCOME_ORDER.indexOf(outcome(b)),
   );
   return (
     <>
-      <p className="teeth__summary">
-        <strong>
-          {formatCount(detectedOnce)} of {formatCount(ran)}
-        </strong>{" "}
-        injected bugs that ran were detected in at least one search.{" "}
-        {sameSearches
-          ? `Each ran ${formatCount(mutants.searches_per_mutant)} independent searches`
-          : `Each was set to run ${formatCount(mutants.searches_per_mutant)} independent searches, and the rows give the number each ran,`}{" "}
-        with a budget of {formatCount(mutants.budget_steps)} steps.
-      </p>
-      <ul className="teeth__counts" aria-label="Rows by outcome">
-        <li>{plural(count("missed"), "miss", "misses")} (detected in fewer searches than required)</li>
-        <li>{formatCount(count("by_decision"))} left undetected by a recorded decision</li>
-        <li>{formatCount(count("not_applicable"))} not applicable, left out of the count</li>
-        <li>{formatCount(withOther)} with other violations</li>
-      </ul>
+      <MutantsSummary mutants={mutants} counts={counts} />
       <MarksKey />
       <DataTable
         note={decisionNote}
         rowClass={(m) => `teeth__row--${outcome(m)}`}
-        caption={`Injected bugs, measured: ${plural(mutants.mutants.length, "row")} (${formatCount(ran)} ran, ${formatCount(count("not_applicable"))} not applicable). Order: misses, detected, undetected by decision, not applicable.`}
+        caption={`Injected bugs, measured: ${plural(mutants.mutants.length, "row")} (${formatCount(counts.ran)} ran, ${formatCount(counts.notApplicable)} not applicable). Order: misses, detected, undetected by decision, not applicable.`}
         columns={COLUMNS}
         rows={sorted}
         rowKey={(m) => m.id}
@@ -353,7 +375,7 @@ function SoakStats({ soak }: { soak: Soak }) {
 export default function TeethView() {
   const mutants = useStore((s) => activeData(s).mutants);
   const soak = useStore((s) => activeData(s).soak);
-  const soakOnly = useStore((s) => s.user !== null) && mutants.status !== "ready" && soak.status === "ready";
+  const soakOnly = useStore(isUserReport) && mutants.status !== "ready" && soak.status === "ready";
   return (
     <section className="teeth" aria-labelledby="teeth-title">
       <h2 id="teeth-title">Injected bugs</h2>

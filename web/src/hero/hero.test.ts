@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { palettes } from "../design/tokens";
+import { palettes, sedimentGrain, sedimentInk } from "../design/tokens";
 import type { FileBox, PartitionState } from "../generated/report";
 import { selectScenario, setScenario } from "../state/actions";
+import { heroChanged } from "../state/selectors";
 import { createStore, initialState, type AppState } from "../state/store";
 import { fixture } from "../testing/harness";
 import { recordingContext } from "../testing/setup";
@@ -15,10 +16,11 @@ import {
   MAX_BAND_HEIGHT,
   maxPartitionBytes,
   scaleBytes,
+  scenarioFacts,
   squarify,
   type Rect,
 } from "./layout";
-import { FRAME_INTERVAL_MS, Player } from "./Player";
+import { FRAME_INTERVAL_MS, frameAlignedTimers, Player } from "./Player";
 import { SIZE_CLASSES, sizeClass, sizeColor } from "./scale";
 import { TimelapseRenderer, type Scene } from "./TimelapseRenderer";
 
@@ -31,6 +33,7 @@ describe("squarify", () => {
     const values = [6, 6, 4, 3, 2, 2, 1];
     const rects = squarify(values, box);
     const total = values.reduce((a, b) => a + b, 0);
+    expect(rects).toHaveLength(values.length);
     rects.forEach((r, i) => {
       expect(area(r)).toBeCloseTo((area(box) * (values[i] ?? 0)) / total, 6);
       expect(r.x).toBeGreaterThanOrEqual(box.x - 1e-9);
@@ -51,6 +54,7 @@ describe("squarify", () => {
 
   it("does not overlap rectangles", () => {
     const rects = squarify([9, 7, 5, 5, 3, 2, 1, 1], box);
+    expect(rects).toHaveLength(8);
     rects.forEach((a, i) => {
       for (const b of rects.slice(i + 1)) {
         const overlapW = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
@@ -151,6 +155,7 @@ describe("changedPartitions", () => {
   });
 
   it("names exactly the partitions whose files differ from the frame before", () => {
+    expect(scenario.frames).toHaveLength(61);
     scenario.frames.forEach((frame, index) => {
       if (index === 0) return;
       const before = new Map(scenario.frames[index - 1]?.partitions.map((p) => [p.partition, p.files]));
@@ -172,6 +177,70 @@ describe("changedPartitions", () => {
 
   it("returns nothing for a frame that does not exist", () => {
     expect(changedPartitions(scenario, 10_000)).toEqual([]);
+  });
+});
+
+describe("scenarioFacts", () => {
+  const scenario = fixture("scenarios/fragment-and-heal.json", "scenario");
+
+  it("states what the scenario fixes for every frame", () => {
+    const facts = scenarioFacts(scenario);
+    expect(facts.maxBytes).toBe(scaleBytes(scenario));
+    expect(facts.bands).toBe(Math.max(...scenario.frames.map((f) => f.partitions.length)));
+    expect(facts.hasMaintenance).toBe(true);
+    const counts = scenario.frames.map((f) => f.partitions.reduce((sum, p) => sum + p.files.length, 0));
+    expect(facts.spark.peak).toBe(Math.max(...counts));
+    const points = facts.spark.points.split(" ");
+    expect(points).toHaveLength(scenario.frames.length);
+    expect(points[0]?.startsWith("0.00,")).toBe(true);
+    expect(points.at(-1)?.startsWith("100.00,")).toBe(true);
+    // The frame with the most files touches the top of the drawing, two units under its edge.
+    expect(points[counts.indexOf(facts.spark.peak)]?.endsWith(",2.00")).toBe(true);
+  });
+
+  it("computes them once per scenario object", () => {
+    expect(scenarioFacts(scenario)).toBe(scenarioFacts(scenario));
+    const copy = { ...scenario };
+    expect(scenarioFacts(copy)).not.toBe(scenarioFacts(scenario));
+    expect(scenarioFacts(copy)).toEqual(scenarioFacts(scenario));
+  });
+
+  it("gives a scenario without frames one band, no maintenance and a flat line", () => {
+    expect(scenarioFacts({ ...scenario, frames: [] })).toEqual({
+      maxBytes: 0,
+      bands: 1,
+      hasMaintenance: false,
+      spark: { points: "", peak: 1 },
+    });
+  });
+});
+
+describe("heroChanged", () => {
+  const scenario = fixture("scenarios/fragment-and-heal.json", "scenario");
+
+  function stateAt(frame: number): AppState {
+    const store = createStore<AppState>(initialState);
+    store.update(setScenario("fragment-and-heal", ready(scenario, "scenarios/fragment-and-heal.json")));
+    const state = store.getSnapshot();
+    return { ...state, hero: { ...state.hero, frame } };
+  }
+
+  it("names the partitions the frame on screen changed, as the layout module computes them", () => {
+    expect(scenario.frames.length).toBeGreaterThan(5);
+    for (const frame of [0, 1, 5, scenario.frames.length - 1]) {
+      expect(heroChanged(stateAt(frame))).toEqual(changedPartitions(scenario, frame));
+    }
+  });
+
+  it("returns the same list for the same scenario and frame, so a reader is not told it changed", () => {
+    const first = heroChanged(stateAt(3));
+    expect(heroChanged(stateAt(3))).toBe(first);
+    expect(heroChanged(stateAt(4))).not.toBe(first);
+  });
+
+  it("is empty, and the same empty list, without a scenario", () => {
+    expect(heroChanged(initialState)).toEqual([]);
+    expect(heroChanged(initialState)).toBe(heroChanged(initialState));
   });
 });
 
@@ -228,6 +297,23 @@ describe("TimelapseRenderer", () => {
     return { ctx, first, renderer };
   }
 
+  it("lays a frame out again after a resize, and not for a draw that only changes the hover", () => {
+    const { renderer } = make();
+    renderer.draw(scene());
+    const before = renderer.bandCenter("p=a");
+    renderer.draw(scene({ hoverFileId: 1 }));
+    expect(renderer.bandCenter("p=a")).toEqual(before);
+    renderer.resize(800 + BAND_GUTTER, 132, 2);
+    renderer.draw(scene());
+    expect(renderer.bandCenter("p=a")?.x).toBeCloseTo(BAND_GUTTER + 400);
+    expect(renderer.bandCenter("p=a")?.x).not.toBe(before?.x);
+    // Other partitions, or another scale, are another layout.
+    renderer.draw(scene({ partitions: partitions.slice(0, 1) }));
+    expect(renderer.bandCenter("p=b")).toBeNull();
+    renderer.draw(scene({ maxBytes: 80 * MB }));
+    expect(renderer.bandCenter("p=b")).not.toBeNull();
+  });
+
   it("draws a band background and one rectangle per file", () => {
     const { ctx, renderer } = make();
     renderer.draw(scene());
@@ -247,21 +333,65 @@ describe("TimelapseRenderer", () => {
     ]);
   });
 
-  it("hatches files with deleted rows and outlines the focused band", () => {
+  it("draws the delete burden as sediment and outlines the focused band", () => {
     const { ctx, renderer } = make();
+    const styles: string[] = [];
+    ctx.stroke.mockImplementation(() => {
+      styles.push(ctx.strokeStyle);
+    });
     renderer.draw(scene());
-    expect(ctx.clip).toHaveBeenCalledTimes(1);
-    const hatchClip = ctx.rect.mock.calls[0] as number[];
+    // Two strokes of grains, one shifted against the other, then the line at the top of the share.
+    expect(ctx.stroke).toHaveBeenCalledTimes(3);
+    expect(ctx.setLineDash.mock.calls).toEqual([[[2, 2]], [[]]]);
     const file2 = 40;
-    expect(hatchClip[3]).toBeCloseTo((file2 - 1) * 0.5, 1);
+    const line = ctx.moveTo.mock.calls.at(-1) as number[];
+    // File 2 has half of its rows deleted, so the line sits at half of its height.
+    expect(line[1]).toBeCloseTo(0.5 + (file2 - 1) * 0.5 + 0.5, 1);
+    const rows = ctx.moveTo.mock.calls.slice(0, -1).map((call) => call[1] as number);
+    expect(rows.length).toBeGreaterThan(3);
+    for (const y of rows) {
+      expect(y).toBeGreaterThan(line[1] ?? 0);
+      expect(y).toBeLessThan(file2);
+    }
+    const fill = sizeColor(palettes.light, sizeClass(30 * MB, 32 * MB));
+    expect(styles).toEqual([
+      sedimentGrain(palettes.light, fill),
+      sedimentGrain(palettes.light, fill),
+      sedimentInk(palettes.light, fill),
+    ]);
     expect(ctx.strokeRect).toHaveBeenCalledTimes(1);
   });
 
-  it("skips the hatch on slivers", () => {
+  it("draws the sediment of a muted band in the quieter grain", () => {
+    const { ctx, renderer } = make();
+    const styles: string[] = [];
+    ctx.stroke.mockImplementation(() => {
+      styles.push(ctx.strokeStyle);
+    });
+    renderer.draw(scene({ focus: "p=b" }));
+    const fill = palettes.light.sizeNearMuted;
+    expect(styles[0]).toBe(sedimentGrain(palettes.light, fill, true));
+    expect(styles[0]).not.toBe(sedimentGrain(palettes.light, fill, false));
+    renderer.draw(scene({ focus: "p=b" }));
+    expect(styles[3]).toBe(styles[0]);
+  });
+
+  it("skips the texture on slivers", () => {
     const { ctx, renderer } = make();
     const sliver: FileBox = [9, 1, 10, 5, 1];
     renderer.draw(scene({ partitions: [{ partition: "p=a", files: [sliver] }], maxBytes: 4000 }));
-    expect(ctx.clip).not.toHaveBeenCalled();
+    expect(ctx.stroke).not.toHaveBeenCalled();
+  });
+
+  it("gives the center of a band and the reach of a ripple that covers it", () => {
+    const { renderer } = make();
+    renderer.draw(scene());
+    expect(renderer.bandCenter("p=b")).toEqual({
+      x: BAND_GUTTER + 200,
+      y: 40 + BAND_GAP + 20,
+      size: Math.hypot(400, 40),
+    });
+    expect(renderer.bandCenter("p=z")).toBeNull();
   });
 
   it("outlines the hovered file and draws no focus outline without a focus", () => {
@@ -334,5 +464,55 @@ describe("Player", () => {
     expect(timers.clearInterval).toHaveBeenCalledTimes(1);
     detach();
     expect(timers.clearInterval).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("frameAlignedTimers", () => {
+  function setup() {
+    let interval: (() => void) | null = null;
+    const frames: (() => void)[] = [];
+    const win = {
+      setInterval: vi.fn((fn: () => void) => {
+        interval = fn;
+        return 3;
+      }),
+      clearInterval: vi.fn(),
+      requestAnimationFrame: vi.fn((fn: () => void) => frames.push(fn)),
+    };
+    const timers = frameAlignedTimers(win);
+    return { win, timers, fire: () => interval?.(), frame: () => frames.shift()?.() };
+  }
+
+  it("runs the callback at the next animation frame after the interval fires", () => {
+    const { win, timers, fire, frame } = setup();
+    const callback = vi.fn();
+    expect(timers.setInterval(callback, 600)).toBe(3);
+    expect(win.setInterval).toHaveBeenCalledWith(expect.any(Function), 600);
+    fire();
+    expect(callback).not.toHaveBeenCalled();
+    frame();
+    expect(callback).toHaveBeenCalledTimes(1);
+    fire();
+    frame();
+    expect(callback).toHaveBeenCalledTimes(2);
+  });
+
+  it("lets one callback wait at most, so a tab that was hidden runs no burst of steps", () => {
+    const { win, timers, fire, frame } = setup();
+    const callback = vi.fn();
+    timers.setInterval(callback, 600);
+    fire();
+    fire();
+    fire();
+    expect(win.requestAnimationFrame).toHaveBeenCalledTimes(1);
+    frame();
+    frame();
+    expect(callback).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears the interval of the window", () => {
+    const { win, timers } = setup();
+    timers.clearInterval(3);
+    expect(win.clearInterval).toHaveBeenCalledWith(3);
   });
 });

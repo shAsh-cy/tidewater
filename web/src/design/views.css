@@ -268,11 +268,24 @@ a.strip__source {
   grid-template-columns: fit-content(34%) minmax(0, 1fr);
   gap: var(--tw-space-2);
   grid-template-rows: 14px minmax(0, 1fr);
-  height: min(calc(var(--hero-bands-height) + 22px), clamp(240px, calc(100dvh - 478px), 682px));
+  /* What stands above and below the picture on the first screen: header, strip, tabs, title,
+     narration, controls and legend, and a notice or the banner of an opened report when shown. */
+  height: min(
+    calc(var(--hero-bands-height) + 22px),
+    clamp(150px, calc(100dvh - 512px - var(--hero-notice, 0px) - var(--hero-banner, 0px)), 682px)
+  );
   padding: var(--tw-space-2);
   border: 1px solid var(--tw-border);
   border-radius: 8px;
   background: var(--tw-surface);
+}
+
+.hero:has(.hero__notice) {
+  --hero-notice: 44px;
+}
+
+.app:has(.app__user) {
+  --hero-banner: 58px;
 }
 
 .hero__picture[data-bands="1"] {
@@ -635,15 +648,6 @@ a.strip__source {
   border: 0;
   border-radius: 0;
   background: var(--tw-accent);
-}
-
-.hero__swatch--hatch {
-  background: repeating-linear-gradient(
-    135deg,
-    var(--tw-size-small) 0 2px,
-    var(--tw-size-small) 2px 4px,
-    var(--tw-hatch-on-small) 4px 5px
-  );
 }
 
 @media (max-width: 900px) {
@@ -1822,10 +1826,6 @@ a.strip__source {
     font-size: var(--tw-font-xs);
     line-height: var(--tw-line-xs);
   }
-
-  .hero__scale-full {
-    display: none;
-  }
 }
 
 /* An observed violation did not repeat: marked more than a non-result, less than a finding. */
@@ -2224,4 +2224,226 @@ a.strip__source {
   border: 1px solid var(--tw-warning);
   border-radius: 6px;
   overflow-wrap: anywhere;
+}
+
+/* Tidewater theme (docs/design/THEME.md). The motifs are in components.css; this places them. */
+
+/* The small heading of the strip stays in the text face; the display face is for titles. */
+.strip__title {
+  font-family: "Inter Variable", system-ui, sans-serif;
+}
+
+/* The evidence strip has a wave for its top edge. The wave is outside the grid of the strip. */
+.strip {
+  position: relative;
+  border-top-color: transparent;
+}
+
+.strip__wave {
+  position: absolute;
+  top: -5px;
+  left: 8px;
+  right: 8px;
+}
+
+.strip__wave .tw-wave__line {
+  background-color: var(--tw-accent);
+  opacity: 0.7;
+}
+
+.strip__tiles {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+/* Table health in the strip: the glass, then label, value and what the value is a share of. */
+.strip__tile--gauge {
+  align-content: start;
+}
+
+.strip__gauge {
+  gap: var(--tw-space-2);
+}
+
+/* Both gauges sit at the right edge of the page, so their tooltips open leftward. */
+.hero__gauge .tw-tooltip__bubble,
+.strip__gauge .tw-tooltip__bubble {
+  left: auto;
+  right: 0;
+}
+
+@media (max-width: 900px) {
+  .strip__tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .strip__tiles {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  /* A row of its own for table health would push the first data of a view off the first screen
+     of a phone. So here it sits in the title row of the strip, short: the glass, the label and the
+     value. What the value is a share of, and the source, are in the panel of the time-lapse. */
+  .strip .strip__tile--gauge {
+    position: absolute;
+    top: 6px;
+    right: var(--tw-space-3);
+    display: flex;
+    align-items: center;
+    padding: 0;
+    border: 0;
+  }
+
+  .strip__tile--gauge > .strip__source,
+  .strip__gauge .tw-gauge__note {
+    display: none;
+  }
+
+  .strip__gauge .tw-gauge__text {
+    flex-wrap: nowrap;
+  }
+
+  .strip__gauge .tw-gauge__glass {
+    width: 10px;
+    height: 16px;
+  }
+
+  .strip .strip__gauge .tw-gauge__label {
+    flex-basis: auto;
+    font-size: 11px;
+    line-height: 16px;
+    white-space: nowrap;
+  }
+
+  .strip__gauge .tw-gauge__value {
+    font-size: var(--tw-font-sm);
+    line-height: 16px;
+  }
+}
+
+/* The footer has a wave for its top edge. */
+.app__footer {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.app__footer > .tw-wave {
+  margin-bottom: var(--tw-space-2);
+}
+
+/* Table health sits beside the data size in the side panel of the time-lapse: the glass, the
+   label, and the value with what it is a share of on one line. */
+.hero__sofar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--tw-space-3);
+  align-items: start;
+}
+
+.hero__stats--one {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.hero__gauge {
+  gap: var(--tw-space-2);
+}
+
+/* The glass and its text are as tall as the stat beside them, and the value is set like one. */
+.hero__gauge .tw-gauge__glass {
+  width: 16px;
+  height: 36px;
+}
+
+.hero__gauge .tw-gauge__value {
+  font-size: var(--tw-font-md);
+  line-height: var(--tw-line-sm);
+}
+
+/* The sparkline gives 8 px back to the panel, which is the tallest thing on the first screen. */
+.hero__spark svg {
+  height: 28px;
+}
+
+.hero__gauge .tw-gauge__text,
+.strip__gauge .tw-gauge__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--tw-space-1);
+}
+
+.hero__gauge .tw-gauge__label,
+.strip__gauge .tw-gauge__label {
+  flex-basis: 100%;
+}
+
+/* The overlay the compaction ripple is drawn in. It takes no pointer events and clips the ring. */
+.hero__ripples {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--tw-text);
+}
+
+/* The tide timeline behind the frame slider. The drawing is stretched to the track, so every
+   stroke keeps its width. */
+.tide * {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.tide__base {
+  stroke: var(--tw-border);
+  stroke-width: 1px;
+}
+
+.tide__swell {
+  stroke: var(--tw-accent);
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+}
+
+.tide__tick {
+  stroke: var(--tw-border-strong);
+  stroke-width: 1px;
+}
+
+.tide__tick--low {
+  stroke: var(--tw-text);
+  stroke-width: 2px;
+}
+
+/* Legend swatches for the texture and for the two marks of the timeline. */
+.hero__swatch--sediment {
+  background:
+    linear-gradient(var(--tw-sediment-line), var(--tw-sediment-line)) 0 0 / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, var(--tw-sediment-grain) 0 2px, transparent 2px 4px) 0 3px / 100% 1px
+      no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 2px, var(--tw-sediment-grain) 2px 4px) 0 6px / 100% 1px
+      no-repeat,
+    repeating-linear-gradient(90deg, var(--tw-sediment-grain) 0 2px, transparent 2px 4px) 0 9px / 100% 1px
+      no-repeat,
+    var(--tw-size-small);
+}
+
+.hero__swatch--swell {
+  height: 2px;
+  border: 0;
+  border-radius: 1px;
+  background: var(--tw-accent);
+}
+
+.hero__swatch--low {
+  width: 2px;
+  height: 10px;
+  border: 0;
+  border-radius: 0;
+  background: var(--tw-text);
+}
+
+/* A missed injected bug is marked on the row as well as by its pill. */
+.tw-table tbody tr.teeth__row--missed > :first-child {
+  box-shadow: inset 3px 0 0 var(--tw-critical);
 }

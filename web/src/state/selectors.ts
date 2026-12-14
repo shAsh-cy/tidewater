@@ -1,5 +1,7 @@
 // Derived reads of the state. Each returns a primitive or a reference already held in the state.
 import { playbackKey, readyData, type Dataset, type Resource } from "../data/dataset";
+import { changedPartitions } from "../hero/layout";
+import { wellSizedShare } from "../hero/scale";
 import { explainingSteps } from "../matrix/explain";
 import type { Cell, Frame, Playback, Scenario } from "../generated/report";
 import type { AppState } from "./store";
@@ -22,6 +24,38 @@ export function heroScenario(state: AppState): Scenario | null {
 
 export function heroFrame(state: AppState): Frame | null {
   return heroScenario(state)?.frames[state.hero.frame] ?? null;
+}
+
+function health(scenario: Scenario | null, frame: Frame | null | undefined): number | null {
+  return scenario && frame ? wellSizedShare(frame.partitions, scenario.target_file_size_bytes) : null;
+}
+
+/** Table health at the frame on screen: the share of bytes in well-sized files, or null. */
+export function heroHealth(state: AppState): number | null {
+  return health(heroScenario(state), heroFrame(state));
+}
+
+/** Table health at the last frame of the scenario on screen, which is what the evidence strip shows. */
+export function finalHealth(state: AppState): number | null {
+  const scenario = heroScenario(state);
+  return health(scenario, scenario?.frames.at(-1));
+}
+
+const NO_PARTITIONS: readonly string[] = [];
+let changedFor: { scenario: Scenario; frame: number; names: readonly string[] } | null = null;
+
+/**
+ * Names of the partitions the frame on screen changed. The list is kept for the last scenario and
+ * frame asked for, so every reader of one frame gets the same list and it is computed once.
+ */
+export function heroChanged(state: AppState): readonly string[] {
+  const scenario = heroScenario(state);
+  if (!scenario) return NO_PARTITIONS;
+  const frame = state.hero.frame;
+  if (changedFor?.scenario !== scenario || changedFor.frame !== frame) {
+    changedFor = { scenario, frame, names: changedPartitions(scenario, frame) };
+  }
+  return changedFor.names;
 }
 
 /** The highlighted partition: the user's pick, else the scenario's focus, else the first band. */

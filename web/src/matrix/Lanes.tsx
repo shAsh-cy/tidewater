@@ -56,70 +56,107 @@ interface LanesProps {
   readonly onSelect: (stepIndex: number) => void;
 }
 
+interface StepColumnProps {
+  readonly step: Step;
+  /** Place of the step in the list, counted from 0. */
+  readonly place: number;
+  readonly pressed: boolean;
+  readonly onSelect: (stepIndex: number) => void;
+}
+
+/** One step: a button holding one cell per lane, the marker in the lane of the step, and its number. */
+function StepColumn({ step, place, pressed, onSelect }: StepColumnProps) {
+  const sentence = narrate(step);
+  return (
+    <li className="lanes__col">
+      <button
+        type="button"
+        className="lanes__step"
+        aria-pressed={pressed}
+        aria-label={`Step ${place + 1}, ${step.lane}: ${sentence}`}
+        title={sentence}
+        onClick={() => {
+          onSelect(step.index);
+        }}
+      >
+        {LANES.map((lane) => (
+          <span key={lane} className="lanes__cell">
+            {lane === step.lane ? <Marker kind={markerKind(step)} /> : null}
+          </span>
+        ))}
+        <span className="lanes__tick">{place + 1}</span>
+      </button>
+    </li>
+  );
+}
+
+function LaneLabels() {
+  return (
+    <div className="lanes__labels" aria-hidden="true">
+      {LANES.map((lane) => (
+        <span key={lane}>{lane}</span>
+      ))}
+      <span className="lanes__axis-title">step</span>
+    </div>
+  );
+}
+
+function ScrollHint({ count }: { count: number }) {
+  if (count <= STEPS_THAT_FIT) return null;
+  return (
+    <p className="lanes__hint" data-scroll-note="">
+      {count} steps. If they do not all fit, the lanes scroll sideways and follow the selected step.
+    </p>
+  );
+}
+
+function LanesLegend() {
+  return (
+    <ul className="lanes__legend">
+      {LEGEND.map(([kind, label]) => (
+        <li key={kind}>
+          <Marker kind={kind} />
+          {label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Lanes({ steps, selected, onSelect }: LanesProps) {
   const position = Math.max(
     0,
     steps.findIndex((s) => s.index === selected),
   );
+  // Keeps the selected step in view when there are more steps than fit the width.
+  const follow = (element: HTMLDivElement | null) => {
+    if (!element) return;
+    element.scrollLeft = ((position + 0.5) / steps.length) * element.scrollWidth - element.clientWidth / 2;
+  };
   return (
     <div className="lanes">
-      <div className="lanes__labels" aria-hidden="true">
-        {LANES.map((lane) => (
-          <span key={lane}>{lane}</span>
-        ))}
-        <span className="lanes__axis-title">step</span>
-      </div>
+      <LaneLabels />
       <div
         className="lanes__scroll"
         data-scroll-region=""
         role="group"
         aria-label="Steps by lane. The step list below has the same content as text."
-        ref={(element) => {
-          // Keeps the selected step in view when there are more steps than fit the width.
-          if (element) {
-            element.scrollLeft =
-              ((position + 0.5) / steps.length) * element.scrollWidth - element.clientWidth / 2;
-          }
-        }}
+        ref={follow}
       >
         <ol className="lanes__track">
           {steps.map((step, place) => (
-            <li key={step.index} className="lanes__col">
-              <button
-                type="button"
-                className="lanes__step"
-                aria-pressed={step.index === selected}
-                aria-label={`Step ${place + 1}, ${step.lane}: ${narrate(step)}`}
-                title={narrate(step)}
-                onClick={() => {
-                  onSelect(step.index);
-                }}
-              >
-                {LANES.map((lane) => (
-                  <span key={lane} className="lanes__cell">
-                    {lane === step.lane ? <Marker kind={markerKind(step)} /> : null}
-                  </span>
-                ))}
-                <span className="lanes__tick">{place + 1}</span>
-              </button>
-            </li>
+            <StepColumn
+              key={step.index}
+              step={step}
+              place={place}
+              pressed={step.index === selected}
+              onSelect={onSelect}
+            />
           ))}
         </ol>
       </div>
-      {steps.length > STEPS_THAT_FIT ? (
-        <p className="lanes__hint" data-scroll-note="">
-          {steps.length} steps. If they do not all fit, the lanes scroll sideways and follow the selected
-          step.
-        </p>
-      ) : null}
-      <ul className="lanes__legend">
-        {LEGEND.map(([kind, label]) => (
-          <li key={kind}>
-            <Marker kind={kind} />
-            {label}
-          </li>
-        ))}
-      </ul>
+      <ScrollHint count={steps.length} />
+      <LanesLegend />
     </div>
   );
 }

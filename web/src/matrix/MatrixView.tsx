@@ -1,5 +1,4 @@
 // View 2, the conformance matrix: scenarios by engines, each cell opening its playback.
-import { useMemo } from "react";
 import { useController } from "../app/controller";
 import { playbackKey, readyData, type CellRef } from "../data/dataset";
 import { Badge, DataTable, Lede, StatePanel, type Column } from "../design/components";
@@ -8,7 +7,7 @@ import { plural } from "../format/format";
 import { sentences } from "../format/prose";
 import type { Cell, Matrix, Playback, Tier } from "../generated/report";
 import { ResourceGate } from "../shell/ResourceGate";
-import { activeData } from "../state/selectors";
+import { activeData, isUserReport } from "../state/selectors";
 import { useStore } from "../state/store";
 import { PlaybackPanel } from "./PlaybackPanel";
 import {
@@ -29,6 +28,7 @@ function CellButton({ cell, open, showTier }: { cell: Cell; open: boolean; showT
     <button
       type="button"
       className={`matrix__cell matrix__cell--${cell.status}`}
+      data-ripple=""
       aria-expanded={open}
       aria-label={`${cell.engine} on ${cell.scenario}, ${cell.tier} tier: ${statusLabel(cell)}. Show details.`}
       title={cell.reason}
@@ -74,46 +74,93 @@ function TierNote({ matrix }: { matrix: Matrix }) {
   );
 }
 
-function MatrixTable({ matrix }: { matrix: Matrix }) {
+type Engine = Matrix["engines"][number];
+
+function ScenarioCell({ row }: { row: ScenarioRow }) {
+  return (
+    <>
+      <span className="matrix__scenario">{row.name}</span>
+      {row.description ? <span className="matrix__description">{row.description}</span> : null}
+    </>
+  );
+}
+
+/** The cells of one engine and scenario: one button each, or a note that there is none. */
+function EngineCells({ matrix, engine, scenario }: { matrix: Matrix; engine: string; scenario: string }) {
   const open = useStore((s) => s.matrix.cell);
   const openKey = open ? playbackKey(open) : null;
-  const columns = useMemo<Column<ScenarioRow>[]>(() => {
-    const cellsFor = (engine: string, scenario: string) =>
-      matrix.cells.filter((c) => c.engine === engine && c.scenario === scenario);
-    const mixesTiers = (scenario: string) =>
-      new Set(matrix.cells.filter((c) => c.scenario === scenario).map((c) => c.tier)).size > 1;
-    return [
-      {
-        key: "scenario",
-        header: "Scenario",
-        rowHeader: true,
-        cell: (row) => (
-          <>
-            <span className="matrix__scenario">{row.name}</span>
-            {row.description ? <span className="matrix__description">{row.description}</span> : null}
-          </>
-        ),
-      },
-      ...matrix.engines.map((engine) => ({
-        key: engine.name,
-        // A no-break space keeps the mark of a note on the line of the version.
-        header: `${engine.name} ${engine.version}${engine.note ? "\u00a0*" : ""}`,
-        cardLabel: engine.name,
-        cell: (row: ScenarioRow) => {
-          const cells = cellsFor(engine.name, row.name);
-          if (cells.length === 0) return <span className="tw-muted">no cell</span>;
-          return cells.map((cell) => (
-            <CellButton
-              key={playbackKey(cell)}
-              cell={cell}
-              open={playbackKey(cell) === openKey}
-              showTier={mixesTiers(row.name)}
-            />
-          ));
-        },
-      })),
-    ];
-  }, [matrix, openKey]);
+  const inRow = matrix.cells.filter((c) => c.scenario === scenario);
+  const cells = inRow.filter((c) => c.engine === engine);
+  if (cells.length === 0) return <span className="tw-muted">no cell</span>;
+  const mixesTiers = new Set(inRow.map((c) => c.tier)).size > 1;
+  return cells.map((cell) => (
+    <CellButton
+      key={playbackKey(cell)}
+      cell={cell}
+      open={playbackKey(cell) === openKey}
+      showTier={mixesTiers}
+    />
+  ));
+}
+
+function matrixColumns(matrix: Matrix): Column<ScenarioRow>[] {
+  return [
+    { key: "scenario", header: "Scenario", rowHeader: true, cell: (row) => <ScenarioCell row={row} /> },
+    ...matrix.engines.map((engine) => ({
+      key: engine.name,
+      // A no-break space keeps the mark of a note on the line of the version.
+      header: `${engine.name} ${engine.version}${engine.note ? "\u00a0*" : ""}`,
+      cardLabel: engine.name,
+      cell: (row: ScenarioRow) => <EngineCells matrix={matrix} engine={engine.name} scenario={row.name} />,
+    })),
+  ];
+}
+
+interface LegendItemsProps {
+  readonly cells: Matrix["cells"];
+  /** Each item also says what its status means. The short key above the cards leaves that out. */
+  readonly withMeaning: boolean;
+}
+
+/** One item per status that occurs, in the fixed order, with the number of cells of that status. */
+function LegendItems({ cells, withMeaning }: LegendItemsProps) {
+  const counts = statusCounts(cells);
+  return STATUS_ORDER.filter((status) => counts.has(status)).map((status) => (
+    <li key={status} className={`matrix__legend-item matrix__legend-item--${status}`}>
+      <LegendBadge status={status} />
+      <span>
+        {plural(counts.get(status) ?? 0, "cell")}
+        {withMeaning ? `: ${STATUS_INFO[status].meaning}` : ""}
+      </span>
+    </li>
+  ));
+}
+
+function EngineNotes({ engines }: { engines: readonly Engine[] }) {
+  const noted = engines.filter((engine) => engine.note);
+  if (noted.length === 0) return null;
+  return (
+    <section className="matrix__notes" aria-labelledby="matrix-notes-title">
+      <h3 id="matrix-notes-title">* Notes on engines</h3>
+      <dl>
+        {noted.map((engine) => (
+          <div key={engine.name}>
+            <dt>
+              {engine.name} {engine.version}
+            </dt>
+            <dd>
+              {sentences(engine.note ?? "").map((sentence) => (
+                <p key={sentence}>{sentence}</p>
+              ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function MatrixTable({ matrix }: { matrix: Matrix }) {
   if (matrix.cells.length === 0 || matrix.engines.length === 0 || matrix.scenarios.length === 0) {
     return (
       <StatePanel kind="empty" title="The matrix has no cells">
@@ -124,28 +171,14 @@ function MatrixTable({ matrix }: { matrix: Matrix }) {
       </StatePanel>
     );
   }
-  const counts = statusCounts(matrix.cells);
-  const noted = matrix.engines.filter((engine) => engine.note);
   return (
     <>
       <ul className="matrix__key" aria-hidden="true">
-        {STATUS_ORDER.filter((status) => counts.has(status)).map((status) => (
-          <li key={status} className={`matrix__legend-item matrix__legend-item--${status}`}>
-            <LegendBadge status={status} />
-            <span>{plural(counts.get(status) ?? 0, "cell")}</span>
-          </li>
-        ))}
+        <LegendItems cells={matrix.cells} withMeaning={false} />
         <li>explained under the cards</li>
       </ul>
       <ul className="matrix__legend" aria-label="Cell results, with the number of cells of each">
-        {STATUS_ORDER.filter((status) => counts.has(status)).map((status) => (
-          <li key={status} className={`matrix__legend-item matrix__legend-item--${status}`}>
-            <LegendBadge status={status} />
-            <span>
-              {plural(counts.get(status) ?? 0, "cell")}: {STATUS_INFO[status].meaning}
-            </span>
-          </li>
-        ))}
+        <LegendItems cells={matrix.cells} withMeaning />
       </ul>
       <TierNote matrix={matrix} />
       <p className="matrix__engines">
@@ -154,30 +187,12 @@ function MatrixTable({ matrix }: { matrix: Matrix }) {
       <div className="matrix__table">
         <DataTable
           caption="Rows are scenarios, columns are engines. Choose a cell to open its detail."
-          columns={columns}
+          columns={matrixColumns(matrix)}
           rows={matrix.scenarios}
           rowKey={(row) => row.name}
         />
       </div>
-      {noted.length > 0 ? (
-        <section className="matrix__notes" aria-labelledby="matrix-notes-title">
-          <h3 id="matrix-notes-title">* Notes on engines</h3>
-          <dl>
-            {noted.map((engine) => (
-              <div key={engine.name}>
-                <dt>
-                  {engine.name} {engine.version}
-                </dt>
-                <dd>
-                  {sentences(engine.note ?? "").map((sentence) => (
-                    <p key={sentence}>{sentence}</p>
-                  ))}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      ) : null}
+      <EngineNotes engines={matrix.engines} />
     </>
   );
 }
@@ -215,16 +230,13 @@ function OpenPlayback() {
 export default function MatrixView() {
   const matrix = useStore((s) => activeData(s).matrix);
   const playbackResources = useStore((s) => activeData(s).playbacks);
-  const user = useStore((s) => s.user !== null);
-  const loose = useMemo(
-    () => Object.values(playbackResources).flatMap((r) => readyData(r) ?? []),
-    [playbackResources],
-  );
+  const user = useStore(isUserReport);
+  const loose = Object.values(playbackResources).flatMap((r) => readyData(r) ?? []);
   const onlyPlaybacks = user && matrix.status !== "ready" && loose.length > 0;
   return (
     <section className="matrix" aria-labelledby="matrix-title">
       <h2 id="matrix-title">Conformance matrix</h2>
-      <Lede short="One cell per engine and scenario; the harness checks the invariants after every step of a run.">
+      <Lede short="One cell per engine and scenario. Where it ran, the harness checked the invariants after every step; a cell that did not run says why.">
         One cell per engine and curated scenario. Where the scenario ran, the harness checked the invariants
         after every step; a cell that did not run says why.
       </Lede>

@@ -127,7 +127,7 @@ describe("parseReportFile", () => {
     };
     expect(await parseReportFile(file, validators)).toEqual({
       ok: false,
-      reason: "The file is 20.0 MB; the limit is 20 MB.",
+      reason: "The file is 20 MiB, over the limit of 20 MiB.",
     });
     expect(read).toBe(false);
   });

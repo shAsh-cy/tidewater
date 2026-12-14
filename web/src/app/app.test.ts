@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readyData } from "../data/dataset";
 import { palettes } from "../design/tokens";
+import { faviconHref } from "../design/water";
 import { createStore, initialState, type AppState } from "../state/store";
 import { bundle, fixtureFetch, fixtureText, makeHarness, reportFile, validators } from "../testing/harness";
 import { bootstrap, hashForView, viewFromHash } from "./bootstrap";
@@ -17,6 +18,109 @@ describe("Controller.start", () => {
     for (const kind of ["summary", "matrix", "cost", "mutants", "benchmarks", "soak"] as const) {
       expect(state.evidence[kind].status).toBe("ready");
     }
+  });
+
+  /** A fetch that records each address and answers only when the test lets it. */
+  function heldFetch() {
+    const asked: string[] = [];
+    const waiting: (() => void)[] = [];
+    const serve = fixtureFetch({
+      "scenarios/tidewater-fragment-and-heal.json": fixtureText("scenarios/append-only.json"),
+    });
+    const fetch = (url: string) => {
+      asked.push(url.replace("/evidence/", ""));
+      return new Promise<Awaited<ReturnType<typeof serve>>>((resolve) => {
+        waiting.push(() => {
+          resolve(serve(url));
+        });
+      });
+    };
+    const release = async () => {
+      for (const answer of waiting.splice(0)) answer();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    return { asked, fetch, release };
+  }
+
+  async function heldController(state: Partial<AppState> = {}) {
+    const held = heldFetch();
+    const store = createStore<AppState>({ ...initialState, ...state });
+    const { Controller } = await import("./controller");
+    const controller = new Controller({
+      store,
+      fetch: held.fetch,
+      evidenceUrl: "/evidence/",
+      loadValidators: () => Promise.resolve(validators),
+    });
+    return { ...held, store, controller };
+  }
+
+  it("asks first for the scenario under the name the harness writes, the summary and the matrix", async () => {
+    const { asked, release, store, controller } = await heldController();
+    const done = controller.start();
+    await Promise.resolve();
+    expect([...asked].sort()).toEqual([
+      "matrix.json",
+      "scenarios/tidewater-fragment-and-heal.json",
+      "summary.json",
+    ]);
+    await release();
+    // The other documents follow once the first screen has what it needs.
+    expect([...asked].slice(3).sort()).toEqual(["benchmarks.json", "cost.json", "mutants.json", "soak.json"]);
+    expect(store.getSnapshot().evidence.cost.status).toBe("loading");
+    await release();
+    await done;
+    const { evidence } = store.getSnapshot();
+    for (const kind of ["summary", "matrix", "cost", "mutants", "benchmarks", "soak"] as const) {
+      expect(evidence[kind].status).toBe("ready");
+    }
+    // The file under the harness name was there, so the plain name was never asked for.
+    expect(asked).not.toContain("scenarios/fragment-and-heal.json");
+    expect(evidence.scenarios["fragment-and-heal"]).toMatchObject({
+      status: "ready",
+      path: "scenarios/tidewater-fragment-and-heal.json",
+    });
+  });
+
+  it("asks for the documents of the open view in the first round", async () => {
+    const cost = await heldController({ view: "cost" });
+    void cost.controller.start();
+    await Promise.resolve();
+    expect(cost.asked).toContain("cost.json");
+    expect(cost.asked).toContain("benchmarks.json");
+    expect(cost.asked).not.toContain("mutants.json");
+    const teeth = await heldController({ view: "teeth" });
+    void teeth.controller.start();
+    await Promise.resolve();
+    expect(teeth.asked).toContain("mutants.json");
+    expect(teeth.asked).toContain("soak.json");
+    expect(teeth.asked).not.toContain("cost.json");
+  });
+
+  it("falls back to the plain name of a scenario when the harness name is missing", async () => {
+    const asked: string[] = [];
+    const serve = fixtureFetch();
+    const store = createStore<AppState>(initialState);
+    const { Controller } = await import("./controller");
+    const controller = new Controller({
+      store,
+      fetch: (url) => {
+        asked.push(url.replace("/evidence/", ""));
+        return serve(url);
+      },
+      evidenceUrl: "/evidence/",
+      loadValidators: () => Promise.resolve(validators),
+    });
+    await controller.start();
+    const scenarios = asked.filter((path) => path.startsWith("scenarios/"));
+    expect(scenarios).toEqual([
+      "scenarios/tidewater-fragment-and-heal.json",
+      "scenarios/fragment-and-heal.json",
+    ]);
+    expect(store.getSnapshot().evidence.scenarios["fragment-and-heal"]).toMatchObject({
+      status: "ready",
+      path: "scenarios/fragment-and-heal.json",
+    });
   });
 
   it("reports missing files, whether the host answers 404 or with the page", async () => {
@@ -247,6 +351,13 @@ describe("bootstrap", () => {
     expect(document.documentElement.style.getPropertyValue("--tw-bg")).toBe(palettes.light.bg);
   });
 
+  it("sets the page icon to the mark", () => {
+    boot({});
+    const icon = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    expect(icon?.type).toBe("image/svg+xml");
+    expect(icon?.getAttribute("href")).toBe(faviconHref());
+  });
+
   it("keeps the view and the hash in step", () => {
     window.location.hash = "#/cost";
     const { store, controller } = boot({});
@@ -267,7 +378,10 @@ describe("bootstrap", () => {
       });
       vi.advanceTimersByTime(1300);
       expect(store.getSnapshot().hero.frame).toBe(2);
+      // The page says that the time-lapse is playing, so that decorative loops can rest.
+      expect(document.documentElement.hasAttribute("data-playing")).toBe(true);
       store.update((s) => ({ ...s, hero: { ...s.hero, playing: false } }));
+      expect(document.documentElement.hasAttribute("data-playing")).toBe(false);
       vi.advanceTimersByTime(1300);
       expect(store.getSnapshot().hero.frame).toBe(2);
     } finally {

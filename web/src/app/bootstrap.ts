@@ -1,8 +1,10 @@
 // Wires the page to the things outside React: theme, motion preference, the URL hash, file drops
 // and the playback timer. Called once from main.tsx with the window passed in.
 import type { Validators } from "../data/parse";
+import { installLoopGuard, installRipple } from "../design/motion";
 import { applyTheme } from "../design/tokens";
-import { Player } from "../hero/Player";
+import { faviconHref } from "../design/water";
+import { frameAlignedTimers, Player } from "../hero/Player";
 import { setReducedMotion, setTheme, setView } from "../state/actions";
 import { VIEW_IDS, type AppState, type Store, type ViewId } from "../state/store";
 import { Controller } from "./controller";
@@ -18,7 +20,7 @@ export function hashForView(view: ViewId): string {
 
 export interface BootstrapDeps {
   readonly store: Store<AppState>;
-  readonly window: Window;
+  readonly window: Window & typeof globalThis;
   readonly evidenceUrl: string;
   readonly loadValidators: () => Promise<Validators>;
 }
@@ -35,6 +37,15 @@ function followHash({ store, window: win }: BootstrapDeps): void {
   };
   win.addEventListener("hashchange", read);
   read();
+}
+
+/** The page icon is the mark of the header, drawn from the same lines. */
+function installFavicon(doc: Document): void {
+  const link = doc.createElement("link");
+  link.rel = "icon";
+  link.type = "image/svg+xml";
+  link.href = faviconHref();
+  doc.head.append(link);
 }
 
 function installDropTarget(win: Window, controller: Controller): void {
@@ -66,18 +77,18 @@ export function bootstrap(deps: BootstrapDeps): Controller {
       applied = state.theme;
       applyTheme(win.document.documentElement, state.theme);
     }
+    // Decorative loops rest while the time-lapse plays (design/components.css), so one thing moves.
+    win.document.documentElement.toggleAttribute("data-playing", state.hero.playing);
     const hash = hashForView(state.view);
     if (viewFromHash(win.location.hash) !== state.view) win.history.replaceState(null, "", hash);
   };
   store.subscribe(reflect);
   reflect();
   installDropTarget(win, controller);
-  new Player(store, {
-    setInterval: (callback, ms) => win.setInterval(callback, ms),
-    clearInterval: (handle) => {
-      win.clearInterval(handle as number);
-    },
-  }).attach();
+  installFavicon(win.document);
+  installRipple(win.document, () => !store.getSnapshot().reducedMotion);
+  installLoopGuard(win);
+  new Player(store, frameAlignedTimers(win)).attach();
   void controller.start();
   return controller;
 }

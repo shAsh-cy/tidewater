@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { Resource } from "../data/dataset";
 import { useController } from "../app/controller";
 import { Button, StatePanel } from "../design/components";
+import { WaveDivider } from "../design/water";
 import { isUserReport } from "../state/selectors";
 import { useStore } from "../state/store";
 
@@ -14,34 +15,39 @@ interface ResourceGateProps<T> {
   readonly children: (data: T) => ReactNode;
 }
 
+type Failed = Extract<Resource<unknown>, { status: "error" }>;
+
+/** A file that could not be shown: the reason, its path, and a retry when a retry can help. */
+function ErrorPanel({ resource, what }: { resource: Failed; what: string }) {
+  const controller = useController();
+  return (
+    <StatePanel kind="error" title={`The ${what} could not be shown`}>
+      <p>{resource.reason}</p>
+      <p className="tw-muted">
+        File: <code>{resource.path}</code>
+      </p>
+      {resource.transient ? (
+        <Button
+          onClick={() => {
+            controller.retry();
+          }}
+        >
+          Try again
+        </Button>
+      ) : (
+        <p>
+          The file itself is at fault, so loading it again will not help. Regenerate it with{" "}
+          <code>make report</code>, or open another report file.
+        </p>
+      )}
+    </StatePanel>
+  );
+}
+
 export function ResourceGate<T>({ resource, what, children }: ResourceGateProps<T>) {
   const user = useStore(isUserReport);
-  const controller = useController();
   if (resource?.status === "ready") return <>{children(resource.data)}</>;
-  if (resource?.status === "error") {
-    return (
-      <StatePanel kind="error" title={`The ${what} could not be shown`}>
-        <p>{resource.reason}</p>
-        <p className="tw-muted">
-          File: <code>{resource.path}</code>
-        </p>
-        {resource.transient ? (
-          <Button
-            onClick={() => {
-              controller.retry();
-            }}
-          >
-            Try again
-          </Button>
-        ) : (
-          <p>
-            The file itself is at fault, so loading it again will not help. Regenerate it with{" "}
-            <code>make report</code>, or open another report file.
-          </p>
-        )}
-      </StatePanel>
-    );
-  }
+  if (resource?.status === "error") return <ErrorPanel resource={resource} what={what} />;
   if (user) {
     return (
       <StatePanel kind="empty" title={`Your report has no ${what}`}>
@@ -102,6 +108,7 @@ export function SectionStatus<T>({
     ) : null;
   return (
     <section className={className} aria-labelledby={id}>
+      <WaveDivider />
       <h3 id={id}>{title}</h3>
       {intro ? <p className="tw-muted">{intro}</p> : null}
       {resource.status === "ready" ? children(resource.data) : null}

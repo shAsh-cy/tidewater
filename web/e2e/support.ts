@@ -28,22 +28,53 @@ export async function answer(route: Route, reply: Answer): Promise<void> {
   await route.fulfill({ status: 200, contentType: "application/json", body: reply.body });
 }
 
-/** Serves fixtures for /evidence/. A "*" override applies to every path without its own entry. */
-export async function routeEvidence(page: Page, overrides: Overrides = {}): Promise<void> {
-  await page.route("**/evidence/**", async (route) => {
-    const path = new URL(route.request().url()).pathname.replace(/^.*\/evidence\//, "");
-    const reply = overrides[path] ?? overrides["*"];
-    if (reply !== undefined) {
-      await answer(route, reply);
-      return;
-    }
-    try {
-      await answer(route, { body: fixtureText(path) });
-    } catch {
-      await answer(route, "missing");
-    }
-  });
+/** The viewports the suite uses. The budgets and the fold are stated for the desktop one. */
+export const DESKTOP = { width: 1366, height: 768 } as const;
+export const WIDE = { width: 1440, height: 900 } as const;
+export const PHONE = { width: 390, height: 844 } as const;
+
+/**
+ * The harness writes a scenario as scenarios/tidewater-<name>.json, and the page asks for that
+ * name first. Tests and fixtures name a scenario by its plain name, scenarios/<name>.json.
+ */
+function plainName(path: string): string {
+  return path.replace(/^scenarios\/tidewater-/, "scenarios/");
 }
+
+/**
+ * Answers requests under /evidence/: a path with an override gets it, an override for the plain
+ * name of a scenario covers the name the harness writes, a "*" override covers the paths without
+ * their own entry, and every other request goes to the fallback.
+ */
+export function routeEvidenceFrom(fallback: (route: Route, path: string) => Promise<void>) {
+  return async (page: Page, overrides: Overrides = {}): Promise<void> => {
+    await page.route("**/evidence/**", async (route) => {
+      const path = new URL(route.request().url()).pathname.replace(/^.*\/evidence\//, "");
+      const reply = overrides[path] ?? overrides[plainName(path)] ?? overrides["*"];
+      if (reply === undefined) await fallback(route, path);
+      else await answer(route, reply);
+    });
+  };
+}
+
+function fixtureAnswer(path: string): Answer | undefined {
+  try {
+    return { body: fixtureText(path) };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Serves the sample fixtures for /evidence/, so sample numbers stay inside tests. A sample
+ * scenario is served under the name the harness writes as well as under its plain name.
+ */
+export const routeEvidence = routeEvidenceFrom(async (route, path) => {
+  await answer(route, fixtureAnswer(path) ?? fixtureAnswer(plainName(path)) ?? "missing");
+});
+
+/** Lets the site serve its published evidence, except for the paths an override names. */
+export const routePublished = routeEvidenceFrom((route) => route.continue());
 
 export function json(value: unknown): Answer {
   return { body: JSON.stringify(value) };

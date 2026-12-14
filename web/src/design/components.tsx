@@ -1,7 +1,8 @@
 // The component set: button, toggle, slider, tabs, table, tooltip, badge, and the state panel.
 // Styling is in components.css; nothing here sets inline styles.
-import { Fragment, useId, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { useId, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
+import { StillWater, WaveShimmer } from "./water";
 
 function classes(...names: (string | false | undefined)[]): string {
   return names.filter(Boolean).join(" ");
@@ -14,7 +15,12 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 export function Button({ variant = "default", icon, children, className, ...rest }: ButtonProps) {
   return (
-    <button type="button" {...rest} className={classes("tw-button", `tw-button--${variant}`, className)}>
+    <button
+      type="button"
+      data-ripple=""
+      {...rest}
+      className={classes("tw-button", `tw-button--${variant}`, className)}
+    >
       {icon ? <Icon name={icon} /> : null}
       {children ? <span>{children}</span> : null}
     </button>
@@ -36,6 +42,7 @@ export function Toggle({ label, checked, onChange, icon }: ToggleProps) {
       role="switch"
       aria-checked={checked}
       className="tw-toggle"
+      data-ripple=""
       onClick={() => {
         onChange(!checked);
       }}
@@ -59,6 +66,8 @@ interface SliderProps {
   readonly valueText: string;
   readonly onChange: (value: number) => void;
   readonly hideLabel?: boolean;
+  /** A drawing behind the track, for example the tide timeline. Decoration or a labelled image. */
+  readonly track?: ReactNode;
 }
 
 /** A labelled range input. Arrow keys step it, as with any native range. */
@@ -71,6 +80,7 @@ export function Slider({
   valueText,
   onChange,
   hideLabel = false,
+  track,
 }: SliderProps) {
   const id = useId();
   return (
@@ -78,18 +88,21 @@ export function Slider({
       <label htmlFor={id} className={classes("tw-slider__label", hideLabel && "tw-visually-hidden")}>
         {label}
       </label>
-      <input
-        id={id}
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        aria-valuetext={valueText}
-        onChange={(event) => {
-          onChange(Number(event.currentTarget.value));
-        }}
-      />
+      <span className={classes("tw-slider__track", track !== undefined && "tw-slider__track--drawn")}>
+        {track}
+        <input
+          id={id}
+          type="range"
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          aria-valuetext={valueText}
+          onChange={(event) => {
+            onChange(Number(event.currentTarget.value));
+          }}
+        />
+      </span>
       <output htmlFor={id} className="tw-slider__value">
         {valueText}
       </output>
@@ -127,6 +140,44 @@ const TAB_KEYS: Readonly<Record<string, (index: number, count: number) => number
   End: (_, n) => n - 1,
 };
 
+/** The tab an arrow, Home or End key moves to from the selected one. Undefined for another key. */
+function tabAfterKey<T extends string>(
+  tabs: readonly TabItem<T>[],
+  selected: T,
+  key: string,
+): TabItem<T> | undefined {
+  const move = TAB_KEYS[key];
+  if (!move) return undefined;
+  const current = tabs.findIndex((t) => t.id === selected);
+  return tabs[move(Math.max(0, current), tabs.length)];
+}
+
+interface TabButtonProps {
+  readonly id: string;
+  readonly idPrefix: string;
+  readonly selected: boolean;
+  readonly onSelect: () => void;
+  readonly children: ReactNode;
+}
+
+function TabButton({ id, idPrefix, selected, onSelect, children }: TabButtonProps) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      id={tabId(idPrefix, id)}
+      aria-selected={selected}
+      aria-controls={panelId(idPrefix, id)}
+      tabIndex={selected ? 0 : -1}
+      className="tw-tabs__tab"
+      data-ripple=""
+      onClick={onSelect}
+    >
+      {children}
+    </button>
+  );
+}
+
 /** A tab list with arrow-key movement. Selection follows focus. */
 export function Tabs<T extends string>({
   label,
@@ -137,12 +188,9 @@ export function Tabs<T extends string>({
   size = "md",
 }: TabsProps<T>) {
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const move = TAB_KEYS[event.key];
-    if (!move) return;
-    event.preventDefault();
-    const current = tabs.findIndex((t) => t.id === selected);
-    const next = tabs[move(Math.max(0, current), tabs.length)];
+    const next = tabAfterKey(tabs, selected, event.key);
     if (!next) return;
+    event.preventDefault();
     onSelect(next.id);
     document.getElementById(tabId(idPrefix, next.id))?.focus();
   };
@@ -154,21 +202,17 @@ export function Tabs<T extends string>({
       onKeyDown={onKeyDown}
     >
       {tabs.map((tab) => (
-        <button
+        <TabButton
           key={tab.id}
-          type="button"
-          role="tab"
-          id={tabId(idPrefix, tab.id)}
-          aria-selected={tab.id === selected}
-          aria-controls={panelId(idPrefix, tab.id)}
-          tabIndex={tab.id === selected ? 0 : -1}
-          className="tw-tabs__tab"
-          onClick={() => {
+          id={tab.id}
+          idPrefix={idPrefix}
+          selected={tab.id === selected}
+          onSelect={() => {
             onSelect(tab.id);
           }}
         >
           {tab.label}
-        </button>
+        </TabButton>
       ))}
     </div>
   );
@@ -239,6 +283,73 @@ function folded<R>(column: Column<R>, row: R): boolean {
   return typeof column.detail === "function" ? column.detail(row) : Boolean(column.detail);
 }
 
+function HeadRow<R>({ columns, folds }: { columns: readonly Column<R>[]; folds: boolean }) {
+  return (
+    <tr>
+      {columns.map((column) => (
+        <th key={column.key} scope="col" className={classes(column.numeric && "tw-table__num")}>
+          {column.header}
+        </th>
+      ))}
+      {folds ? <td className="tw-table__more" /> : null}
+    </tr>
+  );
+}
+
+function BodyCell<R>({ column, row }: { column: Column<R>; row: R }) {
+  if (column.rowHeader) {
+    return (
+      <th scope="row">
+        <span className="tw-table__cell">{column.cell(row)}</span>
+      </th>
+    );
+  }
+  return (
+    <td
+      data-label={column.cardLabel ?? column.header}
+      className={classes(column.numeric && "tw-table__num", folded(column, row) && "tw-table__detail")}
+    >
+      <span className="tw-table__cell">{column.cell(row)}</span>
+    </td>
+  );
+}
+
+interface BodyRowProps<R> {
+  readonly columns: readonly Column<R>[];
+  readonly row: R;
+  /** Some column folds on narrow screens, so every row ends with the box that unfolds it. */
+  readonly folds: boolean;
+  readonly note: ReactNode;
+  readonly kind: string | undefined;
+}
+
+/** One row, and under it the line for its note when it has one. */
+function BodyRow<R>({ columns, row, folds, note, kind }: BodyRowProps<R>) {
+  const hasNote = note !== undefined && note !== null && note !== false;
+  return (
+    <>
+      <tr className={classes(hasNote && "tw-table__noted", kind)}>
+        {columns.map((column) => (
+          <BodyCell key={column.key} column={column} row={row} />
+        ))}
+        {folds ? (
+          <td className="tw-table__more">
+            <label>
+              <input type="checkbox" />
+              <span>Show all values</span>
+            </label>
+          </td>
+        ) : null}
+      </tr>
+      {hasNote ? (
+        <tr className={classes("tw-table__note", kind)}>
+          <td colSpan={columns.length + (folds ? 1 : 0)}>{note}</td>
+        </tr>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * A table that stacks into one card per row on narrow screens. The row header is the card title,
  * every other cell repeats its column label, and detail columns fold behind a checkbox per card.
@@ -256,58 +367,19 @@ export function DataTable<R>({ caption, columns, rows, rowKey, note, rowClass }:
       <div className="tw-table__scroll">
         <table className="tw-table" aria-labelledby={captionId}>
           <thead>
-            <tr>
-              {columns.map((column) => (
-                <th key={column.key} scope="col" className={classes(column.numeric && "tw-table__num")}>
-                  {column.header}
-                </th>
-              ))}
-              {folds ? <td className="tw-table__more" /> : null}
-            </tr>
+            <HeadRow columns={columns} folds={folds} />
           </thead>
           <tbody>
-            {rows.map((row) => {
-              const noted = note?.(row);
-              const hasNote = noted !== undefined && noted !== null && noted !== false;
-              const kind = rowClass?.(row);
-              return (
-                <Fragment key={rowKey(row)}>
-                  <tr className={classes(hasNote && "tw-table__noted", kind)}>
-                    {columns.map((column) =>
-                      column.rowHeader ? (
-                        <th key={column.key} scope="row">
-                          <span className="tw-table__cell">{column.cell(row)}</span>
-                        </th>
-                      ) : (
-                        <td
-                          key={column.key}
-                          data-label={column.cardLabel ?? column.header}
-                          className={classes(
-                            column.numeric && "tw-table__num",
-                            folded(column, row) && "tw-table__detail",
-                          )}
-                        >
-                          <span className="tw-table__cell">{column.cell(row)}</span>
-                        </td>
-                      ),
-                    )}
-                    {folds ? (
-                      <td className="tw-table__more">
-                        <label>
-                          <input type="checkbox" />
-                          <span>Show all values</span>
-                        </label>
-                      </td>
-                    ) : null}
-                  </tr>
-                  {hasNote ? (
-                    <tr className={classes("tw-table__note", kind)}>
-                      <td colSpan={columns.length + (folds ? 1 : 0)}>{noted}</td>
-                    </tr>
-                  ) : null}
-                </Fragment>
-              );
-            })}
+            {rows.map((row) => (
+              <BodyRow
+                key={rowKey(row)}
+                columns={columns}
+                row={row}
+                folds={folds}
+                note={note?.(row)}
+                kind={rowClass?.(row)}
+              />
+            ))}
           </tbody>
         </table>
       </div>
@@ -323,13 +395,11 @@ interface StatePanelProps {
   readonly children?: ReactNode;
 }
 
-const PANEL_ICONS: Readonly<Record<PanelKind, IconName>> = {
-  loading: "info",
-  empty: "skipped",
-  error: "alert",
-};
-
-/** The designed loading, empty and error states. Errors are announced. */
+/**
+ * The designed loading, empty and error states. Loading is a calm shimmer of wave lines where the
+ * content will be, empty is a picture of still water beside the reason and the next action, and
+ * an error carries the alert mark. Errors are announced.
+ */
 export function StatePanel({ kind, title, children }: StatePanelProps) {
   return (
     <div
@@ -337,13 +407,17 @@ export function StatePanel({ kind, title, children }: StatePanelProps) {
       role={kind === "error" ? "alert" : "status"}
       aria-busy={kind === "loading"}
     >
-      <span className="tw-state__icon">
-        <Icon name={PANEL_ICONS[kind]} />
-      </span>
-      <div>
+      {kind === "error" ? (
+        <span className="tw-state__icon">
+          <Icon name="alert" />
+        </span>
+      ) : null}
+      {kind === "empty" ? <StillWater /> : null}
+      <div className="tw-state__text">
         <p className="tw-state__title">{title}</p>
         {children ? <div className="tw-state__body">{children}</div> : null}
       </div>
+      {kind === "loading" ? <WaveShimmer /> : null}
     </div>
   );
 }

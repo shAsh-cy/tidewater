@@ -1,5 +1,5 @@
 // Draws one frame of the table time-lapse on a canvas. A plain class: React only owns its lifecycle.
-import { hatchOn, type Palette } from "../design/tokens";
+import { sedimentGrain, sedimentInk, type Palette } from "../design/tokens";
 import type { FileBox, PartitionState } from "../generated/report";
 import { BAND_GUTTER, hitTest, layoutBands, type BandLayout, type FileRect, type Rect } from "./layout";
 import { sizeClass, sizeColor } from "./scale";
@@ -25,11 +25,9 @@ export type DrawContext = Pick<
   | "beginPath"
   | "moveTo"
   | "lineTo"
-  | "rect"
-  | "clip"
   | "stroke"
-  | "save"
-  | "restore"
+  | "setLineDash"
+  | "lineDashOffset"
   | "fillStyle"
   | "strokeStyle"
   | "lineWidth"
@@ -37,21 +35,14 @@ export type DrawContext = Pick<
 
 export const FIRST_FRAME_MARK = "tidewater:hero-first-frame";
 
-const HATCH_SPACING = 6;
-const MIN_HATCH_SIDE = 5;
+/** Distance between two rows of grains, and the length of a grain and of the gap after it. */
+const GRAIN_ROW = 3;
+const GRAIN_DASH = 2;
+const MIN_TEXTURE_SIDE = 5;
 
-interface HatchLines {
-  readonly width: number;
-  /** Line color and its sideways shift in CSS pixels. */
-  readonly colors: readonly (readonly [string, number])[];
-}
-
-/**
- * Every band hatches with one thin line in whichever hatch color contrasts more with the fill,
- * so the size color of a hatched file still reads as its legend swatch.
- */
-export function hatchLines(palette: Palette, fill: string): HatchLines {
-  return { width: 1, colors: [[hatchOn(palette, fill), 0]] };
+/** Corner to corner of a rectangle: how far a ripple from its center must reach, times two. */
+function reach(rect: Rect): number {
+  return Math.hypot(rect.w, rect.h);
 }
 
 export class TimelapseRenderer {
@@ -61,7 +52,11 @@ export class TimelapseRenderer {
   #height = 0;
   #ratio = 1;
   #layout: BandLayout[] = [];
+  /** What the layout was computed for. A hover or a theme change draws again on the same layout. */
+  #laidOut: { partitions: readonly PartitionState[]; maxBytes: number } | null = null;
   #drawn = false;
+  /** Texture colors by fill, so the search for a grain color runs once per fill and theme. */
+  readonly #grains = new Map<string, readonly [string, string]>();
 
   constructor(ctx: DrawContext, onFirstFrame: () => void) {
     this.#ctx = ctx;
@@ -73,11 +68,19 @@ export class TimelapseRenderer {
     this.#width = width;
     this.#height = height;
     this.#ratio = ratio;
+    this.#laidOut = null;
+  }
+
+  #layOut(scene: Scene): void {
+    const { partitions, maxBytes } = scene;
+    if (this.#laidOut?.partitions === partitions && this.#laidOut.maxBytes === maxBytes) return;
+    this.#layout = layoutBands(partitions, this.#width, this.#height, maxBytes);
+    this.#laidOut = { partitions, maxBytes };
   }
 
   draw(scene: Scene): void {
     const ctx = this.#ctx;
-    this.#layout = layoutBands(scene.partitions, this.#width, this.#height, scene.maxBytes);
+    this.#layOut(scene);
     ctx.setTransform(this.#ratio, 0, 0, this.#ratio, 0, 0);
     ctx.clearRect(0, 0, this.#width, this.#height);
     for (const band of this.#layout) this.#drawBand(band, scene);
@@ -112,7 +115,7 @@ export class TimelapseRenderer {
       const fill = sizeColor(palette, sizeClass(file.file[1], scene.targetBytes), !focused);
       ctx.fillStyle = fill;
       ctx.fillRect(inner.x, inner.y, inner.w, inner.h);
-      if (file.file[3] > 0) this.#hatch(inner, file.file, hatchLines(palette, fill));
+      if (file.file[3] > 0) this.#sediment(inner, file.file, this.#texture(palette, fill, !focused));
     }
     if (focused) {
       ctx.strokeStyle = palette.text;
@@ -123,27 +126,52 @@ export class TimelapseRenderer {
     if (hovered) this.#outline(hovered, palette);
   }
 
-  // Hatches the bottom share of a file that equals its share of deleted rows.
-  #hatch(rect: Rect, file: FileBox, lines: HatchLines): void {
-    if (rect.w < MIN_HATCH_SIDE || rect.h < MIN_HATCH_SIDE) return;
+  /** The filled part of a band and the size of a ripple that covers it, for the overlay above the canvas. */
+  bandCenter(partition: string): { x: number; y: number; size: number } | null {
+    const band = this.#layout.find((b) => b.partition === partition)?.band;
+    return band ? { x: band.x + band.w / 2, y: band.y + band.h / 2, size: reach(band) } : null;
+  }
+
+  #texture(palette: Palette, fill: string, muted: boolean): readonly [string, string] {
+    const key = `${fill}|${palette.sedimentDark}|${String(muted)}`;
+    let colors = this.#grains.get(key);
+    if (!colors) {
+      colors = [sedimentInk(palette, fill), sedimentGrain(palette, fill, muted)];
+      this.#grains.set(key, colors);
+    }
+    return colors;
+  }
+
+  /**
+   * The delete burden of a file, as sediment at its bottom: the share of the rectangle equal to
+   * its share of deleted rows. A full-strength line marks the top of the share, which is the
+   * quantity; rows of fine grains in a quiet color fill it, each row shifted against the last.
+   */
+  #sediment(rect: Rect, file: FileBox, [ink, grain]: readonly [string, string]): void {
+    if (rect.w < MIN_TEXTURE_SIDE || rect.h < MIN_TEXTURE_SIDE) return;
     const ctx = this.#ctx;
     const share = Math.min(1, file[3] / Math.max(1, file[2]));
     const top = rect.y + rect.h * (1 - share);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(rect.x, top, rect.w, rect.y + rect.h - top);
-    ctx.clip();
-    ctx.lineWidth = lines.width;
-    for (const [color, shift] of lines.colors) {
-      ctx.strokeStyle = color;
+    const bottom = rect.y + rect.h;
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = grain;
+    ctx.setLineDash([GRAIN_DASH, GRAIN_DASH]);
+    for (const shift of [0, GRAIN_DASH]) {
+      ctx.lineDashOffset = shift;
       ctx.beginPath();
-      for (let d = -rect.h; d < rect.w; d += HATCH_SPACING) {
-        ctx.moveTo(rect.x + d + shift, rect.y + rect.h);
-        ctx.lineTo(rect.x + d + shift + rect.h, rect.y);
+      for (let y = top + GRAIN_ROW * (shift === 0 ? 1 : 2); y < bottom; y += 2 * GRAIN_ROW) {
+        ctx.moveTo(rect.x, y);
+        ctx.lineTo(rect.x + rect.w, y);
       }
       ctx.stroke();
     }
-    ctx.restore();
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
+    ctx.strokeStyle = ink;
+    ctx.beginPath();
+    ctx.moveTo(rect.x, top + 0.5);
+    ctx.lineTo(rect.x + rect.w, top + 0.5);
+    ctx.stroke();
   }
 
   #outline(file: FileRect, palette: Palette): void {

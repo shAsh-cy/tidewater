@@ -1,6 +1,7 @@
 // Turns text that a report carries (reasons, notes, decisions) into text a reader of the page can
 // follow: counts with a proper plural, named references in place of repository paths, and no
 // internal keys. The report text itself is never changed; the raw form stays in the report file.
+import { formatCount } from "./format";
 
 /** "3 file(s)" becomes "3 files" and "1 file(s)" becomes "1 file"; without a count, the plural. */
 export function plainPlurals(text: string): string {
@@ -71,7 +72,7 @@ export function sentences(text: string): readonly string[] {
 
 /** Integers of four or more digits in a label get digit grouping, as every other count has. */
 export function groupDigits(text: string): string {
-  return text.replace(/\b\d{4,}\b/g, (digits) => Number(digits).toLocaleString("en-US"));
+  return text.replace(/\b\d{4,}\b/g, (digits) => formatCount(Number(digits)));
 }
 
 /**

@@ -1,18 +1,44 @@
 // View 1, the table time-lapse: partition bands on a canvas, a scrubber, narration and totals.
-import { useId, useMemo } from "react";
+import { useId } from "react";
 import { useController } from "../app/controller";
-import { readyData } from "../data/dataset";
-import { Badge, Button, Slider, StatePanel } from "../design/components";
+import { readyData, type Dataset, type Resource } from "../data/dataset";
+import { Badge, Button, StatePanel, Tooltip } from "../design/components";
 import { Icon } from "../design/icons";
-import { formatBytes, formatCount, formatDuration, formatPercent, plural } from "../format/format";
+import { TideGauge } from "../design/water";
+import {
+  cssPercent,
+  formatBytes,
+  formatCount,
+  formatDuration,
+  formatPercent,
+  plural,
+} from "../format/format";
 import { frameSnapshots, narrateFrame } from "../format/narrate";
-import type { Frame, PartitionState, Scenario } from "../generated/report";
+import type { Frame, Matrix, PartitionState, Scenario } from "../generated/report";
 import { ResourceGate } from "../shell/ResourceGate";
-import { activeData, heroFocus, heroFrame, heroResource } from "../state/selectors";
+import {
+  activeData,
+  heroChanged,
+  heroFocus,
+  heroFrame,
+  heroHealth,
+  heroResource,
+  isUserReport,
+} from "../state/selectors";
 import { useStore } from "../state/store";
 import { HeroCanvas } from "./HeroCanvas";
-import { changedPartitions, scaleBytes } from "./layout";
-import { SIZE_CLASSES } from "./scale";
+import { drawnFiles, scenarioFacts } from "./layout";
+import { healthBrief, healthNote, healthValue, SIZE_CLASSES, WELL_SIZED, WELL_SIZED_WORD } from "./scale";
+import { TideTimeline } from "./TideTimeline";
+
+/**
+ * The names the picker offers: the scenarios of the published matrix, those already loaded, and
+ * the one on screen. A report the user opened lists its own scenarios only.
+ */
+function scenarioNames(matrix: Resource<Matrix>, loaded: Dataset["scenarios"], shown: string, user: boolean) {
+  const listed = user ? [] : (readyData(matrix)?.scenarios.map((s) => s.name) ?? []);
+  return [...new Set([...listed, ...Object.keys(loaded), shown])];
+}
 
 function ScenarioPicker() {
   const controller = useController();
@@ -20,14 +46,11 @@ function ScenarioPicker() {
   const selected = useStore((s) => s.hero.scenario);
   const matrix = useStore((s) => activeData(s).matrix);
   const loaded = useStore((s) => activeData(s).scenarios);
-  const user = useStore((s) => s.user !== null);
+  const user = useStore(isUserReport);
   const resource = useStore(heroResource);
   // The picker names the scenario on screen, which is the file's own name when the two differ.
   const shown = readyData(resource)?.name ?? selected;
-  const names = useMemo(() => {
-    const listed = user ? [] : (readyData(matrix)?.scenarios.map((s) => s.name) ?? []);
-    return [...new Set([...listed, ...Object.keys(loaded), shown])];
-  }, [matrix, loaded, shown, user]);
+  const names = scenarioNames(matrix, loaded, shown, user);
   const absent = resource === undefined ? user : resource.status === "missing";
   const options = names.length <= 1 && absent ? [] : names;
   return (
@@ -63,8 +86,9 @@ function PartitionName({ name }: { name: string }) {
   );
 }
 
-function PartitionLabels({ frame, changed }: { frame: Frame; changed: readonly string[] }) {
+function PartitionLabels({ frame }: { frame: Frame }) {
   const controller = useController();
+  const changed = useStore(heroChanged);
   const focus = useStore(heroFocus);
   return (
     <div className="hero__labels" role="group" aria-label="Partitions. Choose one to highlight.">
@@ -98,11 +122,11 @@ function PartitionLabels({ frame, changed }: { frame: Frame; changed: readonly s
  * size drawn at full band height, and the bytes the full band width stands for.
  */
 function Scale({ scenario }: { scenario: Scenario }) {
-  const maxBytes = useMemo(() => scaleBytes(scenario), [scenario]);
+  const { maxBytes } = scenarioFacts(scenario);
   const target = scenario.target_file_size_bytes;
   const share = maxBytes > 0 ? target / maxBytes : 0;
   const fits = share > 0 && share <= 1;
-  const end = `${(share * 100).toFixed(2)}%`;
+  const end = cssPercent(share);
   const full = fits
     ? `full width: ${formatBytes(maxBytes)}`
     : `full width: ${formatBytes(maxBytes)}, less than one ${formatBytes(target)} target file`;
@@ -138,9 +162,26 @@ function Swatches({ muted }: { muted: boolean }) {
             aria-hidden="true"
           />
           {c.label}
+          {c.id === WELL_SIZED.id ? ` (${WELL_SIZED_WORD})` : ""}
         </li>
       ))}
     </>
+  );
+}
+
+function SliderLegend() {
+  return (
+    <ul>
+      <li className="hero__legend-group">On the frame slider:</li>
+      <li>
+        <span className="hero__swatch hero__swatch--swell" aria-hidden="true" />
+        line above: files the writers added in each frame
+      </li>
+      <li>
+        <span className="hero__swatch hero__swatch--low" aria-hidden="true" />
+        mark below: a compaction committed
+      </li>
+    </ul>
   );
 }
 
@@ -164,14 +205,15 @@ function Legend({ scenario }: { scenario: Scenario }) {
       </ul>
       <ul>
         <li>
-          <span className="hero__swatch hero__swatch--hatch" aria-hidden="true" />
-          hatched share: rows removed by delete files
+          <span className="hero__swatch hero__swatch--sediment" aria-hidden="true" />
+          textured share at the bottom of a file: rows removed by delete files
         </li>
         <li>
           <span className="hero__swatch hero__swatch--changed" aria-hidden="true" />
           bar at the left edge: this frame changed the partition
         </li>
       </ul>
+      <SliderLegend />
       <HoverDetails />
     </div>
   );
@@ -239,20 +281,12 @@ function FileList({ partition }: { partition: PartitionState | undefined }) {
 }
 
 function Sparkline({ scenario, frame }: { scenario: Scenario; frame: number }) {
-  const { points, max } = useMemo(() => {
-    const counts = scenario.frames.map((f) => f.totals.data_files);
-    const top = Math.max(1, ...counts);
-    const last = Math.max(1, counts.length - 1);
-    const text = counts
-      .map((c, i) => `${((i / last) * 100).toFixed(2)},${(30 - (c / top) * 28).toFixed(2)}`)
-      .join(" ");
-    return { points: text, max: top };
-  }, [scenario]);
+  const { points, peak } = scenarioFacts(scenario).spark;
   const x = (frame / Math.max(1, scenario.frames.length - 1)) * 100;
   return (
     <figure className="hero__spark">
       <figcaption>
-        Data files per frame <span className="tw-muted">(peak {formatCount(max)} files)</span>
+        Data files per frame <span className="tw-muted">(peak {formatCount(peak)} files)</span>
       </figcaption>
       <svg
         viewBox="0 0 100 32"
@@ -302,35 +336,49 @@ function RequestStat({ label, count, maintained, ever }: RequestStatProps) {
   return <Stat label={label} value={formatCount(count)} unit={count === 1 ? "request" : "requests"} />;
 }
 
-function SidePanel({ scenario, frame }: { scenario: Scenario; frame: Frame }) {
-  const index = useStore((s) => s.hero.frame);
-  const focus = useStore(heroFocus);
-  const partition = frame.partitions.find((p) => p.partition === focus);
-  const partitionBytes = partition?.files.reduce((sum, f) => sum + f[1], 0) ?? 0;
+function fileUnit(count: number): string {
+  return count === 1 ? "file" : "files";
+}
+
+/** File counts and data size of the frame, with table health beside the size. */
+function TableStats({ scenario, frame }: { scenario: Scenario; frame: Frame }) {
+  const health = useStore(heroHealth);
   const t = frame.totals;
-  const maintained = scenario.frames.slice(0, index + 1).some((f) => f.step.lane === "maintainer");
-  const ever = maintained || scenario.frames.some((f) => f.step.lane === "maintainer");
+  // Counted from the files the frame draws, so these two cannot disagree with the picture.
+  const drawn = drawnFiles(frame.partitions);
+  const told = `At this frame, ${healthValue(health)} ${healthNote(health, scenario.target_file_size_bytes)}.`;
   return (
-    <aside className="hero__panel" aria-label="Table totals at this frame">
+    <>
       <h3>Table so far</h3>
       <dl className="hero__stats">
-        <Stat
-          label="Data files"
-          value={formatCount(t.data_files)}
-          unit={t.data_files === 1 ? "file" : "files"}
-        />
-        <Stat
-          label="Delete files"
-          value={formatCount(t.delete_files)}
-          unit={t.delete_files === 1 ? "file" : "files"}
-        />
-        <Stat
-          label="Manifests"
-          value={formatCount(t.manifests)}
-          unit={t.manifests === 1 ? "file" : "files"}
-        />
-        <Stat label="Data size" value={formatBytes(t.bytes)} />
+        <Stat label="Data files" value={formatCount(drawn.files)} unit={fileUnit(drawn.files)} />
+        <Stat label="Delete files" value={formatCount(t.delete_files)} unit={fileUnit(t.delete_files)} />
+        <Stat label="Manifests" value={formatCount(t.manifests)} unit={fileUnit(t.manifests)} />
       </dl>
+      <div className="hero__sofar">
+        <dl className="hero__stats hero__stats--one">
+          <Stat label="Data size" value={formatBytes(drawn.bytes)} />
+        </dl>
+        <TideGauge
+          className="hero__gauge"
+          fraction={health}
+          label="Table health"
+          value={healthValue(health)}
+          note={<Tooltip text={told}>{healthBrief(health)}</Tooltip>}
+        />
+      </div>
+    </>
+  );
+}
+
+/** The request totals of the maintenance runs up to the frame on screen. */
+function RequestStats({ scenario, frame }: { scenario: Scenario; frame: Frame }) {
+  const index = useStore((s) => s.hero.frame);
+  const ever = scenarioFacts(scenario).hasMaintenance;
+  const maintained = scenario.frames.slice(0, index + 1).some((f) => f.step.lane === "maintainer");
+  const t = frame.totals;
+  return (
+    <>
       <h3>Maintenance requests so far</h3>
       <dl className="hero__stats">
         <RequestStat label="Class A" count={t.class_a} maintained={maintained} ever={ever} />
@@ -341,64 +389,81 @@ function SidePanel({ scenario, frame }: { scenario: Scenario; frame: Frame }) {
         Class A: PUT, COPY, multipart and LIST requests. Class B: GET and HEAD requests. Only the requests of
         maintenance runs are metered; the requests of the writers are not in these documents.
       </p>
+    </>
+  );
+}
+
+function FocusSummary({ frame }: { frame: Frame }) {
+  const focus = useStore(heroFocus);
+  const partition = frame.partitions.find((p) => p.partition === focus);
+  const files = partition?.files ?? [];
+  return (
+    <>
       <h3>Highlighted partition</h3>
       <p className="hero__focus">
-        <code>{focus ?? "none"}</code>: {plural(partition?.files.length ?? 0, "data file")},{" "}
-        {formatBytes(partitionBytes)}
+        <code>{focus ?? "none"}</code>: {plural(files.length, "data file")},{" "}
+        {formatBytes(files.reduce((sum, f) => sum + f[1], 0))}
       </p>
       <FileList partition={partition} />
+    </>
+  );
+}
+
+function SidePanel({ scenario, frame }: { scenario: Scenario; frame: Frame }) {
+  const index = useStore((s) => s.hero.frame);
+  return (
+    <aside className="hero__panel" aria-label="Table totals at this frame">
+      <TableStats scenario={scenario} frame={frame} />
+      <RequestStats scenario={scenario} frame={frame} />
+      <FocusSummary frame={frame} />
       <Sparkline scenario={scenario} frame={index} />
     </aside>
   );
 }
 
-function Controls({ scenario, frame }: { scenario: Scenario; frame: Frame }) {
+/** Previous frame, play or pause, next frame. */
+function StepButtons({ count }: { count: number }) {
   const controller = useController();
   const index = useStore((s) => s.hero.frame);
   const playing = useStore((s) => s.hero.playing);
-  const count = scenario.frames.length;
+  return (
+    <div className="hero__buttons">
+      <Button
+        icon="previous"
+        aria-label="Previous frame"
+        disabled={index === 0}
+        onClick={() => {
+          controller.stepFrame(-1);
+        }}
+      />
+      <Button
+        variant="primary"
+        icon={playing ? "pause" : "play"}
+        onClick={() => {
+          controller.togglePlaying();
+        }}
+      >
+        {playing ? "Pause" : "Play"}
+      </Button>
+      <Button
+        icon="next"
+        aria-label="Next frame"
+        disabled={index >= count - 1}
+        onClick={() => {
+          controller.stepFrame(1);
+        }}
+      />
+    </div>
+  );
+}
+
+function Controls({ scenario, frame }: { scenario: Scenario; frame: Frame }) {
   // The harness records the simulated clock as an absolute time, so the page shows time elapsed.
   const elapsed = Math.max(0, (frame.step.sim_time_ms ?? 0) - (scenario.frames[0]?.step.sim_time_ms ?? 0));
   return (
     <div className="hero__controls">
-      <div className="hero__buttons">
-        <Button
-          icon="previous"
-          aria-label="Previous frame"
-          disabled={index === 0}
-          onClick={() => {
-            controller.stepFrame(-1);
-          }}
-        />
-        <Button
-          variant="primary"
-          icon={playing ? "pause" : "play"}
-          onClick={() => {
-            controller.togglePlaying();
-          }}
-        >
-          {playing ? "Pause" : "Play"}
-        </Button>
-        <Button
-          icon="next"
-          aria-label="Next frame"
-          disabled={index >= count - 1}
-          onClick={() => {
-            controller.stepFrame(1);
-          }}
-        />
-      </div>
-      <Slider
-        label="Frame (arrow keys step through frames)"
-        hideLabel
-        min={1}
-        max={count}
-        value={index + 1}
-        valueText={`Frame ${index + 1} of ${count}`}
-        onChange={(value) => {
-          controller.setFrame(value - 1);
-        }}
-      />
+      <StepButtons count={scenario.frames.length} />
+      <TideTimeline scenario={scenario} />
       <p className="hero__time" title="Simulated time elapsed since the first frame">
         Simulated time: {formatDuration(elapsed)}
       </p>
@@ -416,12 +481,22 @@ function Narration({ frames, index }: { frames: readonly Frame[]; index: number 
   );
 }
 
+function NoMaintenanceNotice() {
+  return (
+    <p className="hero__notice" role="status">
+      <Icon name="skipped" />
+      <span>
+        <strong>No maintenance ran in this scenario.</strong> Only writer activity is recorded, so nothing
+        here compacts or cleans the table.
+      </span>
+    </p>
+  );
+}
+
 function HeroReady({ scenario }: { scenario: Scenario }) {
   const frame = useStore(heroFrame);
   const index = useStore((s) => s.hero.frame);
-  const hasMaintenance = useMemo(() => scenario.frames.some((f) => f.step.lane === "maintainer"), [scenario]);
-  const bands = useMemo(() => Math.max(1, ...scenario.frames.map((f) => f.partitions.length)), [scenario]);
-  const changed = useMemo(() => changedPartitions(scenario, index), [scenario, index]);
+  const { bands, hasMaintenance } = scenarioFacts(scenario);
   if (!frame) {
     return (
       <StatePanel kind="empty" title="This scenario has no frames">
@@ -437,20 +512,12 @@ function HeroReady({ scenario }: { scenario: Scenario }) {
           engine {scenario.engine}, {scenario.tier} tier
         </Badge>
       </div>
-      {hasMaintenance ? null : (
-        <p className="hero__notice" role="status">
-          <Icon name="skipped" />
-          <span>
-            <strong>No maintenance ran in this scenario.</strong> Only writer activity is recorded, so nothing
-            here compacts or cleans the table.
-          </span>
-        </p>
-      )}
+      {hasMaintenance ? null : <NoMaintenanceNotice />}
       <div className="hero__stage">
         <div className="hero__main">
           <div className="hero__picture" data-bands={Math.min(bands, 12)}>
             <Scale scenario={scenario} />
-            <PartitionLabels frame={frame} changed={changed} />
+            <PartitionLabels frame={frame} />
             <HeroCanvas scenario={scenario} />
           </div>
           <Narration frames={scenario.frames} index={index} />

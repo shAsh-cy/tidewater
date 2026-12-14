@@ -20,8 +20,8 @@ import time_machine
 from tests.adapters.test_engines import REST
 from tidewater.adapters import iceberg_go as ig
 from tidewater.adapters import zamboni as zb
+from tidewater.adapters.cli_engine import Installed
 from tidewater.adapters.options import expiry_age_ms
-from tidewater.cli.published import timestamp
 from tidewater.core.protocols import MaintenanceRequest
 from tidewater.core.types import OpKind
 from tidewater.harness.engine_world import EngineWorld
@@ -62,7 +62,7 @@ def test_an_age_is_the_same_age_and_a_time_is_counted_back_from_now(frozen: tupl
 def test_zamboni_is_handed_the_same_days_at_any_date(frozen: tuple[str, int], tmp_path: Path) -> None:
     _label, now_ms = frozen
     engine = zb.ZamboniEngine(
-        REST, tmp_path / "sandbox", SystemClock(), binary=Path("/opt/zamboni"), version="0.8.1", timeout_s=30
+        REST, tmp_path / "sandbox", SystemClock(), installed=Installed(Path("/opt/zamboni"), "0.8.1"), timeout_s=30
     )
     by_age = engine.command(expire(older_than_age_ms=3 * DAY_MS))
     assert by_age[-3:] == ["--max-snapshot-age-days", "3", "--yes"]
@@ -75,7 +75,7 @@ def test_zamboni_is_handed_the_same_days_at_any_date(frozen: tuple[str, int], tm
 def test_iceberg_go_is_handed_the_same_duration_at_any_date(frozen: tuple[str, int], tmp_path: Path) -> None:
     _label, now_ms = frozen
     engine = ig.IcebergGoEngine(
-        REST, tmp_path / "sandbox", SystemClock(), binary=Path("/opt/iceberg"), version="v0.8.0", timeout_s=30
+        REST, tmp_path / "sandbox", SystemClock(), installed=Installed(Path("/opt/iceberg"), "v0.8.0"), timeout_s=30
     )
     assert engine.command(expire(older_than_age_ms=4001))[3:6] == ["--older-than", "5s", "--yes"]
     assert engine.command(expire(older_than_timestamp_ms=now_ms - 2500))[3:6] == ["--older-than", "3s", "--yes"]
@@ -107,6 +107,5 @@ def test_the_engine_tier_world_shortens_ages_the_same_way_at_any_date(frozen: tu
 
 def test_published_timestamps_are_the_injected_now(frozen: tuple[str, int]) -> None:
     label, now_ms = frozen
-    assert timestamp(SystemClock()) == STAMPS[label]
     assert build.timestamp(SystemClock().now_ms()) == STAMPS[label]
     assert build.timestamp(now_ms + 999) == STAMPS[label]
