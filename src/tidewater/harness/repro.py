@@ -122,12 +122,6 @@ def rerun(directory: Path, work_root: Path) -> RunResult:
     return replay(work_root / "warehouse", engines, spec.config, spec.ops)
 
 
-def reproduces(directory: Path, work_root: Path) -> bool:
-    spec = load_spec(directory)
-    result = rerun(directory, work_root)
-    return any(violation.invariant == spec.invariant for violation in result.violations)
-
-
 def main(directory: Path, argv: Sequence[str] | None = None) -> int:
     """Entry point of the emitted script. ``--keep`` leaves the warehouse in place."""
     arguments = list(sys.argv[1:] if argv is None else argv)

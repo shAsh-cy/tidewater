@@ -14,7 +14,7 @@ import pyarrow as pa
 import pytest
 
 from tests.harness.conftest import Runner, WorldMaker
-from tests.harness.engines import FullRewriteEngine, correct_engine
+from tests.harness.engines import PHANTOM_SNAPSHOT, FullRewriteEngine, correct_engine, flawed
 from tidewater.core.errors import AmbiguousCommitError, CommitConflictError, TransientStoreError, UsageError
 from tidewater.core.outcome import GroupOutcome, Outcome, OutcomeKind
 from tidewater.core.protocols import MaintenanceEngine, MaintenanceRequest, MaintenanceRun, TableState
@@ -296,7 +296,7 @@ class TestWork:
         assert apply_all(world, [*BASE, ops.drop_files(0), ops.read()]) == []
         head = world.state().metadata.snapshot_by_name("main")
         assert head is not None
-        files = world._manifests.snapshot(head)
+        files = world.manifests.snapshot(head)
         partitions = {entry.partition_path for entry in files.data_files}
         assert files.delete_files
         assert all(entry.partition_path not in partitions for entry in files.delete_files)
@@ -365,16 +365,17 @@ class TestMisleadingPaths:
         state = world.state()
         held = {ref.snapshot_id for ref in state.metadata.refs.values()}
         loose = [s for s in state.metadata.snapshots if s.snapshot_id not in held and s.parent_snapshot_id is None]
-        crafted = world._manifests.snapshot(loose[-1])
+        crafted = world.manifests.snapshot(loose[-1])
         head = state.metadata.snapshot_by_name("main")
         assert head is not None
-        live = {entry.path for entry in world._manifests.snapshot(head).data_files}
+        live = {entry.path for entry in world.manifests.snapshot(head).data_files}
         (named,) = [entry.path for entry in crafted.data_files]
         assert named not in live
         assert worldops.canonical(named) in {worldops.canonical(path) for path in live}
         assert world.apply(ops.hostile(variant)).skipped
         script = [ops.advance(5 * MS_PER_DAY), *maintain(1, OpKind.EXPIRE, **EXPIRE), ops.read()]
         assert apply_all(world, script) == []
+        assert world.state().metadata.snapshot_by_id(loose[-1].snapshot_id) is None, "the expiry took the crafted one"
         assert all(world.store.exists(path) for path in live)
 
     def test_a_file_outside_the_table_must_not_be_deleted(self, run: Runner) -> None:
@@ -387,6 +388,44 @@ class TestMisleadingPaths:
         assert worldops.canonical("file:///a//c.parquet") == "/a/c.parquet"
         assert worldops.canonical("/a/c.parquet") == "/a/c.parquet"
         assert worldops.canonical("s3://bucket/t/data/../../x") == "s3://bucket/x"
+        assert worldops.canonical("s3a://bucket/t/x") == worldops.canonical("s3://bucket/t/x") == "s3://bucket/t/x"
+        assert worldops.canonical("S3://bucket//t/./x/") == "s3://bucket/t/x"
+        assert worldops.canonical("file://localhost/a/b") == "/a/b"
+        assert worldops.canonical("s3://bucket") == "s3://bucket"
+        assert worldops.canonical("relative/../x") == "x"
+
+
+class TestChecksFedByTheWorld:
+    """Checks that had only direct tests fire here on what the world hands them."""
+
+    def test_a_staged_file_deleted_by_a_cleanup_is_an_in_flight_writers_file(self, make_world: WorldMaker) -> None:
+        world = make_world([flawed(ignore_grace=True)])
+        script = [*BASE, ops.stage(1, 100, 4), *maintain(1, OpKind.ORPHANS, **CLEAN)]
+        assert "I4" in apply_all(world, script)
+        (violation,) = [found for found in world.violations if "in-flight" in found.summary]
+        assert violation.summary == "1 file(s) of an in-flight writer were deleted"
+
+    def test_a_live_file_of_another_size_is_reported(self, make_world: WorldMaker) -> None:
+        world = make_world([reference_engine])
+        assert apply_all(world, [*BASE]) == []
+        head = world.state().metadata.snapshot_by_name("main")
+        assert head is not None
+        victim = world.manifests.snapshot(head).data_files[0].path
+        world.store.put(victim, world.store.get(victim)[:-1])
+        world.journal.mutations += 1
+        found = world.apply(ops.read()).violations
+        assert any(v.invariant == "I3" and "1 with a wrong size" in v.summary for v in found)
+
+    def test_a_snapshot_the_run_did_not_commit_is_a_phantom(self, make_world: WorldMaker) -> None:
+        world = make_world([flawed(report_phantom=True)])
+        assert apply_all(world, [*BASE, *maintain(1, OpKind.COMPACT, min_input_files=2)]) == ["I8"]
+        assert f"reports snapshot(s) [{PHANTOM_SNAPSHOT}] that the run did not commit" in world.violations[0].summary
+
+    def test_a_delete_that_was_reported_and_not_made_is_seen(self, make_world: WorldMaker) -> None:
+        world = make_world([flawed(claim_deletes=True)])
+        script = [*BASE, ops.plant("left"), ops.advance(4 * MS_PER_DAY), *maintain(1, OpKind.ORPHANS, **CLEAN)]
+        assert "I8" in apply_all(world, script)
+        assert "1 file(s) reported as deleted are still in storage" in world.violations[0].summary
 
 
 def observed(**fields: Any) -> ObservedRun:

@@ -16,9 +16,9 @@ from tidewater.harness import ops, workloads
 from tidewater.harness.faults import ArmedFault, FaultInjector, FaultKind, SimulatedCrash, SkewedClock
 from tidewater.harness.journal import JournalStore, RequestTally, StorageJournal
 from tidewater.harness.manifests import CONTENT_EQUALITY_DELETES, CONTENT_POSITION_DELETES, ManifestStore
-from tidewater.harness.ops import Op, dump_ops, load_ops
+from tidewater.harness.ops import Op
 from tidewater.harness.run import InvariantViolatedError, invariants_of, load_factory, primary
-from tidewater.harness.world import World, WorldConfig, head_of
+from tidewater.harness.world import World, WorldConfig
 from tidewater.report.validate import validate_document
 from tidewater.store.decorators import VirtualClockStore
 from tidewater.store.local import LocalStore
@@ -57,8 +57,7 @@ class TestOps:
             ops.arm(FaultKind.STORE_TRANSIENT, store_op=StoreOp.GET, count=2, path_part="data/"),
             ops.read(),
         ]
-        assert load_ops(dump_ops(recorded)) == recorded
-        assert Op.from_json(recorded[0].to_json()) == recorded[0]
+        assert [Op.from_json(op.to_json()) for op in recorded] == recorded
 
 
 class TestWriters:
@@ -74,7 +73,7 @@ class TestWriters:
         assert world.violations == []
         assert not result.skipped
         assert len(world.model.live_keys()) == 10
-        assert head_of(world) is not None
+        assert world.state().metadata.snapshot_by_name("main") is not None
         files = ManifestStore(world.store).snapshot(world.state().metadata.snapshots[-1])
         contents = {entry.content for entry in files.delete_files}
         assert contents == {CONTENT_POSITION_DELETES, CONTENT_EQUALITY_DELETES}
@@ -146,9 +145,9 @@ class TestMaintenance:
         assert world.frames
         for frame in world.frames:
             assert frame["step"]["index"] < len(world.steps)
-        totals = world.request_totals()
-        assert totals.class_a > 0
-        assert totals.class_b > 0
+        totals = world.frames[-1]["totals"]
+        assert totals["class_a"] > 0
+        assert totals["class_b"] > 0
 
     def test_stepping_goes_through_the_phases(self, make_world: WorldMaker) -> None:
         world = make_world()
@@ -302,8 +301,6 @@ class TestFaults:
         injector.commit(apply)
         assert interloped == [1]
         assert applied == [0, 1]
-        injector.arm(ArmedFault(FaultKind.CRASH_AFTER_DATA, 1))
-        injector.disarm()
         assert injector.armed() == ()
         assert injector.fired == [
             FaultKind.STORE_TRANSIENT,
@@ -427,3 +424,45 @@ class TestLostCommits:
 
     def test_the_same_script_is_clean_for_the_correct_engine(self, run: Runner) -> None:
         assert run(list(self.SCRIPT), [correct_engine]).violations == ()
+
+
+class TestTableLoadsPerStep:
+    """The world loads the table a fixed number of times per step (docs/reviews/final-latency.md, M7)."""
+
+    SCRIPT = (
+        ops.append(1, 8, days=[0], files=2),
+        ops.append(9, 8, days=[0], files=2),
+        ops.delete([2, 3]),
+        ops.start(1, OpKind.COMPACT, options={"min_input_files": 2}),
+        ops.step(1),
+        ops.finish(1),
+        ops.tag("kept"),
+        ops.advance(60_000),
+        ops.read(),
+    )
+
+    def test_each_kind_of_step_has_its_budget_of_loads(
+        self, make_world: WorldMaker, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        world = make_world([correct_engine])
+        loads: list[int] = []
+        state = World.state
+
+        def counted(self: World) -> TableState:
+            loads[-1] += 1
+            return state(self)
+
+        monkeypatch.setattr(World, "state", counted)
+        for op in self.SCRIPT:
+            loads.append(0)
+            result = world.apply(op)
+            assert not result.violations
+        steps_of_the_run = [step for step in world.steps if step["op"] == "compact"]
+        assert steps_of_the_run[-1]["outcome"] == "committed"
+        # A writer step: one load to find its commit, one for the check, counts and frame.
+        # start: one after the launch. step: one before the phase, one after, one for the check.
+        # finish: one before the first phase and one after each, one for the check.
+        # A ref step: its own load and the check's. advance and read: the check's.
+        assert loads[:5] == [2, 2, 2, 2, 3]
+        assert loads[6:] == [2, 1, 1]
+        assert loads[5] == 8, "five phases left and the end of the run: six loads after, one before, the check"

@@ -11,6 +11,7 @@ import shutil
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypedDict, Unpack
 
 from tidewater.harness.ops import Op
 from tidewater.harness.readers import DuckDBReader
@@ -66,19 +67,25 @@ class Minimized:
     replays: int
 
 
+class MinimizeLimits(TypedDict, total=False):
+    """The reader to share between replays and how many replays to spend."""
+
+    duckdb_reader: DuckDBReader | None
+    max_tests: int
+
+
 def minimize(
     work_dir: Path,
     engines: Sequence[EngineFactory],
     config: WorldConfig,
     ops: Sequence[Op],
     invariant: str,
-    *,
-    duckdb_reader: DuckDBReader | None = None,
-    max_tests: int = DEFAULT_MAX_TESTS,
+    **limits: Unpack[MinimizeLimits],
 ) -> Minimized:
     """Shrink ``ops`` while a replay still violates ``invariant``. Each replay gets a fresh
     warehouse under ``work_dir``, removed afterwards; the final one is kept for the caller."""
     counter = [0]
+    duckdb_reader = limits.get("duckdb_reader")
 
     def run(candidate: Sequence[Op]) -> RunResult:
         counter[0] += 1
@@ -89,6 +96,6 @@ def minimize(
         shutil.rmtree(result.root, ignore_errors=True)
         return any(violation.invariant == invariant for violation in result.violations)
 
-    smallest = ddmin(list(ops), fails, max_tests=max_tests)
+    smallest = ddmin(list(ops), fails, max_tests=limits.get("max_tests", DEFAULT_MAX_TESTS))
     final = run(smallest)
     return Minimized(ops=tuple(final.ops), result=final, replays=counter[0])

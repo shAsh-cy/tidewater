@@ -15,10 +15,9 @@ published as ``observed`` (docs/adr/0039).
 
 from __future__ import annotations
 
-import json
 import tempfile
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import partial
@@ -28,7 +27,13 @@ from typing import Any
 from tidewater.core.errors import EnvironmentProblemError, TidewaterError
 from tidewater.core.outcome import EXIT_INVARIANT_VIOLATION, EXIT_OK, OutcomeKind
 from tidewater.harness import documents
-from tidewater.harness.engine_world import ENGINES, FACT_CRASH_AS_CONFLICT, TIDEWATER, run_engine_script
+from tidewater.harness.engine_world import (
+    ENGINES,
+    FACT_CRASH_AS_CONFLICT,
+    TIDEWATER,
+    EngineWorld,
+    run_engine_script,
+)
 from tidewater.harness.run import RunResult, Script
 from tidewater.harness.scenarios import (
     COMMIT_FAULTS,
@@ -48,6 +53,7 @@ from tidewater.harness.scenarios import (
 from tidewater.harness.timeline import LANE_MAINTAINER
 from tidewater.harness.world import WorldConfig
 from tidewater.meter.meter import RequestMeter
+from tidewater.report.documents import write_document
 from tidewater.stack.config import BinariesMissingError, StackConfig, find_binaries
 from tidewater.stack.stack import Stack
 from tidewater.store.clock import SystemClock
@@ -57,7 +63,7 @@ VERSION_UNKNOWN = "unknown"
 FAULTS_SEPARATELY = "ambiguous-commit"
 """The scenario whose faults are also run one at a time."""
 FACT_INTERMEDIATE = "intermediate-snapshots"
-ENGINE_LABELS: dict[str, str] = {
+ENGINE_LABELS: Mapping[str, str] = {
     "pyiceberg": (
         "Tidewater's overwrite recipe executed with PyIceberg (docs/adr/0043); PyIceberg ships no "
         "maintenance of its own, so this row does not judge PyIceberg's maintenance"
@@ -67,7 +73,7 @@ CRASH_NOTE = (
     "in this tier the crash is replaced by a definite conflict on every commit of the run, so a failed "
     "run is tested here, not a crashed one (docs/adr/0036)"
 )
-_RANK = {
+_RANK: Mapping[str, int] = {
     documents.STATUS_PASS: 0,
     documents.STATUS_NOT_EXERCISED: 1,
     documents.STATUS_OBSERVED: 2,
@@ -241,13 +247,9 @@ class EngineCheckResult:
 
     def publish(self, evidence_dir: Path, generated_at: str | None = None) -> Path:
         """Write ``matrix.json`` and ``playbacks/<engine>-<scenario>.json``."""
-        playbacks = evidence_dir / "playbacks"
-        playbacks.mkdir(parents=True, exist_ok=True)
         for name, document in self.playbacks().items():
-            (playbacks / f"{name}.json").write_text(json.dumps(document, indent=1) + "\n", encoding="utf-8")
-        target = evidence_dir / "matrix.json"
-        target.write_text(json.dumps(self.matrix_document(generated_at), indent=1) + "\n", encoding="utf-8")
-        return target
+            write_document(evidence_dir / "playbacks" / f"{name}.json", document)
+        return write_document(evidence_dir / "matrix.json", self.matrix_document(generated_at))
 
 
 @contextmanager
@@ -360,14 +362,10 @@ class _Matrix:
 
     def _once(self, engine: str, script: Script) -> RunResult:
         self._count += 1
-        return run_engine_script(
-            self._stack,
-            f"cell{self._count:04d}",
-            [engine, engine],
-            WorldConfig(seed=self._options.seed, sample_every=1),
-            script,
-            sandbox=self._work_dir / f"cell{self._count:04d}",
-        )
+        name = f"cell{self._count:04d}"
+        config = WorldConfig(seed=self._options.seed, sample_every=1)
+        world = EngineWorld(self._stack, name, [engine, engine], config, sandbox=self._work_dir / name)
+        return run_engine_script(world, script)
 
     def _series(self, engine: str, script: Script) -> list[RunResult]:
         """One run, and as many more as it takes to see whether a violation repeats."""

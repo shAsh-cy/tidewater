@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import dataclasses
 import io
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from tests.harness.conftest import WorldMaker
+from tests.harness.conftest import WorldMaker, version_id
 from tidewater.core.errors import EnvironmentProblemError, ReaderUnsupportedError, ReadFailedError, UsageError
 from tidewater.core.invariants import READER_DISAGREEMENT
 from tidewater.core.outcome import GroupOutcome, Outcome, OutcomeKind
@@ -17,9 +18,9 @@ from tidewater.core.protocols import DeleteMode, TableState
 from tidewater.core.types import ObjectInfo, OpKind
 from tidewater.harness import invariants as inv
 from tidewater.harness import ops, workloads
-from tidewater.harness.canonical import RowDiff, canonicalize, diff_rows, version_id
+from tidewater.harness.canonical import RowDiff, canonicalize, diff_rows
 from tidewater.harness.journal import Deletion
-from tidewater.harness.manifests import ManifestStore
+from tidewater.harness.manifests import Entry, ManifestStore
 from tidewater.harness.readers import PanelRead, ReaderPanel
 from tidewater.harness.world import World
 
@@ -58,9 +59,9 @@ class TestRowInvariants:
     def test_i5_fires_only_for_versions_removed_before_the_snapshot(self) -> None:
         diff = diff_rows(rows([1]), rows([1, 2]))
         dead = {version_id(2, 0): 4}
-        assert inv.i5_no_resurrection(9, "duckdb", 7, 3, diff, dead) == []
-        assert inv.i5_no_resurrection(9, "duckdb", 7, 6, diff, {}) == []
-        (violation,) = inv.i5_no_resurrection(9, "duckdb", 7, 6, diff, dead)
+        assert inv.i5_no_resurrection(9, "duckdb", inv.CommittedAt(7, 3), diff, dead) == []
+        assert inv.i5_no_resurrection(9, "duckdb", inv.CommittedAt(7, 6), diff, {}) == []
+        (violation,) = inv.i5_no_resurrection(9, "duckdb", inv.CommittedAt(7, 6), diff, dead)
         assert violation.invariant == "I5"
         assert violation.rows[0].detail == "resurrected"
         assert violation.rows[0].deleted_at_step == 4
@@ -250,9 +251,11 @@ class TestStorageAndMetadata:
         files = ManifestStore(world.store).snapshot(state.metadata.snapshots[0])
         short = dataclasses.replace(files, entries=files.entries[:-1])
         problems = inv.summary_problems(state.metadata.snapshots[0], short)
-        assert problems
+        assert any("summary total-data-files=" in problem for problem in problems)
+        assert any("summary added-data-files=" in problem for problem in problems)
         (violation,) = inv.i7_metadata_validity(4, state, [short], inv.FileInspector(world.store))
         assert violation.invariant == "I7"
+        assert "metadata problem(s); first: " in violation.summary
 
     def test_i7_fires_on_duplicate_paths_and_bad_sequence(self, make_world: WorldMaker) -> None:
         world = make_world()
@@ -260,12 +263,20 @@ class TestStorageAndMetadata:
         files = ManifestStore(world.store).snapshot(state.metadata.snapshots[0])
         entry = files.entries[0]
         doubled = dataclasses.replace(files, entries=(*files.entries, entry))
-        assert any("more than once" in problem or "twice" in problem for problem in inv.entry_problems(doubled))
-        future = dataclasses.replace(entry, sequence_number=files.sequence_number + 5)
-        ahead = dataclasses.replace(files, entries=(future, *files.entries[1:]))
-        assert inv.entry_problems(ahead)
-        nameless = dataclasses.replace(entry, snapshot_id=None)
-        assert inv.entry_problems(dataclasses.replace(files, entries=(nameless, *files.entries[1:])))
+        assert f"{entry.path} is live twice in snapshot {files.snapshot_id}" in inv.entry_problems(doubled)
+
+        def problems_with(changed: Entry) -> list[str]:
+            return inv.entry_problems(dataclasses.replace(files, entries=(changed, *files.entries[1:])))
+
+        ahead = files.sequence_number + 5
+        assert problems_with(dataclasses.replace(entry, sequence_number=ahead)) == [
+            f"{entry.path}: data sequence number {ahead} is above the snapshot's {files.sequence_number}"
+        ]
+        assert f"{entry.path}: entry has no snapshot id" in problems_with(dataclasses.replace(entry, snapshot_id=None))
+        assert problems_with(dataclasses.replace(entry, sequence_number=None)) == [
+            f"{entry.path}: live entry has no data sequence number"
+        ]
+        assert f"{entry.path}: unknown entry status 7" in problems_with(dataclasses.replace(entry, status=7))
 
     def test_i7_fires_on_wrong_record_count_and_partition(self, make_world: WorldMaker) -> None:
         world = make_world()
@@ -275,10 +286,12 @@ class TestStorageAndMetadata:
         inspector = inv.FileInspector(world.store)
         assert inspector.problems(entry) == []
         wrong_count = dataclasses.replace(entry, record_count=entry.record_count + 1)
-        assert inv.FileInspector(world.store).problems(wrong_count)
+        (problem,) = inv.FileInspector(world.store).problems(wrong_count)
+        assert f"entry says {entry.record_count + 1} rows, the file holds {entry.record_count}" in problem
         other_day = tuple((name, value + 1) for name, value in entry.partition)
         misfiled = dataclasses.replace(entry, partition=other_day)
-        assert inv.FileInspector(world.store).problems(misfiled)
+        (problem,) = inv.FileInspector(world.store).problems(misfiled)
+        assert f"partition value {other_day[0][1]}, rows span days" in problem
 
     def test_i7_compares_the_columns_of_a_data_file_with_the_table_schema(self, make_world: WorldMaker) -> None:
         world = make_world()
@@ -310,7 +323,24 @@ class TestStorageAndMetadata:
 
     def test_sequence_problems_on_a_real_table(self, make_world: WorldMaker) -> None:
         world = make_world()
-        assert inv.sequence_problems(_small_table(world)) == []
+        state = _small_table(world)
+        assert inv.sequence_problems(state) == []
+        metadata = state.metadata
+        head = metadata.snapshot_by_name("main")
+        assert head is not None
+        assert head.parent_snapshot_id is not None
+
+        def problems_after(**changed: Any) -> list[str]:
+            return inv.sequence_problems(dataclasses.replace(state, metadata=metadata.model_copy(update=changed)))
+
+        lost = {"main": metadata.refs["main"].model_copy(update={"snapshot_id": 404})}
+        assert problems_after(refs=lost) == ["branch main points at missing snapshot 404"]
+        flat = [
+            snapshot.model_copy(update={"sequence_number": 1}) if snapshot.snapshot_id == head.snapshot_id else snapshot
+            for snapshot in metadata.snapshots
+        ]
+        (problem,) = problems_after(snapshots=flat)
+        assert problem.startswith(f"snapshot {head.snapshot_id} has sequence number 1, not above its parent's ")
 
 
 class _Fixed:

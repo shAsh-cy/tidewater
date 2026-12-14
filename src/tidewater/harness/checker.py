@@ -19,6 +19,7 @@ from tidewater.core.invariants import InvariantId
 from tidewater.core.protocols import ObjectStore, Reader, TableState
 from tidewater.harness.canonical import diff_rows
 from tidewater.harness.invariants import (
+    CommittedAt,
     FileInspector,
     Violation,
     failed_reads,
@@ -227,7 +228,8 @@ class Checker:
                 continue
             content = i1_logical_content if is_head else i2_time_travel
             dead = self._model.dead_steps(diff.extra_versions)
-            violations.extend(i5_no_resurrection(step, name, snapshot_id, self._model.step_of(snapshot_id), diff, dead))
+            committed = CommittedAt(snapshot_id, self._model.step_of(snapshot_id))
+            violations.extend(i5_no_resurrection(step, name, committed, diff, dead))
             violations.extend(content(step, name, snapshot_id, diff))
             if self.evidence is None:
                 self.evidence = Evidence(snapshot_id, name, expected, actual)

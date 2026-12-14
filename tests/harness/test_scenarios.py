@@ -25,6 +25,9 @@ EXPECTED_FAILURES = [
     ("ambiguous-commit", "delete_after_ambiguous", "I3", ("I1",)),
     ("branch-and-tag", "reachable_from_main_only", "I3", ("I2",)),
     ("fragment-and-heal", "drop_last_row", "I1", ()),
+    ("fragment-and-heal", "misfile_output", "I7", ()),
+    ("fragment-and-heal", "report_phantom", "I8", ()),
+    ("crash-mid-rewrite", "claim_deletes", "I8", ("I9",)),
     ("merge-pressure", "drop_applicable_deletes", "I5", ("I1",)),
     ("two-maintainers", "deny_commit", "I8", ()),
 ]

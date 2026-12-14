@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TypedDict, Unpack
 
 from tidewater.harness.invariants import Violation
 from tidewater.harness.journal import RequestTally
@@ -53,16 +53,18 @@ class SnapshotCounts:
     removed_delete_files: int = 0
 
 
-def step_document(
-    index: int,
-    effect: Effect,
-    *,
-    sim_time_ms: int,
-    snapshot_seq: int | None,
-    counts: SnapshotCounts,
-    violation: bool,
-) -> dict[str, Any]:
+class StepFacts(TypedDict):
+    """What the world knows about a step beside its effect."""
+
+    sim_time_ms: int
+    snapshot_seq: int | None
+    counts: SnapshotCounts
+    violation: bool
+
+
+def step_document(index: int, effect: Effect, **facts: Unpack[StepFacts]) -> dict[str, Any]:
     """One ``Step`` of the report schema."""
+    counts = facts["counts"]
     document: dict[str, Any] = {
         "index": index,
         "lane": effect.lane,
@@ -73,14 +75,14 @@ def step_document(
         "reason": public_text(effect.reason),
         "partition": effect.partition,
         "snapshot_id": str(effect.snapshot_id) if effect.snapshot_id is not None else None,
-        "snapshot_seq": snapshot_seq,
-        "sim_time_ms": sim_time_ms,
+        "snapshot_seq": facts["snapshot_seq"],
+        "sim_time_ms": facts["sim_time_ms"],
         "added_data_files": counts.added_data_files,
         "added_delete_files": counts.added_delete_files,
         "removed_data_files": counts.removed_data_files,
         "removed_delete_files": counts.removed_delete_files,
         "deleted_objects": effect.deleted_objects,
-        "violation": violation,
+        "violation": facts["violation"],
     }
     if effect.amount_ms is not None:
         document["amount_ms"] = effect.amount_ms

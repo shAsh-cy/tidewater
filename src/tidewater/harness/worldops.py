@@ -17,7 +17,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from pyiceberg.table.update import RemoveSnapshotRefUpdate, SetSnapshotRefUpdate
 
-from tidewater.core.errors import TidewaterError
+from tidewater.core.errors import PathSafetyError, TidewaterError
 from tidewater.core.invariants import InvariantId
 from tidewater.core.outcome import OutcomeKind
 from tidewater.core.protocols import TableState
@@ -42,6 +42,7 @@ from tidewater.harness.timeline import (
 )
 from tidewater.harness.workloads import TABLE_PROPERTIES, build_rows, partition_spec, table_schema
 from tidewater.iceberg.datafile import UNASSIGNED_SEQUENCE
+from tidewater.store.location import parse_location
 
 if TYPE_CHECKING:
     from tidewater.harness.world import World
@@ -105,7 +106,7 @@ def _paths_of(world: World, state: TableState, snapshot_id: int) -> frozenset[st
     snapshot = state.metadata.snapshot_by_id(snapshot_id)
     if snapshot is None:
         return frozenset()
-    files = world._manifests.snapshot(snapshot)
+    files = world.manifests.snapshot(snapshot)
     named = {entry.path for entry in files.live_entries} | {manifest.path for manifest in files.manifests}
     return frozenset(named | {files.manifest_list})
 
@@ -124,7 +125,7 @@ def set_ref(world: World, args: Mapping[str, Any], kind: str) -> Effect:
         fields["max-ref-age-ms"] = int(max_age)
     world.catalog.commit(world.table, (), (SetSnapshotRefUpdate.model_validate(fields),))
     age = int(max_age) if max_age is not None else None
-    world.refs[name] = TrackedRef(target, world._step_index, age, _paths_of(world, state, target))
+    world.refs[name] = TrackedRef(target, world.step_index, age, _paths_of(world, state, target))
     effect.snapshot_id = target
     effect.reason = name if max_age is None else f"{name}, maximum age {int(max_age)} ms"
     return effect
@@ -143,7 +144,7 @@ def move_ref(world: World, args: Mapping[str, Any]) -> Effect:
     if existing.max_ref_age_ms is not None:
         fields["max-ref-age-ms"] = existing.max_ref_age_ms
     world.catalog.commit(world.table, (), (SetSnapshotRefUpdate.model_validate(fields),))
-    world.refs[name] = TrackedRef(target, world._step_index, existing.max_ref_age_ms, _paths_of(world, state, target))
+    world.refs[name] = TrackedRef(target, world.step_index, existing.max_ref_age_ms, _paths_of(world, state, target))
     effect.snapshot_id = target
     effect.reason = f"{name} moved"
     return effect
@@ -170,7 +171,7 @@ def rollback(world: World, args: Mapping[str, Any]) -> Effect:
         return effect.skip("main has no earlier snapshot to return to")
     fields = {"ref-name": MAIN, "type": "branch", "snapshot-id": target}
     world.catalog.commit(world.table, (), (SetSnapshotRefUpdate.model_validate(fields),))
-    world.model.rollback(target, world._step_index)
+    world.model.rollback(target, world.step_index)
     effect.outcome = OUTCOME_COMMITTED
     effect.snapshot_id = target
     effect.reason = f"main rolled back from {head.snapshot_id}"
@@ -241,7 +242,7 @@ def young_expired(world: World, removed_at: Mapping[int, int], options: Mapping[
         f"expiry with an age of {int(age)} ms removed {len(young)} snapshot(s) of main's history "
         f"that were younger: {young[:MAX_REPORTED_PATHS]}"
     )
-    return [Violation(InvariantId.I2.value, world._step_index, summary)]
+    return [Violation(InvariantId.I2.value, world.step_index, summary)]
 
 
 # --- files nobody references, and deletes nobody needs --------------------------------------
@@ -263,26 +264,26 @@ def plant(world: World, args: Mapping[str, Any]) -> Effect:
 def drop_files(world: World, args: Mapping[str, Any]) -> Effect:
     """A writer removes every data file of one partition and keeps the delete files that
     pointed into them, which leaves those deletes with nothing to apply to."""
-    writer = world._writers[0]
+    writer = world.writers[0]
     effect = Effect(LANE_WRITER, "delete", writer.name)
     state = world.state()
     snapshot = state.metadata.snapshot_by_name(MAIN)
     if snapshot is None:
         return effect.skip("the table is empty")
-    files = world._manifests.snapshot(snapshot)
+    files = world.manifests.snapshot(snapshot)
     with_deletes = sorted({entry.partition_path for entry in files.delete_files})
     candidates = with_deletes or sorted({entry.partition_path for entry in files.data_files})
     if not candidates:
         return effect.skip("no data file to remove")
     partition = candidates[int(args.get("partition", 0)) % len(candidates)]
     paths = sorted(entry.path for entry in files.data_files if entry.partition_path == partition)
-    located = world._scan.live_rows(files).select([KEY, FILE_COLUMN])
+    located = world.reference_scan.live_rows(files).select([KEY, FILE_COLUMN])
     inside = pc.is_in(located.column(FILE_COLUMN), value_set=pa.array(paths, pa.string()))
     keys = sorted(located.filter(inside).column(KEY).to_pylist())
     result = writer.drop_files(world.table, paths)
-    snapshot_id = world._resolve(writer, result, effect)
+    snapshot_id = world.committed(writer, result, effect)
     if snapshot_id is not None:
-        world.model.apply_delete(keys, snapshot_id, world._step_index)
+        world.model.apply_delete(keys, snapshot_id, world.step_index)
         effect.partition = partition
         effect.reason = f"removed {len(paths)} data file(s) and kept the delete files of {partition or 'the table'}"
     return effect
@@ -303,11 +304,11 @@ def neighbour(world: World, args: Mapping[str, Any]) -> Effect:
     base = state.metadata.location.rstrip("/")
     identifier = f"db.neighbour_{relation.replace('-', '_')}"
     if relation == RELATION_CLONE:
-        world._raw_catalog.register_table(identifier, state.metadata_location)
+        world.raw_catalog.register_table(identifier, state.metadata_location)
         location = base
     else:
         location = f"{base}/data/{relation}" if relation == RELATION_NESTED else posixpath.dirname(base)
-        world._raw_catalog.create_table(
+        world.raw_catalog.create_table(
             identifier,
             table_schema(),
             location=location,
@@ -315,8 +316,8 @@ def neighbour(world: World, args: Mapping[str, Any]) -> Effect:
             properties=dict(TABLE_PROPERTIES),
         )
         keys = list(range(1, _NEIGHBOUR_ROWS + 1))
-        world._writers[0].append_files(identifier, build_rows(keys, [0] * _NEIGHBOUR_ROWS, [0] * _NEIGHBOUR_ROWS), 1)
-    world.neighbours.append(Neighbour(identifier, relation, location, world._step_index))
+        world.writers[0].append_files(identifier, build_rows(keys, [0] * _NEIGHBOUR_ROWS, [0] * _NEIGHBOUR_ROWS), 1)
+    world.neighbours.append(Neighbour(identifier, relation, location, world.step_index))
     effect.reason = f"{identifier} at {relation} location"
     return effect
 
@@ -326,7 +327,7 @@ def _drop_neighbours(world: World, effect: Effect) -> Effect:
     if not world.neighbours:
         return effect.skip("no neighbour exists")
     for item in world.neighbours:
-        world._raw_catalog.drop_table(item.identifier)
+        world.raw_catalog.drop_table(item.identifier)
     effect.reason = f"dropped from the catalog: {', '.join(item.identifier for item in world.neighbours)}"
     world.neighbours.clear()
     effect.force_check = True
@@ -392,23 +393,23 @@ def hostile(world: World, args: Mapping[str, Any]) -> Effect:
     another spelling, or a file outside the table location. An expiry that removes the snapshot
     must not delete what that name resolves to."""
     variant = str(args.get("variant", ALIAS_SLASH))
-    writer = world._writers[0]
+    writer = world.writers[0]
     effect = Effect(LANE_WRITER, "hostile", writer.name)
     state = world.state()
     head = state.metadata.snapshot_by_name(MAIN)
     branch = f"hostile-{variant}"
-    live = sorted(world._manifests.snapshot(head).data_files, key=lambda entry: entry.path) if head is not None else []
+    live = sorted(world.manifests.snapshot(head).data_files, key=lambda entry: entry.path) if head is not None else []
     if not live or variant in world.hostile_variants:
         return effect.skip("no live data file to alias, or this variant was used")
     target = live[int(args.get("file", 0)) % len(live)]
     if variant == ALIAS_OUTSIDE:
-        spelled = f"{posixpath.dirname(state.metadata.location.rstrip('/'))}/outside-{world._step_index}.parquet"
+        spelled = f"{posixpath.dirname(state.metadata.location.rstrip('/'))}/outside-{world.step_index}.parquet"
         world.store.put(spelled, world.store.get(target.path))
         world.foreign_files.add(spelled)
     else:
         spelled = _alias_of(variant, target.path)
     result = writer.commit_reference(world.table, _ref_like(target, spelled), branch)
-    snapshot_id = world._resolve(writer, result, effect)
+    snapshot_id = world.committed(writer, result, effect)
     if snapshot_id is None:
         return effect
     world.checker.ignore(snapshot_id)
@@ -421,14 +422,18 @@ def hostile(world: World, args: Mapping[str, Any]) -> Effect:
 
 
 def canonical(path: str) -> str:
-    """The path with its scheme spelling, ``.`` and ``..`` segments and trailing slash resolved."""
-    for prefix in ("file://localhost/", "file:///", "file:/"):
-        if path.startswith(prefix):
-            return posixpath.normpath("/" + path[len(prefix) :])
-    scheme, separator, rest = path.partition("://")
-    if separator:
-        return f"{scheme}://{posixpath.normpath(rest)}"
-    return posixpath.normpath(path)
+    """One name per object, for judging what a delete hit.
+
+    The location is parsed by the store layer's parser, so the scheme spellings it folds
+    (``s3a``, ``file:/``) are folded here too. On top of that ``.`` and ``..`` segments,
+    repeated slashes and a trailing slash are resolved: a judge must see through them, and
+    the production normalizer must refuse them instead (docs/adr/0031)."""
+    try:
+        location = parse_location(path)
+    except PathSafetyError:
+        return posixpath.normpath(path)
+    resolved = "/" + posixpath.normpath(location.path).lstrip("/") if location.path else ""
+    return resolved if location.is_local else f"{location.scheme}://{location.authority}{resolved}"
 
 
 def outside_deletes(step: int, deletions: list[Deletion], location: str, foreign: frozenset[str]) -> list[Violation]:

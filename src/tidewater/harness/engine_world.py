@@ -22,7 +22,7 @@ Every engine runs as a black box in its own thread, Tidewater included:
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -56,10 +56,8 @@ from tidewater.core.protocols import (
 )
 from tidewater.core.types import ObjectInfo, OpKind, Phase
 from tidewater.harness import ops as more_ops
-from tidewater.harness.canonical import KEY
 from tidewater.harness.checker import Checker
 from tidewater.harness.faults import FaultInjector, FaultKind, SkewedClock
-from tidewater.harness.invariants import Violation
 from tidewater.harness.journal import Deletion, RequestTally
 from tidewater.harness.manifests import ManifestStore
 from tidewater.harness.ops import VIA_PYICEBERG
@@ -68,19 +66,18 @@ from tidewater.harness.reference import reference_engine
 from tidewater.harness.rng import derive_seed
 from tidewater.harness.run import RunResult, Script, result_of
 from tidewater.harness.testwriter import HarnessWriter
-from tidewater.harness.timeline import LANE_STORAGE, LANE_WRITER, OUTCOME_COMMITTED, OUTCOME_FAILED, Effect
-from tidewater.harness.workloads import MS_PER_DAY, TABLE_PROPERTIES, partition_spec, table_schema
+from tidewater.harness.timeline import LANE_STORAGE, Effect
+from tidewater.harness.workloads import MS_PER_DAY, OP_APPEND
 from tidewater.harness.world import (
-    _FAULT_STEP_OPS,
     TABLE,
     WRITER_COUNT,
     EngineFactory,
     EngineHandles,
+    Maintainer,
+    Run,
     World,
     WorldConfig,
-    _Maintainer,
-    _rows_of,
-    _Run,
+    create_table,
 )
 from tidewater.iceberg.catalog import PyIcebergCatalog
 from tidewater.stack.catalog_proxy import Fault
@@ -273,7 +270,7 @@ class _Links:
     """The armed faults that changed at least one exchange, read before each is cancelled."""
     born: dict[str, ObjectInfo] = field(default_factory=dict)
     records_seen: int = 0
-    active: _Maintainer | None = None
+    active: Maintainer | None = None
     offset_ms: int = 0
     deletes_seen: dict[int, int] = field(default_factory=dict)
     """Per launched run: how many journal deletions had been attributed when it was last observed."""
@@ -333,39 +330,22 @@ class EngineWorld(World):
         self._base = _s3_store(stack.endpoints(READER_CLIENT))
         self.store = self._base
         reader_config = configs[READER_CLIENT]
-        self._raw_catalog = load_catalog(reader_config.catalog_name, **reader_config.pyiceberg_properties())
-        self._raw_catalog.create_namespace("db")
-        self._raw_catalog.create_table(
-            TABLE, table_schema(), partition_spec=partition_spec(), properties=dict(TABLE_PROPERTIES)
-        )
-        self.catalog = PyIcebergCatalog(self._raw_catalog, self.store)
-        self._manifests = ManifestStore(self.store)
-        self._scan = ReferenceScan(self.store)
+        self.raw_catalog = load_catalog(reader_config.catalog_name, **reader_config.pyiceberg_properties())
+        create_table(self.raw_catalog)
+        self.catalog = PyIcebergCatalog(self.raw_catalog, self.store)
+        self.manifests = ManifestStore(self.store)
+        self.reference_scan = ReferenceScan(self.store)
         self._owned_duckdb = None
         stack_duckdb = StackDuckDBReader.for_config(reader_config)
         panel: list[Reader] = [
             GuardedReader(StackPyIcebergReader.for_config(reader_config)),
             GuardedReader(stack_duckdb),
-            ReferenceReader(self.store, self._manifests),
+            ReferenceReader(self.store, self.manifests),
             *extra_readers,
         ]
-        self.checker = Checker(self.store, panel, self.model, self._manifests, frozenset())
+        self.checker = Checker(self.store, panel, self.model, self.manifests, frozenset())
         writer_config = configs[WRITER_CLIENT]
-        writer_store = _s3_store(stack.endpoints(WRITER_CLIENT))
-        writer_catalog = PyIcebergCatalog(
-            load_catalog(writer_config.catalog_name, **writer_config.pyiceberg_properties()), writer_store
-        )
-        self._writers = [
-            HarnessWriter(
-                f"w{index}",
-                writer_catalog,
-                writer_store,
-                self._real,
-                SeededIds(derive_seed(self.config.seed, f"writer{index}")),
-                NullMeter(),
-            )
-            for index in range(WRITER_COUNT)
-        ]
+        self.writers = self._harness_writers(writer_config)
         self._opened = _Links(
             stack=stack,
             warehouse=warehouse,
@@ -377,6 +357,16 @@ class EngineWorld(World):
             records_seen=len(stack.s3_proxy.records()),
         )
 
+    def _harness_writers(self, writer_config: CatalogConfig) -> list[HarnessWriter]:
+        """The harness's own writers, for what no adapter writes (equality deletes, deletion vectors)."""
+        store = _s3_store(self._stack.endpoints(WRITER_CLIENT))
+        raw = load_catalog(writer_config.catalog_name, **writer_config.pyiceberg_properties())
+        catalog = PyIcebergCatalog(raw, store)
+        seeds = [derive_seed(self.config.seed, f"writer{index}") for index in range(WRITER_COUNT)]
+        return [
+            HarnessWriter(f"w{index}", catalog, store, self._real, SeededIds(seed)) for index, seed in enumerate(seeds)
+        ]
+
     def _factory(self, name: str) -> EngineFactory:
         def build(handles: EngineHandles) -> MaintenanceEngine:
             links = self._links
@@ -386,7 +376,7 @@ class EngineWorld(World):
 
         return build
 
-    def _maintainer(self, index: int, factory: EngineFactory) -> _Maintainer:
+    def _maintainer(self, index: int, factory: EngineFactory) -> Maintainer:
         label = f"engine{index}"
         endpoints = self._stack.endpoints(ENGINE_CLIENT)
         config = self._links.engine_config
@@ -400,7 +390,7 @@ class EngineWorld(World):
             meter=NullMeter(),
         )
         clock = SkewedClock(self.clock, self.config.max_skew_ms)
-        return _Maintainer(label, factory, handles, FaultInjector(), clock, RequestTally(), factory(handles))
+        return Maintainer(label, factory, handles, FaultInjector(), clock, RequestTally(), factory(handles))
 
     def close(self) -> None:
         links = self._links
@@ -461,9 +451,8 @@ class EngineWorld(World):
             )
         )
 
-    def _check(self, step: int, *, force: bool, thorough: bool) -> list[Violation]:
+    def _before_check(self) -> None:
         self._sync()
-        return super()._check(step, force=force, thorough=thorough)
 
     # --- writers -----------------------------------------------------------------------------
 
@@ -471,65 +460,34 @@ class EngineWorld(World):
         second = int(args.get("writer", 0)) % WRITER_COUNT == 1 or args.get("via") == VIA_PYICEBERG
         return self._links.pyiceberg_writer if second else self._links.duckdb_writer
 
-    def _written(self, result: WriteResult, effect: Effect) -> int | None:
-        if not result.committed or result.snapshot_id is None:
-            effect.outcome = result.reason or OUTCOME_FAILED
-            return None
-        self._writer_snapshots.add(result.snapshot_id)
-        effect.outcome = OUTCOME_COMMITTED
-        effect.snapshot_id = result.snapshot_id
-        effect.reason = result.reason
-        return result.snapshot_id
+    def _writer_for(self, kind: str, args: Mapping[str, Any]) -> Writer:
+        """Appends go through either adapter. Position deletes and upserts go through DuckDB;
+        the other delete modes have no adapter and are written by the harness writer."""
+        if kind == OP_APPEND:
+            return self._adapter(args)
+        if DeleteMode(args.get("mode", DeleteMode.POSITION.value)) is DeleteMode.POSITION:
+            return self._links.duckdb_writer
+        return super()._writer_for(kind, args)
 
-    def _append(self, args: Mapping[str, Any]) -> Effect:
-        writer = self._adapter(args)
-        effect = Effect(LANE_WRITER, "append", writer.name)
-        rows = _rows_of(args)
-        if set(rows.column(KEY).to_pylist()) & set(self.model.live_keys()):
-            return effect.skip("keys already live")
-        self._next_key = max(self._next_key, rows.column(KEY).to_pylist()[-1] + 1)
+    def _append_parts(
+        self, writer: Writer, args: Mapping[str, Any], rows: pa.Table
+    ) -> Iterator[tuple[pa.Table, WriteResult]]:
+        """One commit per requested file: the adapters write one file per append."""
         files = max(1, min(int(args.get("files", 1)), rows.num_rows))
         for part in range(files):
             chunk = rows.take(list(range(part, rows.num_rows, files)))
-            snapshot_id = self._written(writer.append(TABLE, _required(chunk)), effect)
-            if snapshot_id is None:
-                break
-            self.model.apply_append(chunk, snapshot_id, self._step_index)
-        return effect
+            yield chunk, writer.append(TABLE, _required(chunk))
 
-    def _delete(self, args: Mapping[str, Any]) -> Effect:
-        if DeleteMode(args.get("mode", DeleteMode.POSITION.value)) is not DeleteMode.POSITION:
-            return super()._delete(args)
-        writer = self._links.duckdb_writer
-        effect = Effect(LANE_WRITER, "delete", writer.name)
-        keys = self._live(args)
-        if not keys:
-            return effect.skip("no live key to delete")
-        snapshot_id = self._written(writer.delete(TABLE, keys, DeleteMode.POSITION), effect)
-        if snapshot_id is not None:
-            self.model.apply_delete(keys, snapshot_id, self._step_index)
-        return effect
-
-    def _upsert(self, args: Mapping[str, Any]) -> Effect:
-        if DeleteMode(args.get("mode", DeleteMode.POSITION.value)) is not DeleteMode.POSITION:
-            return super()._upsert(args)
-        writer = self._links.duckdb_writer
-        effect = Effect(LANE_WRITER, "upsert", writer.name)
-        keys = self._live(args)
-        if not keys:
-            return effect.skip("no live key to upsert")
-        rows = self._next_revisions(keys)
-        snapshot_id = self._written(writer.upsert(TABLE, rows, DeleteMode.POSITION), effect)
-        if snapshot_id is not None:
-            self.model.apply_upsert(rows, snapshot_id, self._step_index)
-        return effect
+    def committed(self, writer: Writer, result: WriteResult, effect: Effect) -> int | None:
+        snapshot_id = super().committed(writer, result, effect)
+        if snapshot_id is not None and not isinstance(writer, HarnessWriter):
+            effect.reason = result.reason
+        return snapshot_id
 
     # --- faults ------------------------------------------------------------------------------
 
-    def _arm(self, args: Mapping[str, Any]) -> Effect:
-        kind = FaultKind(args["fault"])
-        maintainer = self._maintainers[int(args.get("engine", 0)) % len(self._maintainers)]
-        effect = Effect(LANE_STORAGE, _FAULT_STEP_OPS[kind], maintainer.engine.name)
+    def _arm_fault(self, kind: FaultKind, maintainer: Maintainer, args: Mapping[str, Any], effect: Effect) -> Effect:
+        del maintainer
         if kind not in _COMMIT_FAULTS:
             return effect.skip(f"{kind.value} cannot be injected into a black-box engine")
         if args.get("action") is not None or args.get("then"):
@@ -555,19 +513,19 @@ class EngineWorld(World):
             fault.cancel()
         links.faults.clear()
 
-    def _faults_fired(self, maintainer: _Maintainer) -> int:
+    def _faults_fired(self, maintainer: Maintainer) -> int:
         del maintainer
         return len(self._links.fired)
 
-    def _fired_since(self, run: _Run) -> list[FaultKind]:
+    def _fired_since(self, run: Run) -> list[FaultKind]:
         return list(self._links.fired[run.faults_mark :])
 
-    def _written_by(self, run: _Run) -> frozenset[str] | None:
+    def _written_by(self, run: Run) -> frozenset[str] | None:
         """Writes are not attributed in this tier: the engine's files are not known by name."""
         del run
         return None
 
-    def _settle(self, run: _Run) -> None:
+    def _settle(self, run: Run) -> None:
         del run
 
     def _other_tier(self, op: str, args: Mapping[str, Any]) -> Effect:
@@ -599,7 +557,7 @@ class EngineWorld(World):
             options.pop("max_delete_fraction", None)
         return MaintenanceRequest(table=request.table, op=request.op, partitions=request.partitions, options=options)
 
-    def _launch(self, maintainer: _Maintainer, request: MaintenanceRequest) -> MaintenanceRun:
+    def _launch(self, maintainer: Maintainer, request: MaintenanceRequest) -> MaintenanceRun:
         links = self._links
         links.active = maintainer
         engine = maintainer.engine
@@ -611,7 +569,7 @@ class EngineWorld(World):
         links.deletes_seen[id(gated)] = len(self.journal.deletions)
         return gated
 
-    def _observe(self, run: _Run, before: set[int], mark: int, effect: Effect) -> None:
+    def _observe(self, run: Run, before: set[int], mark: int, effect: Effect) -> TableState:
         self._links.active = run.maintainer
         self._sync()
         gated = run.run
@@ -621,7 +579,7 @@ class EngineWorld(World):
         # the check of an earlier step, before the phase that observes it began.
         seen = self._links.deletes_seen
         mark = min(mark, seen.get(id(gated), mark))
-        super()._observe(run, launched | (attributed - run.created), mark, effect)
+        state = super()._observe(run, launched | (attributed - run.created), mark, effect)
         seen[id(gated)] = len(self.journal.deletions)
         attributed |= run.created
         # A snapshot attributed to an earlier run may be long gone; this run removed only
@@ -629,30 +587,22 @@ class EngineWorld(World):
         run.removed &= launched
         if isinstance(gated, GatedRun) and gated.parked:
             effect.reason = "parked at its first write"
+        return state
 
     def _lists_snapshots(self, engine: MaintenanceEngine) -> bool:
         return engine.name == TIDEWATER
 
-    def _abandon(self, run: _Run, effect: Effect, outcome: str, reason: str) -> None:
+    def _abandon(self, run: Run, effect: Effect, outcome: str, reason: str) -> None:
         self._clear_faults()
         super()._abandon(run, effect, outcome, reason)
 
-    def _finished(self, run: _Run, outcome: Any, effect: Effect) -> None:
+    def _finished(self, run: Run, outcome: Any, effect: Effect, state: TableState) -> None:
         self._clear_faults()
-        super()._finished(run, outcome, effect)
+        super()._finished(run, outcome, effect, state)
 
 
-def run_engine_script(
-    stack: Stack,
-    warehouse_name: str,
-    engines: Sequence[str],
-    config: WorldConfig,
-    script: Script,
-    *,
-    sandbox: Path,
-) -> RunResult:
-    """Create an engine world on ``stack``, let ``script`` drive it, drop its warehouse, return the result."""
-    world = EngineWorld(stack, warehouse_name, engines, config, sandbox=sandbox)
+def run_engine_script(world: EngineWorld, script: Script) -> RunResult:
+    """Let ``script`` drive the engine world, drop its warehouse, return the result."""
     try:
         script(world)
         return result_of(world)

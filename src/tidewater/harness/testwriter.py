@@ -16,7 +16,8 @@ from pyiceberg.manifest import DataFile, DataFileContent, FileFormat
 from pyiceberg.typedef import Record
 
 from tidewater.core.errors import AmbiguousCommitError, CommitConflictError, UsageError
-from tidewater.core.protocols import Clock, DeleteMode, IdSource, Meter, ObjectStore, TableState, WriteResult
+from tidewater.core.fakes import NullMeter
+from tidewater.core.protocols import Clock, DeleteMode, IdSource, ObjectStore, TableState, WriteResult
 from tidewater.core.types import FileRef, SnapshotChange
 from tidewater.harness.canonical import KEY, canonicalize
 from tidewater.harness.manifests import Entry, ManifestStore
@@ -58,14 +59,12 @@ def find_op_snapshot(state: TableState, op_id: str) -> int | None:
 class HarnessWriter:
     """Implements ``core.protocols.Writer`` on the store-backed catalog."""
 
-    def __init__(
-        self, name: str, catalog: PyIcebergCatalog, store: ObjectStore, clock: Clock, ids: IdSource, meter: Meter
-    ) -> None:
+    def __init__(self, name: str, catalog: PyIcebergCatalog, store: ObjectStore, clock: Clock, ids: IdSource) -> None:
         self.name = name
         self._catalog = catalog
         self._store = store
         self._ids = ids
-        self._committer = Committer(catalog, store, clock, ids, meter)
+        self._committer = Committer(catalog, store, clock, ids, NullMeter())
         self._manifests = ManifestStore(store)
         self._scan = ReferenceScan(store)
         self._op_counter = 0

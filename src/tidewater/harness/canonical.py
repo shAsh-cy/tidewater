@@ -51,10 +51,6 @@ def version_ids(table: pa.Table) -> pa.Array:
     return pc.add(pc.shift_left(keys, _REV_BITS), revs)
 
 
-def version_id(key: int, rev: int) -> int:
-    return (key << _REV_BITS) + rev
-
-
 def split_version_id(version: int) -> tuple[int, int]:
     return version >> _REV_BITS, version & ((1 << _REV_BITS) - 1)
 

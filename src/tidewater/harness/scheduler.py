@@ -6,7 +6,6 @@ and from the world's state, so the same seed against the same engine repeats exa
 
 from __future__ import annotations
 
-import dataclasses
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -222,11 +221,9 @@ def run_seed(
     engines: Sequence[EngineFactory],
     seed: int,
     config: SchedulerConfig,
-    world_config: WorldConfig | None = None,
     *,
     duckdb_reader: DuckDBReader | None = None,
 ) -> RunResult:
     """One seeded run against a fresh warehouse under ``root``. Stops at the first violation."""
-    base = world_config if world_config is not None else WorldConfig()
-    world = dataclasses.replace(base, seed=seed)
+    world = WorldConfig(seed=seed)
     return run_script(root, engines, world, scheduled_script(seed, config), duckdb_reader=duckdb_reader)

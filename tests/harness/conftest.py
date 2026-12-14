@@ -17,6 +17,11 @@ Runner = Callable[..., RunResult]
 WorldMaker = Callable[..., World]
 
 
+def version_id(key: int, rev: int) -> int:
+    """The id of one version of a row as the harness encodes it: the key above 20 bits of revision."""
+    return (key << 20) + rev
+
+
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers",

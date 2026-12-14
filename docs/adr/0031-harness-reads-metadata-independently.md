@@ -38,3 +38,18 @@ PyIceberg metadata model to parse `metadata.json`.
 About 400 lines of metadata reading exist twice in the repository, on purpose. A change to
 the specification subset we support has to be made in both places; the reader panel will
 show a disagreement if only one side is changed.
+
+## Update: paths in the judge
+
+`worldops.canonical`, which decides whether a delete hit a file outside the table location,
+parses a location with `store.location.parse_location`, the same parser the production
+code uses, so the scheme spellings are folded in one place. It then resolves `.` and `..`
+segments, repeated slashes and a trailing slash itself. The production normalizer does not
+resolve them and must not: there such a spelling is refused, or it names a different key.
+The judge has to see through them to recognise a delete that reached a live file under
+another spelling.
+
+
+This makes the judge depend on one production function. It is syntax only, and no mutant
+changes `store/location.py`; a mutant that did would need the judge to carry its own parser
+again, because a judge must not share the mistake it is looking for.

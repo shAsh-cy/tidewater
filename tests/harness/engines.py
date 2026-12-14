@@ -39,6 +39,9 @@ DEFAULT_GRACE_MS = 3 * 86_400_000
 Phases = Generator[Phase, None, Outcome]
 
 
+PHANTOM_SNAPSHOT = 424242
+
+
 @dataclass(frozen=True, slots=True)
 class Flaws:
     """Deliberate mistakes. All False is the correct engine."""
@@ -59,6 +62,12 @@ class Flaws:
     """Compaction moves main to the parent of its head and reports nothing-to-do."""
     stale_parent: bool = False
     """Compaction first moves main to the parent of its head, then rewrites on top of that."""
+    report_phantom: bool = False
+    """The compaction outcome names a snapshot the run did not commit."""
+    claim_deletes: bool = False
+    """Orphan cleanup reports its deletes and makes none."""
+    misfile_output: bool = False
+    """The rewritten file is entered under the partition value of the next day."""
     keep_deletes: bool = False
     """Not a mistake: the rewrite leaves the position delete files it applied, now dangling."""
 
@@ -200,12 +209,13 @@ class FullRewriteEngine:
         location = state.metadata.location.rstrip("/")
         path = f"{location}/data/{group.partition_path}/{self.name}-{self.handles.ids.uuid()}.parquet"
         sequence = UNASSIGNED_SEQUENCE if self.flaws.fresh_sequence else view.sequence_number
+        shift = 1 if self.flaws.misfile_output else 0
         group.output = write_data_file(
             self.handles.store,
             path,
             state.metadata.schema(),
             first.spec_id,
-            first.partition,
+            tuple(value + shift for value in first.partition),
             first.partition_path,
             [group.rows],
             data_sequence_number=sequence,
@@ -283,7 +293,10 @@ class FullRewriteEngine:
             reason=next((r.reason for r in results if r.kind is kind), ""),
             planned_actions=len(groups),
             groups=tuple(results),
-            snapshot_ids=tuple(r.snapshot_id for r in results if r.snapshot_id is not None),
+            snapshot_ids=(
+                *(r.snapshot_id for r in results if r.snapshot_id is not None),
+                *((PHANTOM_SNAPSHOT,) if self.flaws.report_phantom else ()),
+            ),
             files_added=tuple(p for r in results for p in r.files_added),
             files_removed=tuple(p for r in results for p in r.files_removed),
         )
@@ -387,7 +400,8 @@ class FullRewriteEngine:
         if self.flaws.leave_half_the_orphans:
             doomed = doomed[: len(doomed) // 2]
         for info in doomed:
-            h.store.delete(info.path)
+            if not self.flaws.claim_deletes:
+                h.store.delete(info.path)
         yield Phase.CLEANUP
         return Outcome(
             OpKind.ORPHANS,

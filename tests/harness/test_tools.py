@@ -22,7 +22,7 @@ from tidewater.harness.machine import MachineConfig, run_machine
 from tidewater.harness.minimize import ddmin, minimize
 from tidewater.harness.ops import Op
 from tidewater.harness.readers import DuckDBReader
-from tidewater.harness.repro import ReproSpec, emit_repro, load_spec, main, repro_id, reproduces
+from tidewater.harness.repro import ReproSpec, emit_repro, load_spec, main, repro_id, rerun
 from tidewater.harness.retention import Retention
 from tidewater.harness.run import RunResult, invariants_of, replay
 from tidewater.harness.scheduler import SchedulerConfig, run_seed
@@ -188,7 +188,8 @@ class TestRepro:
         )
         spec = ReproSpec(CORRECT_SPECS, config, "I5", failing.ops)
         directory = emit_repro(tmp_path / "repro", spec, failing)
-        assert not reproduces(directory, tmp_path / "again")
+        again = rerun(directory, tmp_path / "again")
+        assert not [violation for violation in again.violations if violation.invariant == "I5"]
         assert main(directory, ["--keep"]) == 0
         output = capsys.readouterr().out
         assert "not reproduced" in output
@@ -232,8 +233,9 @@ class TestCheck:
             scale=2,
             steps_per_seed=8,
             target_file_size_bytes=4096,
+            faults=True,
         )
-        result = run_check(None, ["fragment-and-heal"], 2, faults=True, options=options)
+        result = run_check(None, ["fragment-and-heal"], 2, options=options)
         (shown,) = result.scenario_documents().values()
         assert shown["target_file_size_bytes"] == 4096
         assert result.exit_code == 0

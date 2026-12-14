@@ -54,6 +54,8 @@ class CheckOptions:
     profiles: tuple[str, ...] = tuple(sorted(PROFILES))
     minimize_tests: int = DEFAULT_MAX_TESTS
     readers: tuple[str, ...] = WorldConfig().readers
+    faults: bool = False
+    """Whether the seeded schedules arm faults."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,7 +242,6 @@ def run_check(
     scenarios: Sequence[str] | None,
     seeds: int,
     tier: str = documents.TIER_MODEL,
-    faults: bool = False,
     *,
     options: CheckOptions,
 ) -> CheckResult:
@@ -261,16 +262,14 @@ def run_check(
     work_dir = options.work_dir if options.work_dir is not None else Path(tempfile.mkdtemp(prefix="tidewater-check-"))
     runner = _Runner(engines, options, work_dir)
     try:
-        return _run(runner, chosen, seeds, tier, faults=faults, options=options)
+        return _run(runner, chosen, seeds, tier, options=options)
     finally:
         runner.close()
         if options.work_dir is None:
             Retention(options.out_dir / "failures").passed(work_dir)
 
 
-def _run(
-    runner: _Runner, chosen: Sequence[Scenario], seeds: int, tier: str, *, faults: bool, options: CheckOptions
-) -> CheckResult:
+def _run(runner: _Runner, chosen: Sequence[Scenario], seeds: int, tier: str, *, options: CheckOptions) -> CheckResult:
     if tier == documents.TIER_ENGINE:
         probe = runner.run("probe", None, 0, _idle, frames=False)
         result = CheckResult(probe.result.engine, probe.result.engine_version, tier)
@@ -285,7 +284,7 @@ def _run(
     for offset in range(seeds):
         seed = options.first_seed + offset
         profile = options.profiles[offset % len(options.profiles)]
-        config = SchedulerConfig(profile=profile, steps=options.steps_per_seed, faults=faults)
+        config = SchedulerConfig(profile=profile, steps=options.steps_per_seed, faults=options.faults)
         seeded.append(runner.run(f"seed-{seed}-{profile}", None, seed, scheduled_script(seed, config), frames=False))
     first = (runs or seeded or [runner.run("probe", None, 0, _idle, frames=False)])[0]
     result = CheckResult(first.result.engine, first.result.engine_version, tier, runs, seeded)

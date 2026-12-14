@@ -8,10 +8,9 @@ whose target no longer exists is skipped when replayed.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TypedDict, Unpack
 
 from tidewater.core.errors import UsageError
 from tidewater.core.protocols import DeleteMode, StoreOp
@@ -89,28 +88,26 @@ class Op:
         return Op(kind=str(raw["kind"]), args=dict(raw.get("args", {})))
 
 
-def dump_ops(ops: Sequence[Op]) -> str:
-    return json.dumps([op.to_json() for op in ops], sort_keys=True, indent=1)
+class AppendOptions(TypedDict, total=False):
+    """How an append is written. Row i goes to day ``days[i % len(days)]``."""
+
+    days: Sequence[int]
+    files: int
+    writer: int
+    via: str
 
 
-def load_ops(text: str) -> list[Op]:
-    return [Op.from_json(raw) for raw in json.loads(text)]
-
-
-def append(
-    first_key: int,
-    rows: int,
-    *,
-    days: Sequence[int] = (0,),
-    files: int = 1,
-    writer: int = 0,
-    via: str = VIA_DIRECT,
-) -> Op:
-    """Append ``rows`` rows with keys from ``first_key``. Row i goes to day ``days[i % len(days)]``."""
-    return Op(
-        OP_APPEND,
-        {"first_key": first_key, "rows": rows, "days": list(days), "files": files, "writer": writer, "via": via},
-    )
+def append(first_key: int, rows: int, **how: Unpack[AppendOptions]) -> Op:
+    """Append ``rows`` rows with keys from ``first_key``."""
+    args = {
+        "first_key": first_key,
+        "rows": rows,
+        "days": list(how.get("days", (0,))),
+        "files": how.get("files", 1),
+        "writer": how.get("writer", 0),
+        "via": how.get("via", VIA_DIRECT),
+    }
+    return Op(OP_APPEND, args)
 
 
 def stage(staged: int, first_key: int, rows: int, *, days: Sequence[int] = (0,), files: int = 1) -> Op:
@@ -222,57 +219,66 @@ def hostile(variant: str, *, file: int = 0) -> Op:
     return Op(OP_HOSTILE, {"variant": variant, "file": file})
 
 
-def arm(  # noqa: PLR0913 - one keyword per fault parameter; all but the kind are optional
-    fault: FaultKind,
-    *,
-    engine: int = 0,
-    count: int = 1,
-    store_op: StoreOp | None = None,
-    path_part: str = "",
-    first_key: int = 0,
-    rows: int = 1,
-    skew_ms: int = 0,
-    delete_keys: Sequence[int] = (),
-    then: Sequence[FaultKind] = (),
-    late_loads: int | None = None,
-    action: Op | None = None,
-    status: int | None = None,
-) -> Op:
-    """Arm a fault on one maintainer. ``first_key`` and ``rows`` describe the append another
-    writer commits when a conflict fault fires, or ``delete_keys`` the rows it deletes instead;
-    ``skew_ms`` is the offset for clock skew.
+class FaultOptions(TypedDict, total=False):
+    """The parameters of a fault; all are optional.
+
+    ``first_key`` and ``rows`` describe the append another writer commits when a conflict
+    fault fires, or ``delete_keys`` the rows it deletes instead; ``skew_ms`` is the offset for
+    clock skew.
 
     ``then`` lists the faults of the commit attempts that follow the one this fault fires on,
     in order. ``late_loads`` is how many loads of the maintainer do not see a late commit.
     ``action`` is what the other client does when a conflict fault fires, in place of the
     append: any operation of ``INTERLOPER_KINDS``; it need not conflict with the maintainer's
     commit. ``status`` is the HTTP status an applied commit is answered with in the engine tier."""
+
+    engine: int
+    count: int
+    store_op: StoreOp | None
+    path_part: str
+    first_key: int
+    rows: int
+    skew_ms: int
+    delete_keys: Sequence[int]
+    then: Sequence[FaultKind]
+    late_loads: int | None
+    action: Op | None
+    status: int | None
+
+
+def _optional_fault_args(options: FaultOptions) -> dict[str, Any]:
+    """The arguments an arm operation carries only when they were given."""
+    action = options.get("action")
     if action is not None and action.kind not in INTERLOPER_KINDS:
         raise UsageError(f"{action.kind!r} is not something another client does between load and commit")
     extra: dict[str, Any] = {}
-    if then:
-        extra["then"] = [kind.value for kind in then]
-    if late_loads is not None:
-        extra["late_loads"] = late_loads
+    if options.get("then"):
+        extra["then"] = [kind.value for kind in options["then"]]
+    if options.get("late_loads") is not None:
+        extra["late_loads"] = options["late_loads"]
     if action is not None:
         extra["action"] = action.to_json()
-    if status is not None:
-        extra["status"] = status
-    return Op(
-        OP_ARM,
-        {
-            **extra,
-            "fault": fault.value,
-            "engine": engine,
-            "count": count,
-            "store_op": store_op.value if store_op is not None else None,
-            "path_part": path_part,
-            "first_key": first_key,
-            "rows": rows,
-            "skew_ms": skew_ms,
-            "delete_keys": list(delete_keys),
-        },
-    )
+    if options.get("status") is not None:
+        extra["status"] = options["status"]
+    return extra
+
+
+def arm(fault: FaultKind, **options: Unpack[FaultOptions]) -> Op:
+    """Arm a fault on one maintainer."""
+    store_op = options.get("store_op")
+    args = {
+        **_optional_fault_args(options),
+        "fault": fault.value,
+        "engine": options.get("engine", 0),
+        "count": options.get("count", 1),
+        "store_op": store_op.value if store_op is not None else None,
+        "path_part": options.get("path_part", ""),
+        "first_key": options.get("first_key", 0),
+        "rows": options.get("rows", 1),
+        "skew_ms": options.get("skew_ms", 0),
+        "delete_keys": list(options.get("delete_keys", ())),
+    }
+    return Op(OP_ARM, args)
 
 
 def read() -> Op:

@@ -113,13 +113,6 @@ class FaultInjector:
             self._late_loads = max(fault.late_loads, 0)
         self._armed.append(fault)
 
-    def disarm(self) -> None:
-        self._armed.clear()
-        self._sequence.clear()
-        self._data_puts = 0
-        self._outage = False
-        self._held = None
-
     def run_ended(self) -> None:
         """The maintainer's run is over: a late commit still held lands now, and the rest of an
         ordered sequence is dropped."""

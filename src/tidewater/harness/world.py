@@ -9,11 +9,11 @@ warehouse.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pyarrow as pa
 import sqlalchemy
@@ -36,6 +36,7 @@ from tidewater.core.protocols import (
     Reader,
     StoreOp,
     TableState,
+    Writer,
     WriteResult,
 )
 from tidewater.core.types import OpKind
@@ -43,7 +44,7 @@ from tidewater.harness import ops as more_ops
 from tidewater.harness import workloads as op_kinds
 from tidewater.harness import worldops
 from tidewater.harness.canonical import KEY, REV
-from tidewater.harness.checker import Checker, by_sequence, head_snapshot_id
+from tidewater.harness.checker import Checker, by_sequence
 from tidewater.harness.faults import (
     AMBIGUOUS_KINDS,
     LATE_AFTER_LOADS,
@@ -156,7 +157,7 @@ class StepResult:
 
 
 @dataclass(slots=True)
-class _Maintainer:
+class Maintainer:
     label: str
     factory: EngineFactory
     handles: EngineHandles
@@ -168,9 +169,9 @@ class _Maintainer:
 
 
 @dataclass(slots=True)
-class _Run:
+class Run:
     run_id: int
-    maintainer: _Maintainer
+    maintainer: Maintainer
     request: MaintenanceRequest
     run: MaintenanceRun
     started_ms: int
@@ -241,12 +242,54 @@ def _rows_of(args: Mapping[str, Any]) -> pa.Table:
     return build_rows(list(range(first_key, first_key + count)), [0] * count, days)
 
 
+def create_table(raw_catalog: Any) -> None:
+    """The namespace and the table under test, the same in both tiers."""
+    raw_catalog.create_namespace("db")
+    raw_catalog.create_table(TABLE, table_schema(), partition_spec=partition_spec(), properties=dict(TABLE_PROPERTIES))
+
+
+def _sequence_in(state: TableState, snapshot_id: int) -> int:
+    snapshot = state.metadata.snapshot_by_id(snapshot_id)
+    return (snapshot.sequence_number or 0) if snapshot is not None else 0
+
+
+def _snapshot_ids(state: TableState) -> set[int]:
+    return {snapshot.snapshot_id for snapshot in state.metadata.snapshots}
+
+
 class TableLostError(TidewaterError):
     """The current metadata file is missing or unreadable: the table is gone."""
 
 
 class World:
-    """A warehouse under test. Create one per run; call ``close`` when done."""
+    """A warehouse under test. Create one per run; call ``close`` when done.
+
+    This class is the model tier. Another tier subclasses it and overrides the methods named
+    in ``EXTENSION_POINTS`` and no others (docs/adr/0095); a test holds the engine tier to it.
+    """
+
+    EXTENSION_POINTS: ClassVar[frozenset[str]] = frozenset(
+        {
+            "_open",  # the catalog, stores, readers and writers
+            "_maintainer",  # the handles of one engine under test
+            "close",
+            "_before_check",  # bring the journal up to date
+            "_writer_for",  # who performs a writer step
+            "_append_parts",  # how an append is split into commits
+            "committed",  # how a writer's answer becomes a snapshot id
+            "_advance",  # what else moves with the clock
+            "_arm_fault",  # how a fault is injected
+            "_faults_fired",  # where fired faults are counted
+            "_fired_since",
+            "_written_by",  # whether a run's writes are known by name
+            "_settle",  # what ends with a run
+            "_launch",  # how a request reaches the engine
+            "_observe",  # what a phase is compared with
+            "_lists_snapshots",  # whether outcomes name their snapshots
+            "_abandon",
+            "_finished",
+        }
+    )
 
     def __init__(
         self,
@@ -280,20 +323,28 @@ class World:
         """What happened in this run that a scenario's subject may require (docs/adr/0037)."""
         self.observations: list[str] = []
         self._open(root, duckdb_reader, extra_readers)
-        self._checks = 0
         self._maintainers = [self._maintainer(index, factory) for index, factory in enumerate(engines)]
-        self._runs: dict[int, _Run] = {}
+        self._begin_tracking()
+        self._handlers = self._handler_table()
+
+    def _begin_tracking(self) -> None:
+        """What the world keeps between steps, as it is before the first one."""
+        self._checks = 0
+        self._runs: dict[int, Run] = {}
         self._staged: dict[int, _Staged] = {}
         self._writer_snapshots: set[int] = set()
         self._snapshot_order: dict[int, int] = {}
         self._frames = FrameBuilder()
         self._checked: tuple[str, int] | None = None
         self._next_key = 1
-        self._step_index = 0
+        self.step_index = 0
         self._notes: list[str] = []
         self._lane = LANE_STORAGE
         self._outcome = ""
-        self._handlers: dict[str, Callable[[Mapping[str, Any]], Effect]] = {
+
+    def _handler_table(self) -> dict[str, Callable[[Mapping[str, Any]], Effect]]:
+        """The handler of every operation kind."""
+        return {
             more_ops.OP_MOVE_REF: partial(worldops.move_ref, self),
             more_ops.OP_DROP_REF: partial(worldops.drop_ref, self),
             more_ops.OP_ROLLBACK: partial(worldops.rollback, self),
@@ -323,36 +374,33 @@ class World:
         self._base: ObjectStore = VirtualClockStore(LocalStore(), self.clock)
         self.store: ObjectStore = JournalStore(self._base, self.journal, "harness", self.clock)
         root.mkdir(parents=True, exist_ok=True)
-        self._raw_catalog: Any = open_catalog(
+        self.raw_catalog: Any = open_catalog(
             root, self.store, self.clock, SeededIds(derive_seed(self.config.seed, "catalog"))
         )
-        self._raw_catalog.create_namespace("db")
-        self._raw_catalog.create_table(
-            TABLE, table_schema(), partition_spec=partition_spec(), properties=dict(TABLE_PROPERTIES)
-        )
-        self.catalog = PyIcebergCatalog(self._raw_catalog, self.store)
-        self._manifests = ManifestStore(self.store)
-        self._scan = ReferenceScan(self.store)
+        create_table(self.raw_catalog)
+        self.catalog = PyIcebergCatalog(self.raw_catalog, self.store)
+        self.manifests = ManifestStore(self.store)
+        self.reference_scan = ReferenceScan(self.store)
         duck = duckdb_reader if duckdb_reader is not None else DuckDBReader()
         self._owned_duckdb = duck if duckdb_reader is None else None
         available: Mapping[str, Reader] = {
             "pyiceberg": PyIcebergReader(self.store),
             "duckdb": duck,
-            "reference": ReferenceReader(self.store, self._manifests),
+            "reference": ReferenceReader(self.store, self.manifests),
         }
         unknown = sorted(set(self.config.readers) - set(available))
         if unknown:
             raise UsageError(f"unknown readers {unknown}; known: {sorted(available)}")
         panel = [*(available[name] for name in self.config.readers), *extra_readers]
         sampled = frozenset(self.config.sampled_readers) if self.config.sample_every > 1 else frozenset()
-        self.checker = Checker(self.store, panel, self.model, self._manifests, sampled)
-        self._writers = [self._writer(index) for index in range(WRITER_COUNT)]
+        self.checker = Checker(self.store, panel, self.model, self.manifests, sampled)
+        self.writers = [self._writer(index) for index in range(WRITER_COUNT)]
 
     def _writer(self, index: int) -> HarnessWriter:
         ids = SeededIds(derive_seed(self.config.seed, f"writer{index}"))
-        return HarnessWriter(f"w{index}", self.catalog, self.store, self.clock, ids, NullMeter())
+        return HarnessWriter(f"w{index}", self.catalog, self.store, self.clock, ids)
 
-    def _maintainer(self, index: int, factory: EngineFactory) -> _Maintainer:
+    def _maintainer(self, index: int, factory: EngineFactory) -> Maintainer:
         label = f"engine{index}"
         tally = RequestTally()
         conflict_appends: list[_Interloper] = []
@@ -366,12 +414,12 @@ class World:
             ids=SeededIds(derive_seed(self.config.seed, label)),
             meter=NullMeter(),
         )
-        return _Maintainer(label, factory, handles, injector, clock, tally, factory(handles), conflict_appends)
+        return Maintainer(label, factory, handles, injector, clock, tally, factory(handles), conflict_appends)
 
     def close(self) -> None:
         if self._owned_duckdb is not None:
             self._owned_duckdb.close()
-        self._raw_catalog.close()
+        self.raw_catalog.close()
 
     # --- what generators and scenarios may look at ---------------------------------------
 
@@ -408,32 +456,24 @@ class World:
         snapshot = self.state().metadata.snapshot_by_name("main")
         if snapshot is None:
             return []
-        return sorted({entry.partition_path for entry in self._manifests.snapshot(snapshot).data_files})
-
-    def request_totals(self) -> RequestTally:
-        total = RequestTally()
-        for maintainer in self._maintainers:
-            total.class_a += maintainer.tally.class_a
-            total.class_b += maintainer.tally.class_b
-            total.free_ops += maintainer.tally.free_ops
-            total.bytes_read += maintainer.tally.bytes_read
-            total.bytes_written += maintainer.tally.bytes_written
-        return total
+        return sorted({entry.partition_path for entry in self.manifests.snapshot(snapshot).data_files})
 
     # --- applying operations -------------------------------------------------------------
 
     def apply(self, op: Op) -> StepResult:
         """Run one operation, record its step and check every invariant."""
         index = len(self.steps)
-        self._step_index = index
+        self.step_index = index
         self._notes = []
         state: TableState | None = None
         try:
             effect = self._handlers[op.kind](op.args)
             by_maintainer = effect.lane == LANE_MAINTAINER
             self._lane, self._outcome = effect.lane, effect.outcome
-            violations = [*effect.violations, *self._check(index, force=effect.force_check, thorough=by_maintainer)]
+            self._before_check()
             state = self.state()
+            found = self._check(index, state, force=effect.force_check, thorough=by_maintainer)
+            violations = [*effect.violations, *found]
             counts = self._counts(state, effect.snapshot_id)
         except TableLostError as err:
             effect = Effect(LANE_STORAGE, "read", "harness", outcome=OUTCOME_FAILED, reason=str(err))
@@ -457,8 +497,10 @@ class World:
             self.frames.append(self._frame(state, document))
         return StepResult(index=index, step=document, violations=tuple(violations), skipped=effect.skipped)
 
-    def _check(self, step: int, *, force: bool, thorough: bool) -> list[Violation]:
-        state = self.state()
+    def _before_check(self) -> None:
+        """Extension point: bring what the harness knows of storage up to date before a check."""
+
+    def _check(self, step: int, state: TableState, *, force: bool, thorough: bool) -> list[Violation]:
         for snapshot in by_sequence(state):
             self._snapshot_order.setdefault(snapshot.snapshot_id, len(self._snapshot_order) + 1)
         for snapshot_id in self.checker.adopt(state, step):
@@ -506,17 +548,43 @@ class World:
         if snapshot is None:
             return self._frames.frame(document, None, [], tallies)
         try:
-            files = self._manifests.snapshot(snapshot)
-            return self._frames.frame(document, files, self._scan.scan(files), tallies)
+            files = self.manifests.snapshot(snapshot)
+            return self._frames.frame(document, files, self.reference_scan.scan(files), tallies)
         except (TidewaterError, pa.ArrowException, KeyError, ValueError):
             # The table is broken; the invariant checks report why. The frame shows it empty.
             return self._frames.frame(document, None, [], tallies)
 
     # --- writer operations ---------------------------------------------------------------
 
-    def _resolve(self, writer: HarnessWriter, result: WriteResult, effect: Effect) -> int | None:
-        """Whether the operation is in the table is decided by looking for its marker there."""
-        snapshot_id = find_op_snapshot(self.state(), writer.last_op_id)
+    def _writer_for(self, kind: str, args: Mapping[str, Any]) -> Writer:
+        """Extension point: the writer that performs a writer step of ``kind``."""
+        del kind
+        return self._harness_writer(args)
+
+    def _harness_writer(self, args: Mapping[str, Any]) -> HarnessWriter:
+        return self.writers[int(args.get("writer", 0)) % WRITER_COUNT]
+
+    def _append_parts(
+        self, writer: Writer, args: Mapping[str, Any], rows: pa.Table
+    ) -> Iterator[tuple[pa.Table, WriteResult]]:
+        """Extension point: append ``rows`` in one or more commits; each part with its answer."""
+        del writer
+        harness = self._harness_writer(args)
+        if args.get("via") == VIA_PYICEBERG:
+            yield rows, harness.append_pyiceberg(TABLE, rows)
+        else:
+            yield rows, harness.append_files(TABLE, rows, int(args.get("files", 1)))
+
+    def _snapshot_of(self, writer: Writer, result: WriteResult) -> int | None:
+        """The snapshot a writer's operation left in the table. A harness writer's operation is
+        looked for by its marker, whatever the commit answered; another writer's answer is taken."""
+        if isinstance(writer, HarnessWriter):
+            return find_op_snapshot(self.state(), writer.last_op_id)
+        return result.snapshot_id if result.committed else None
+
+    def committed(self, writer: Writer, result: WriteResult, effect: Effect) -> int | None:
+        """Record on ``effect`` whether the writer's operation is in the table; its snapshot id."""
+        snapshot_id = self._snapshot_of(writer, result)
         if snapshot_id is None:
             effect.outcome = result.reason or OUTCOME_FAILED
             return None
@@ -526,26 +594,27 @@ class World:
         return snapshot_id
 
     def _append(self, args: Mapping[str, Any]) -> Effect:
-        writer = self._writers[int(args.get("writer", 0)) % WRITER_COUNT]
+        writer = self._writer_for(op_kinds.OP_APPEND, args)
         effect = Effect(LANE_WRITER, "append", writer.name)
         rows = _rows_of(args)
         if set(rows.column(KEY).to_pylist()) & set(self.model.live_keys()):
             return effect.skip("keys already live")
-        if args.get("via") == VIA_PYICEBERG:
-            result = writer.append_pyiceberg(TABLE, rows)
-        else:
-            result = writer.append_files(TABLE, rows, int(args.get("files", 1)))
-        self._appended(writer, result, rows, effect)
+        self._next_key = max(self._next_key, rows.column(KEY).to_pylist()[-1] + 1)
+        for part, result in self._append_parts(writer, args, rows):
+            snapshot_id = self.committed(writer, result, effect)
+            if snapshot_id is None:
+                break
+            self.model.apply_append(part, snapshot_id, self.step_index)
         return effect
 
     def _appended(self, writer: HarnessWriter, result: WriteResult, rows: pa.Table, effect: Effect) -> None:
         self._next_key = max(self._next_key, rows.column(KEY).to_pylist()[-1] + 1)
-        snapshot_id = self._resolve(writer, result, effect)
+        snapshot_id = self.committed(writer, result, effect)
         if snapshot_id is not None:
-            self.model.apply_append(rows, snapshot_id, self._step_index)
+            self.model.apply_append(rows, snapshot_id, self.step_index)
 
     def _stage(self, args: Mapping[str, Any]) -> Effect:
-        writer = self._writers[0]
+        writer = self.writers[0]
         effect = Effect(LANE_WRITER, "append", writer.name, reason="staged: files written, commit pending")
         staged_id = int(args["id"])
         rows = _rows_of(args)
@@ -557,7 +626,7 @@ class World:
         return effect
 
     def _commit_staged(self, args: Mapping[str, Any]) -> Effect:
-        writer = self._writers[0]
+        writer = self.writers[0]
         effect = Effect(LANE_WRITER, "append", writer.name)
         staged = self._staged.pop(int(args["id"]), None)
         if staged is None:
@@ -570,7 +639,7 @@ class World:
         return sorted(key for key in {int(key) for key in args["keys"]} if key in live)
 
     def _delete(self, args: Mapping[str, Any]) -> Effect:
-        writer = self._writers[int(args.get("writer", 0)) % WRITER_COUNT]
+        writer = self._writer_for(op_kinds.OP_DELETE, args)
         effect = Effect(LANE_WRITER, "delete", writer.name)
         keys = self._live(args)
         if not keys:
@@ -580,22 +649,22 @@ class World:
             # The model holds the keys and the table does not: the content check reports it.
             effect.outcome = REASON_NO_ROWS
             return effect
-        snapshot_id = self._resolve(writer, result, effect)
+        snapshot_id = self.committed(writer, result, effect)
         if snapshot_id is not None:
-            self.model.apply_delete(keys, snapshot_id, self._step_index)
+            self.model.apply_delete(keys, snapshot_id, self.step_index)
         return effect
 
     def _upsert(self, args: Mapping[str, Any]) -> Effect:
-        writer = self._writers[int(args.get("writer", 0)) % WRITER_COUNT]
+        writer = self._writer_for(op_kinds.OP_UPSERT, args)
         effect = Effect(LANE_WRITER, "upsert", writer.name)
         keys = self._live(args)
         if not keys:
             return effect.skip("no live key to upsert")
         rows = self._next_revisions(keys)
         result = writer.upsert(TABLE, rows, DeleteMode(args.get("mode", DeleteMode.POSITION.value)))
-        snapshot_id = self._resolve(writer, result, effect)
+        snapshot_id = self.committed(writer, result, effect)
         if snapshot_id is not None:
-            self.model.apply_upsert(rows, snapshot_id, self._step_index)
+            self.model.apply_upsert(rows, snapshot_id, self.step_index)
         return effect
 
     def _next_revisions(self, keys: Sequence[int]) -> pa.Table:
@@ -612,7 +681,7 @@ class World:
         if action is not None:
             self._interloping_action(action)
             return
-        writer = self._writers[INTERLOPER]
+        writer = self.writers[INTERLOPER]
         if delete_keys:
             self._interloping_delete(writer, delete_keys)
             return
@@ -636,9 +705,9 @@ class World:
             return
         effect = Effect(LANE_WRITER, "delete", writer.name)
         result = writer.delete(TABLE, keys, DeleteMode.POSITION)
-        snapshot_id = self._resolve(writer, result, effect) if result.reason != REASON_NO_ROWS else None
+        snapshot_id = self.committed(writer, result, effect) if result.reason != REASON_NO_ROWS else None
         if snapshot_id is not None:
-            self.model.apply_delete(keys, snapshot_id, self._step_index)
+            self.model.apply_delete(keys, snapshot_id, self.step_index)
             self._notes.append(f"conflict injected: {writer.name} deleted {len(keys)} row(s) in snapshot {snapshot_id}")
 
     # --- refs, clock, faults, reads ------------------------------------------------------
@@ -663,7 +732,12 @@ class World:
     def _arm(self, args: Mapping[str, Any]) -> Effect:
         kind = FaultKind(args["fault"])
         maintainer = self._maintainers[int(args.get("engine", 0)) % len(self._maintainers)]
-        effect = Effect(LANE_STORAGE, _FAULT_STEP_OPS[kind], maintainer.engine.name, reason=f"armed: {kind.value}")
+        effect = Effect(LANE_STORAGE, _FAULT_STEP_OPS[kind], maintainer.engine.name)
+        return self._arm_fault(kind, maintainer, args, effect)
+
+    def _arm_fault(self, kind: FaultKind, maintainer: Maintainer, args: Mapping[str, Any], effect: Effect) -> Effect:
+        """Extension point: arm ``kind`` for ``maintainer`` and say on ``effect`` what was armed."""
+        effect.reason = f"armed: {kind.value}"
         if kind is FaultKind.CLOCK_SKEW:
             bound = self.config.max_skew_ms
             maintainer.clock.set_skew(max(-bound, min(bound, int(args.get("skew_ms", 0)))))
@@ -719,17 +793,18 @@ class World:
             effect.outcome = OUTCOME_FAILED
             effect.reason = f"start raised {type(err).__name__}: {err}"
             return effect
-        started = _Run(
+        state = self.state()
+        started = Run(
             run_id,
             maintainer,
             request,
             run,
             self.clock.now_ms(),
-            self._reachable_now() if kind is OpKind.ORPHANS else frozenset(),
+            self._reachable(state) if kind is OpKind.ORPHANS else frozenset(),
             puts_mark=len(self.journal.puts),
             faults_mark=self._faults_fired(maintainer),
             writer_commits=len(self._writer_snapshots),
-            refs_seen=frozenset(self.state().metadata.refs),
+            refs_seen=frozenset(state.metadata.refs),
         )
         for other in self._runs.values():
             if other.maintainer is not maintainer:
@@ -737,29 +812,28 @@ class World:
         self._runs[run_id] = started
         return effect
 
-    def _faults_fired(self, maintainer: _Maintainer) -> int:
+    def _faults_fired(self, maintainer: Maintainer) -> int:
         return len(maintainer.injector.fired)
 
-    def _fired_since(self, run: _Run) -> list[FaultKind]:
+    def _fired_since(self, run: Run) -> list[FaultKind]:
         """The faults that fired on the run's maintainer since the run started."""
         return list(run.maintainer.injector.fired[run.faults_mark :])
 
-    def _written_by(self, run: _Run) -> frozenset[str] | None:
+    def _written_by(self, run: Run) -> frozenset[str] | None:
         """Objects the run's maintainer wrote since the run started; None when writes are not seen."""
         label = run.maintainer.label
         return frozenset(path for path, by in self.journal.puts[run.puts_mark :] if by == label)
 
-    def _settle(self, run: _Run) -> None:
+    def _settle(self, run: Run) -> None:
         """The run is over: what its faults still hold is resolved before the run is observed."""
         run.maintainer.injector.run_ended()
 
-    def _launch(self, maintainer: _Maintainer, request: MaintenanceRequest) -> MaintenanceRun:
+    def _launch(self, maintainer: Maintainer, request: MaintenanceRequest) -> MaintenanceRun:
         """Hand the request to the engine under test."""
         return maintainer.engine.start(request)
 
-    def _reachable_now(self) -> frozenset[str]:
-        state = self.state()
-        files, _violations = self.checker.files(state, self._step_index)
+    def _reachable(self, state: TableState) -> frozenset[str]:
+        files, _violations = self.checker.files(state, self.step_index)
         return frozenset(reachable_objects(state, files.values()))
 
     def _step(self, args: Mapping[str, Any]) -> Effect:
@@ -773,13 +847,15 @@ class World:
         if run is None:
             return Effect(LANE_MAINTAINER, "read", "harness").skip("no such run in flight")
         effect = Effect(LANE_MAINTAINER, run.request.op.value, run.maintainer.engine.name)
-        while not self._one_phase(run, effect) and to_end:
+        seen = _snapshot_ids(self.state())
+        while not self._one_phase(run, effect, seen) and to_end:
             pass
         return effect
 
-    def _one_phase(self, run: _Run, effect: Effect) -> bool:
-        """Run one phase. True when the run is over (finished, crashed or failed)."""
-        before = {snapshot.snapshot_id for snapshot in self.state().metadata.snapshots}
+    def _one_phase(self, run: Run, effect: Effect, seen: set[int]) -> bool:
+        """Run one phase. True when the run is over (finished, crashed or failed). ``seen`` holds
+        the snapshots of the table before the phase and, on return, those after it."""
+        before = set(seen)
         mark = len(self.journal.deletions)
         try:
             phase = run.run.step()
@@ -800,45 +876,50 @@ class World:
             run.maintainer.injector.end_outage()
         if phase is None:
             self._settle(run)
-        self._observe(run, before, mark, effect)
+        state = self._observe(run, before, mark, effect)
+        seen.clear()
+        seen.update(_snapshot_ids(state))
         if phase is not None:
             effect.phase = phase.value
             return False
         if outcome is not None:
-            self._finished(run, outcome, effect)
+            self._finished(run, outcome, effect, state)
         return True
 
-    def _observe(self, run: _Run, before: set[int], mark: int, effect: Effect) -> None:
-        """Attribute new snapshots, removed snapshots and deletes of this phase to the run."""
-        now = {snapshot.snapshot_id for snapshot in self.state().metadata.snapshots}
+    def _observe(self, run: Run, before: set[int], mark: int, effect: Effect) -> TableState:
+        """Attribute new snapshots, removed snapshots and deletes of this phase to the run.
+        Returns the table as it is after the phase, loaded once."""
+        state = self.state()
+        now = _snapshot_ids(state)
         created = now - before - self._writer_snapshots
         run.created |= created
         run.removed |= before - now
         for snapshot_id in before - now:
             run.removed_at.setdefault(snapshot_id, self.clock.now_ms())
-        refs_now = frozenset(self.state().metadata.refs)
+        refs_now = frozenset(state.metadata.refs)
         run.removed_refs |= run.refs_seen - refs_now
         run.refs_seen = refs_now
         mine = [d for d in self.journal.deletions[mark:] if d.by == run.maintainer.label]
         run.deleted.extend(mine)
         effect.deleted_objects += sum(1 for d in mine if d.created_ms is not None)
         if created:
-            effect.snapshot_id = max(created, key=self._sequence_of)
+            effect.snapshot_id = max(created, key=partial(_sequence_in, state))
         effect.violations.extend(
             i4_orphan_safety(
-                self._step_index,
+                self.step_index,
                 mine,
                 orphan_run=run.request.op is OpKind.ORPHANS,
                 grace_ms=self._grace(run) - self.config.max_skew_ms,
                 in_flight=self._in_flight(run),
             )
         )
-        location = self.state().metadata.location
+        location = state.metadata.location
         effect.violations.extend(
-            worldops.outside_deletes(self._step_index, mine, location, frozenset(self.foreign_files))
+            worldops.outside_deletes(self.step_index, mine, location, frozenset(self.foreign_files))
         )
+        return state
 
-    def _in_flight(self, run: _Run) -> dict[str, int]:
+    def _in_flight(self, run: Run) -> dict[str, int]:
         """Files of work that has not committed yet: staged appends, and what the other
         maintenance runs in flight have written (docs/adr/0032)."""
         in_flight = {path: staged.at_ms for staged in self._staged.values() for path in staged.prepared.paths}
@@ -849,14 +930,10 @@ class World:
                 in_flight.setdefault(path, other.started_ms)
         return in_flight
 
-    def _sequence_of(self, snapshot_id: int) -> int:
-        snapshot = self.state().metadata.snapshot_by_id(snapshot_id)
-        return (snapshot.sequence_number or 0) if snapshot is not None else 0
-
-    def _grace(self, run: _Run) -> int:
+    def _grace(self, run: Run) -> int:
         return int(run.request.options.get("grace_ms", self.config.grace_ms))
 
-    def _abandon(self, run: _Run, effect: Effect, outcome: str, reason: str) -> None:
+    def _abandon(self, run: Run, effect: Effect, outcome: str, reason: str) -> None:
         """The process is gone: forget the run and start a fresh engine, as a restart would."""
         effect.outcome = outcome
         effect.reason = reason
@@ -864,7 +941,7 @@ class World:
         maintainer = run.maintainer
         maintainer.engine = maintainer.factory(maintainer.handles)
 
-    def _finished(self, run: _Run, outcome: Any, effect: Effect) -> None:
+    def _finished(self, run: Run, outcome: Any, effect: Effect, state: TableState) -> None:
         self._runs.pop(run.run_id, None)
         effect.outcome = outcome.kind.value
         effect.reason = outcome.reason
@@ -886,12 +963,12 @@ class World:
         if run.request.op is OpKind.EXPIRE:
             gone = {snapshot_id: run.removed_at.get(snapshot_id, run.started_ms) for snapshot_id in run.removed}
             effect.violations.extend(worldops.young_expired(self, gone, run.request.options))
-        effect.violations.extend(i8_honest_outcome(self._step_index, outcome, observed))
+        effect.violations.extend(i8_honest_outcome(self.step_index, outcome, observed))
         cleaned = outcome.kind in (OutcomeKind.COMMITTED, OutcomeKind.NOTHING_TO_DO)
         if run.request.op is OpKind.ORPHANS and cleaned and run.request.options.get("allow_delete", True):
-            effect.violations.extend(self._reclamation(run))
+            effect.violations.extend(self._reclamation(run, state))
 
-    def _note_facts(self, run: _Run, outcome: str) -> None:
+    def _note_facts(self, run: Run, outcome: str) -> None:
         """Count what the finished run did, for the subject checks of scenarios."""
         op = run.request.op.value
         worked = bool(run.created) or outcome in _WORK_OUTCOMES
@@ -916,17 +993,11 @@ class World:
         del engine
         return True
 
-    def _reclamation(self, run: _Run) -> list[Violation]:
+    def _reclamation(self, run: Run, state: TableState) -> list[Violation]:
         """I9: nothing unreachable and old enough at the start of the cleanup is left behind."""
-        state = self.state()
         cutoff = run.started_ms - self._grace(run) - self.config.max_skew_ms
         location = state.metadata.location.rstrip("/") + "/"
-        reachable = self._reachable_now() | run.reachable_at_start
+        reachable = self._reachable(state) | run.reachable_at_start
         in_flight = frozenset(path for staged in self._staged.values() for path in staged.prepared.paths)
         leaks = find_leaks(self.store.list(location), reachable, cutoff, in_flight)
-        return i9_reclamation(self._step_index, leaks)
-
-
-def head_of(world: World) -> int | None:
-    """The snapshot id at the head of main, or None for an empty table."""
-    return head_snapshot_id(world.state())
+        return i9_reclamation(self.step_index, leaks)

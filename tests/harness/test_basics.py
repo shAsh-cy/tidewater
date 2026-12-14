@@ -5,6 +5,7 @@ from __future__ import annotations
 import pyarrow as pa
 import pytest
 
+from tests.harness.conftest import version_id
 from tidewater.core.errors import UsageError
 from tidewater.harness import canonical, workloads
 from tidewater.harness.model import Model
@@ -64,8 +65,8 @@ class TestCanonical:
         assert result.column("k").to_pylist() == [1, 2, 3]
 
     def test_version_id_round_trip(self) -> None:
-        assert canonical.split_version_id(canonical.version_id(12345, 7)) == (12345, 7)
-        assert canonical.version_ids(rows([5], rev=2)).to_pylist() == [canonical.version_id(5, 2)]
+        assert canonical.split_version_id(version_id(12345, 7)) == (12345, 7)
+        assert canonical.version_ids(rows([5], rev=2)).to_pylist() == [version_id(5, 2)]
 
     def test_equal_tables_have_empty_diff(self) -> None:
         table = canonical.canonicalize(rows([1, 2]))
@@ -80,7 +81,7 @@ class TestCanonical:
         assert diff.missing == (1,)
         assert diff.unexpected == (4,)
         assert diff.changed == (3,)
-        assert set(diff.extra_versions) == {canonical.version_id(4, 0), canonical.version_id(3, 0)}
+        assert set(diff.extra_versions) == {version_id(4, 0), version_id(3, 0)}
 
     def test_duplicate_copy_is_a_change(self) -> None:
         expected = canonical.canonicalize(rows([1]))
@@ -137,11 +138,11 @@ class TestModel:
     def test_dead_versions_remember_their_step(self) -> None:
         model = Model()
         model.apply_append(rows([1, 2]), 10, 0)
-        assert model.dead_steps([canonical.version_id(1, 0)]) == {}
+        assert model.dead_steps([version_id(1, 0)]) == {}
         model.apply_delete([1], 11, 4)
         model.apply_upsert(rows([2], rev=1), 12, 6)
-        dead = model.dead_steps([canonical.version_id(1, 0), canonical.version_id(2, 0), canonical.version_id(2, 1)])
-        assert dead == {canonical.version_id(1, 0): 4, canonical.version_id(2, 0): 6}
+        dead = model.dead_steps([version_id(1, 0), version_id(2, 0), version_id(2, 1)])
+        assert dead == {version_id(1, 0): 4, version_id(2, 0): 6}
         assert model.dead_steps([]) == {}
 
     def test_adopt_copies_the_parent_state(self) -> None:

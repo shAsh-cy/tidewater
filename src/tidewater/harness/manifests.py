@@ -157,17 +157,13 @@ class ManifestStore:
     """Parses manifest lists and manifests of one warehouse. Parsed manifests are kept.
 
     Manifests are immutable once written, so a parsed manifest is reused for every snapshot
-    that carries it. ``forget`` drops everything, for callers that changed files in place.
+    that carries it.
     """
 
     def __init__(self, store: ObjectStore) -> None:
         self._store = store
         self._lists: dict[str, tuple[ManifestInfo, ...]] = {}
         self._entries: dict[str, tuple[Entry, ...]] = {}
-
-    def forget(self) -> None:
-        self._lists.clear()
-        self._entries.clear()
 
     def manifests(self, manifest_list: str) -> tuple[ManifestInfo, ...]:
         cached = self._lists.get(manifest_list)

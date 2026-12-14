@@ -31,12 +31,13 @@ import tidewater
 from tidewater.core.errors import EnvironmentProblemError, UsageError
 from tidewater.core.outcome import EXIT_INVARIANT_VIOLATION, EXIT_OK
 from tidewater.harness.directed import DEFAULT_STEPS, directed_script
-from tidewater.harness.documents import SCHEMA_VERSION
 from tidewater.harness.minimize import minimize
 from tidewater.harness.ops import Op
 from tidewater.harness.reference import reference_engine
 from tidewater.harness.run import invariants_of, run_script
 from tidewater.harness.world import WorldConfig
+from tidewater.report import SCHEMA_VERSION
+from tidewater.report.documents import dump_json, write_document
 from tidewater.report.validate import validate_document
 
 CONTROL = "control"
@@ -470,6 +471,32 @@ def _by_frequency(records: Sequence[Mapping[str, Any]]) -> list[str]:
     return sorted(counts, key=lambda invariant: (-counts[invariant], invariant))
 
 
+def _table_row(outcome: MutantOutcome, notes: list[str]) -> str:
+    """One row of the detection table; a decision about the mutant is added to ``notes``."""
+    row = outcome.document(None)
+    if outcome.status == STATUS_NOT_APPLICABLE:
+        detected = "not applicable"
+    else:
+        detected = f"{row['detected']} of {row['searches']}"
+    if "decision" in row:
+        notes.append(f"[{len(notes) + 1}] {outcome.spec.id}: {row['decision']}")
+        detected += f" [{len(notes)}]"
+    other = f"{row['other']} ({', '.join(row['other_fired'])})" if row["other"] else "0"
+    steps = row["median_steps_to_detect"]
+    seconds = row["median_seconds_to_detect"]
+    cells = [
+        outcome.spec.id,
+        outcome.spec.mistake,
+        ", ".join(outcome.spec.expected),
+        detected,
+        ", ".join(row["fired"]) or "none",
+        other,
+        "" if steps is None else f"{steps:g}",
+        "" if seconds is None else f"{seconds:g}",
+    ]
+    return "| " + " | ".join(cells) + " |"
+
+
 @dataclass(slots=True)
 class MutantsResult:
     options: MutantOptions
@@ -536,29 +563,7 @@ class MutantsResult:
             "| --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
         notes: list[str] = []
-        for outcome in self.mutants:
-            row = outcome.document(None)
-            if outcome.status == STATUS_NOT_APPLICABLE:
-                detected = "not applicable"
-            else:
-                detected = f"{row['detected']} of {row['searches']}"
-            if "decision" in row:
-                notes.append(f"[{len(notes) + 1}] {outcome.spec.id}: {row['decision']}")
-                detected += f" [{len(notes)}]"
-            other = f"{row['other']} ({', '.join(row['other_fired'])})" if row["other"] else "0"
-            steps = row["median_steps_to_detect"]
-            seconds = row["median_seconds_to_detect"]
-            cells = [
-                outcome.spec.id,
-                outcome.spec.mistake,
-                ", ".join(outcome.spec.expected),
-                detected,
-                ", ".join(row["fired"]) or "none",
-                other,
-                "" if steps is None else f"{steps:g}",
-                "" if seconds is None else f"{seconds:g}",
-            ]
-            lines.append("| " + " | ".join(cells) + " |")
+        lines.extend(_table_row(outcome, notes) for outcome in self.mutants)
         clean = len(self.control) - len(self.control_violations)
         lines.append("")
         lines.append(
@@ -586,12 +591,10 @@ class MutantsResult:
         for outcome in self.mutants:
             if outcome.counterexample is not None:
                 kept = {key: value for key, value in outcome.counterexample.items() if key != "package"}
-                text = json.dumps(kept, indent=1, sort_keys=True) + "\n"
-                (evidence_dir / "mutants" / f"{outcome.spec.file_stem}.json").write_text(text, encoding="utf-8")
+                counterexample = evidence_dir / "mutants" / f"{outcome.spec.file_stem}.json"
+                counterexample.write_text(dump_json(kept), encoding="utf-8")
         (evidence_dir / "mutants.md").write_text(self.markdown(), encoding="utf-8")
-        target = evidence_dir / "mutants.json"
-        target.write_text(json.dumps(self.document(generated_at), indent=1) + "\n", encoding="utf-8")
-        return target
+        return write_document(evidence_dir / "mutants.json", self.document(generated_at))
 
 
 def chosen_mutants(only: Sequence[str] | None) -> list[MutantSpec]:

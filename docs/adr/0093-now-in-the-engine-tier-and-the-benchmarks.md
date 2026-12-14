@@ -27,7 +27,7 @@ engine-tier world and check, `bench/__main__.py`, `bench/engines.py` and
 | A cutoff time turned into an age for Zamboni and iceberg-go | `adapters/options.py`, `zamboni.py`, `iceberg_go.py` | the adapter's clock |
 | Ages shortened by the time the harness advanced | `harness/engine_world.py` | the world's real clock |
 | Process start timeouts | `stack/process.py` | the stack's clock |
-| `generated_at` of published documents | `cli/published.py`, `report/build.py`, `bench/runner.py` | the clock passed in |
+| `generated_at` of published documents | `report/build.py`, `bench/runner.py` | the clock passed in |
 | Durations | `meter/meter.py`, benchmarks, soak | `time.perf_counter_ns`, a difference, not a date |
 
 So no code change was needed here. What was missing were tests at another date.

@@ -85,8 +85,9 @@ def _model_tier(args: argparse.Namespace, scenarios: tuple[str, ...] | None) -> 
         scale=size.scale,
         row_factor=size.row_factor,
         target_file_size_bytes=size.target_file_size_bytes,
+        faults=args.faults,
     )
-    result = run_check(None, scenarios, args.seeds, documents.TIER_MODEL, args.faults, options=options)
+    result = run_check(None, scenarios, args.seeds, documents.TIER_MODEL, options=options)
     for line in model_lines(result):
         print(line)
     if args.publish:

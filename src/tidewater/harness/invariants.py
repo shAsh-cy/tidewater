@@ -10,7 +10,7 @@ from __future__ import annotations
 import io
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -112,8 +112,15 @@ def i2_time_travel(step: int, reader: str, snapshot_id: int, diff: RowDiff) -> l
     return [Violation(InvariantId.I2.value, step, summary, reader=reader, rows=_affected(diff, step))]
 
 
+class CommittedAt(NamedTuple):
+    """A snapshot and the step that committed it."""
+
+    snapshot_id: int
+    step: int
+
+
 def i5_no_resurrection(
-    step: int, reader: str, snapshot_id: int, snapshot_step: int, diff: RowDiff, dead_steps: Mapping[int, int]
+    step: int, reader: str, snapshot: CommittedAt, diff: RowDiff, dead_steps: Mapping[int, int]
 ) -> list[Violation]:
     """No row version removed by a committed operation is read in a later snapshot.
 
@@ -121,14 +128,14 @@ def i5_no_resurrection(
     before the snapshot was committed count: an older snapshot may hold them rightly.
     """
     back = [(version, dead_steps[version]) for version in diff.extra_versions if version in dead_steps]
-    back = [(version, removed) for version, removed in back if removed <= snapshot_step]
+    back = [(version, removed) for version, removed in back if removed <= snapshot.step]
     if not back:
         return []
     rows = tuple(
         AffectedRow(str(split_version_id(version)[0]), "resurrected", deleted_at_step=removed, seen_at_step=step)
         for version, removed in back[:MAX_REPORTED_ROWS]
     )
-    summary = f"{len(back)} row(s) deleted by a committed operation are back in snapshot {snapshot_id}"
+    summary = f"{len(back)} row(s) deleted by a committed operation are back in snapshot {snapshot.snapshot_id}"
     return [Violation(InvariantId.I5.value, step, summary, reader=reader, rows=rows)]
 
 
@@ -527,6 +534,21 @@ def i8_honest_outcome(step: int, outcome: Outcome, observed: ObservedRun) -> lis
     unsupported) is contradicted by a removed snapshot and by the deletion of an existing
     object the run had not written itself.
     """
+    problems = _commit_claims(outcome, observed)
+    if observed.still_present:
+        problems.append(f"{len(observed.still_present)} file(s) reported as deleted are still in storage")
+    quiet = outcome.kind in _QUIET_OUTCOMES
+    if quiet:
+        problems.extend(_quiet_claims(outcome, observed))
+    if not problems:
+        return []
+    listed = [*sorted(observed.still_present), *(sorted(observed.foreign_deletes) if quiet else [])]
+    paths = tuple(listed[:MAX_REPORTED_PATHS])
+    return [Violation(InvariantId.I8.value, step, "; ".join(problems), paths=paths)]
+
+
+def _commit_claims(outcome: Outcome, observed: ObservedRun) -> list[str]:
+    """Where what the outcome says about commits differs from the snapshots the run created."""
     problems: list[str] = []
     committed = outcome.kind is OutcomeKind.COMMITTED
     if committed and outcome.planned_actions > 0 and not observed.has_effect():
@@ -546,24 +568,23 @@ def i8_honest_outcome(step: int, outcome: Outcome, observed: ObservedRun) -> lis
         problems.append(
             f"{outcome.op.value} reported {outcome.kind.value} but committed snapshot(s) {denied} it does not report"
         )
-    if observed.still_present:
-        problems.append(f"{len(observed.still_present)} file(s) reported as deleted are still in storage")
-    quiet = outcome.kind in _QUIET_OUTCOMES
-    if quiet and observed.removed_snapshots:
+    return problems
+
+
+def _quiet_claims(outcome: Outcome, observed: ObservedRun) -> list[str]:
+    """What contradicts an outcome that says nothing changed."""
+    problems: list[str] = []
+    if observed.removed_snapshots:
         problems.append(
             f"{outcome.op.value} reported {outcome.kind.value} but removed "
             f"{len(observed.removed_snapshots)} snapshot(s)"
         )
-    if quiet and observed.foreign_deletes:
+    if observed.foreign_deletes:
         problems.append(
             f"{outcome.op.value} reported {outcome.kind.value} but deleted "
             f"{len(observed.foreign_deletes)} existing file(s) it had not written"
         )
-    if not problems:
-        return []
-    listed = [*sorted(observed.still_present), *(sorted(observed.foreign_deletes) if quiet else [])]
-    paths = tuple(listed[:MAX_REPORTED_PATHS])
-    return [Violation(InvariantId.I8.value, step, "; ".join(problems), paths=paths)]
+    return problems
 
 
 # --- I9 ---------------------------------------------------------------------------------

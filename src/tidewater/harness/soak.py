@@ -19,8 +19,8 @@ from tidewater.core.errors import UsageError
 from tidewater.harness import documents
 from tidewater.harness.readers import DuckDBReader
 from tidewater.harness.retention import Retention
-from tidewater.harness.run import invariants_of
-from tidewater.harness.scheduler import SchedulerConfig, run_seed
+from tidewater.harness.run import invariants_of, run_script
+from tidewater.harness.scheduler import SchedulerConfig, scheduled_script
 from tidewater.harness.workloads import PROFILES
 from tidewater.harness.world import EngineFactory, WorldConfig
 
@@ -147,7 +147,7 @@ def run_soak(
     try:
         while (stopped_by := _stop_reason(records, config)) is None:
             if seed not in done:
-                records.append(_one_seed(engines, config, seed, work_dir, retention, duckdb_reader))
+                records.append(_one_seed(engines, config, seed, _Site(work_dir, retention, duckdb_reader)))
                 with progress_path.open("a", encoding="utf-8") as handle:
                     handle.write(json.dumps(records[-1].to_json(), sort_keys=True) + "\n")
             seed += 1
@@ -156,14 +156,16 @@ def run_soak(
     return SoakResult(tuple(records), stopped_by, config.workloads, config.cores)
 
 
-def _one_seed(
-    engines: Sequence[EngineFactory],
-    config: SoakConfig,
-    seed: int,
-    work_dir: Path,
-    retention: Retention,
-    duckdb_reader: DuckDBReader,
-) -> SeedRecord:
+@dataclass(frozen=True, slots=True)
+class _Site:
+    """Where the seeds of one soak run work and what they share."""
+
+    work_dir: Path
+    retention: Retention
+    duckdb_reader: DuckDBReader
+
+
+def _one_seed(engines: Sequence[EngineFactory], config: SoakConfig, seed: int, site: _Site) -> SeedRecord:
     workload = config.workloads[seed % len(config.workloads)]
     schedule = SchedulerConfig(
         profile=workload,
@@ -171,13 +173,14 @@ def _one_seed(
         faults=config.faults,
         pyiceberg_append_percent=config.pyiceberg_append_percent,
     )
-    root = work_dir / f"seed-{seed}"
+    root = site.work_dir / f"seed-{seed}"
     shutil.rmtree(root, ignore_errors=True)
     started = time.perf_counter_ns()
-    result = run_seed(root, engines, seed, schedule, WorldConfig(readers=config.readers), duckdb_reader=duckdb_reader)
+    world = WorldConfig(seed=seed, readers=config.readers)
+    result = run_script(root, engines, world, scheduled_script(seed, schedule), duckdb_reader=site.duckdb_reader)
     seconds = round((time.perf_counter_ns() - started) / 1e9, 4)
     if result.passed:
-        retention.passed(root)
+        site.retention.passed(root)
     else:
-        retention.failed(root, f"soak-seed-{seed}-{workload}")
+        site.retention.failed(root, f"soak-seed-{seed}-{workload}")
     return SeedRecord(seed, workload, len(result.steps), seconds, tuple(invariants_of(result.violations)))
