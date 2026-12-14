@@ -17,9 +17,11 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from tidewater.core.units import MIB
+
 _HEX_DIGITS = 64
 _MIN_FIELDS = 2
-_CHUNK = 1024 * 1024
+_CHUNK = MIB
 
 
 class Status(StrEnum):

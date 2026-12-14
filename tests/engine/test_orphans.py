@@ -6,11 +6,12 @@ from typing import Any
 
 import pytest
 
-from tests.engine.support import DAY1, DAY_MS, SCHEMA, Env, FailNth, SimulatedCrash, finish, rows_on, step_through
+from tests.engine.support import DAY1, SCHEMA, Env, FailNth, SimulatedCrash, finish, rows_on, step_through
 from tidewater.core.errors import TransientStoreError, UsageError
 from tidewater.core.outcome import Outcome, OutcomeKind
-from tidewater.core.protocols import ObjectStore, StoreOp, TableState
+from tidewater.core.protocols import ObjectStore, StoreOp, TableState, drive
 from tidewater.core.types import ObjectInfo, OpKind, Phase, SnapshotChange
+from tidewater.core.units import DAY_MS
 from tidewater.engine.orphans import (
     OrphanOperation,
     empty_categories,
@@ -20,7 +21,7 @@ from tidewater.engine.orphans import (
     over_fraction,
     scan,
 )
-from tidewater.engine.run import PhasedRun, drive
+from tidewater.engine.run import PhasedRun
 from tidewater.iceberg.reachability import ReachableSet, reachable
 from tidewater.store.decorators import FaultyStore
 

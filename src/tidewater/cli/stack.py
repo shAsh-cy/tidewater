@@ -5,8 +5,8 @@ from __future__ import annotations
 import argparse
 
 from tidewater.cli.common import Subparsers
-from tidewater.core.fakes import NullMeter
 from tidewater.core.outcome import EXIT_ENVIRONMENT, EXIT_OK
+from tidewater.meter.null import NullMeter
 from tidewater.stack.config import StackConfig
 from tidewater.stack.stack import Stack
 from tidewater.store.clock import SystemClock

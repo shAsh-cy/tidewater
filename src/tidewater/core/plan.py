@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from tidewater.core.canonical import canonical_json
 from tidewater.core.errors import UsageError
 from tidewater.core.types import OpKind
 
@@ -15,17 +16,18 @@ PLAN_VERSION = 1
 
 
 @dataclass(frozen=True, slots=True)
-class CostEstimate:
-    """Predicted storage cost of one action. ``terms`` names every term of the cost model."""
+class Requests:
+    """Request counts by billing class, shaped like the report schema's ``Requests``.
+
+    ``bytes_written`` sums the bytes of put, copy and multipart requests. ``bytes_read``
+    sums the bytes of get, head and list requests.
+    """
 
     class_a: int = 0
     class_b: int = 0
     free_ops: int = 0
     bytes_read: int = 0
     bytes_written: int = 0
-    dollars: Mapping[str, float] = field(default_factory=dict)
-    payback_reads: float | None = None
-    terms: Mapping[str, float] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -34,6 +36,41 @@ class CostEstimate:
             "free_ops": self.free_ops,
             "bytes_read": self.bytes_read,
             "bytes_written": self.bytes_written,
+        }
+
+    @staticmethod
+    def from_dict(raw: Mapping[str, Any]) -> Requests:
+        """The inverse of ``to_dict``, for counts read back from a plan, a report or an evidence file."""
+        return Requests(
+            class_a=int(raw["class_a"]),
+            class_b=int(raw["class_b"]),
+            free_ops=int(raw["free_ops"]),
+            bytes_read=int(raw["bytes_read"]),
+            bytes_written=int(raw["bytes_written"]),
+        )
+
+    def plus(self, other: Requests) -> Requests:
+        return Requests(
+            self.class_a + other.class_a,
+            self.class_b + other.class_b,
+            self.free_ops + other.free_ops,
+            self.bytes_read + other.bytes_read,
+            self.bytes_written + other.bytes_written,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class CostEstimate:
+    """Predicted storage cost of one action. ``terms`` names every term of the cost model."""
+
+    requests: Requests = field(default_factory=Requests)
+    dollars: Mapping[str, float] = field(default_factory=dict)
+    payback_reads: float | None = None
+    terms: Mapping[str, float] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            **self.requests.to_dict(),
             "dollars": dict(self.dollars),
             "payback_reads": self.payback_reads,
             "terms": dict(self.terms),
@@ -42,11 +79,7 @@ class CostEstimate:
     @staticmethod
     def from_dict(raw: Mapping[str, Any]) -> CostEstimate:
         return CostEstimate(
-            class_a=int(raw["class_a"]),
-            class_b=int(raw["class_b"]),
-            free_ops=int(raw["free_ops"]),
-            bytes_read=int(raw["bytes_read"]),
-            bytes_written=int(raw["bytes_written"]),
+            requests=Requests.from_dict(raw),
             dollars=dict(raw["dollars"]),
             payback_reads=raw["payback_reads"],
             terms=dict(raw["terms"]),
@@ -144,8 +177,3 @@ class Plan:
         if raw.get("sha256") != plan.sha256:
             raise UsageError("plan file hash does not match its content")
         return plan
-
-
-def canonical_json(value: Any) -> str:
-    """Canonical JSON: sorted keys, no insignificant whitespace, UTF-8."""
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)

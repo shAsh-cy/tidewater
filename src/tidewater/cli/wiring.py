@@ -11,20 +11,20 @@ import os
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict, Unpack
 
 from pyiceberg.catalog import load_catalog
 from pyiceberg.utils.config import Config
 
 from tidewater.core.errors import EnvironmentProblemError, UsageError
-from tidewater.core.fakes import NullMeter
 from tidewater.core.protocols import ObjectStore
-from tidewater.engine.audit import FileAuditLog
+from tidewater.engine.audit import AuditLog, FileAuditLog
 from tidewater.engine.config import EngineConfig
 from tidewater.engine.context import EngineContext
 from tidewater.engine.priced_cost import PricedCostPredictor
 from tidewater.iceberg import compat
 from tidewater.iceberg.catalog import PyIcebergCatalog
+from tidewater.meter.null import NullMeter
 from tidewater.store.clock import SystemClock, SystemIds
 from tidewater.store.local import LocalStore
 from tidewater.store.s3 import S3Store
@@ -69,8 +69,29 @@ def state_directory() -> Path:
     return (Path(base) if base else Path.home() / ".local" / "state") / "tidewater"
 
 
+class ContextSettings(TypedDict, total=False):
+    """What a caller of ``system_context`` may set; the rest keeps the default of the context."""
+
+    config: EngineConfig
+    audit: AuditLog
+
+
 def audit_directory() -> Path:
     return state_directory() / "audit"
+
+
+def system_context(catalog: Any, store: ObjectStore, **settings: Unpack[ContextSettings]) -> EngineContext:
+    """The engine context of a run against a real catalog: the system clock and id source,
+    no meter, and the cost predictor with price tables. ``catalog`` is a PyIceberg catalog."""
+    return EngineContext(
+        catalog=PyIcebergCatalog(catalog, store),
+        store=store,
+        clock=SystemClock(),
+        ids=SystemIds(),
+        meter=NullMeter(),
+        cost=PricedCostPredictor(),
+        **settings,
+    )
 
 
 @contextmanager
@@ -83,15 +104,8 @@ def open_context(catalog_name: str, config: EngineConfig | None = None) -> Itera
         catalog = load_catalog(catalog_name, **merged)
     except (ValueError, ImportError, OSError) as err:
         raise EnvironmentProblemError(f"cannot load catalog {catalog_name!r}: {type(err).__name__}: {err}") from err
-    ctx = EngineContext(
-        catalog=PyIcebergCatalog(catalog, store),
-        store=store,
-        clock=SystemClock(),
-        ids=SystemIds(),
-        meter=NullMeter(),
-        config=config if config is not None else EngineConfig(),
-        audit=FileAuditLog(audit_directory()),
-        cost=PricedCostPredictor(),
+    ctx = system_context(
+        catalog, store, config=config if config is not None else EngineConfig(), audit=FileAuditLog(audit_directory())
     )
     try:
         yield ctx

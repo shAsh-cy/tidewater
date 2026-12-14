@@ -20,12 +20,12 @@ from tidewater.adapters.config import CatalogConfig
 from tidewater.adapters.options import ignored_keys, with_ignored
 from tidewater.adapters.sandbox import ProcessResult
 from tidewater.adapters.writers import PyIcebergWriter
+from tidewater.core.deterministic import ManualClock
 from tidewater.core.errors import EnvironmentProblemError, UsageError
-from tidewater.core.fakes import ManualClock
 from tidewater.core.outcome import Outcome, OutcomeKind
 from tidewater.core.protocols import DeleteMode, MaintenanceEngine, MaintenanceRequest
 from tidewater.core.types import OpKind, Phase
-from tidewater.engine.config import DAY_MS
+from tidewater.core.units import DAY_MS
 
 REST = CatalogConfig(
     kind="rest",

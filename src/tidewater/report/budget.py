@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-MIB = 1024 * 1024
+from tidewater.core.units import MIB
+
 TOTAL_BUDGET_BYTES = 25 * MIB
 FILE_BUDGET_BYTES = 8 * MIB
 RAW_FILE_BUDGET_BYTES = 1 * MIB

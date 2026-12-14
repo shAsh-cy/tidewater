@@ -22,13 +22,19 @@ from pyiceberg.typedef import Record
 
 from tidewater.core.errors import UntrustedMetadataError, UsageError, ValidationConflictError
 from tidewater.core.protocols import ObjectStore, TableState
-from tidewater.core.types import FileRef, ManifestRef, TableView
+from tidewater.core.types import MAIN_BRANCH, FileRef, ManifestRef, TableView
+from tidewater.core.units import MIB
 from tidewater.iceberg import compat
 from tidewater.iceberg.avro_limits import check_container
 from tidewater.iceberg.paths import PathGuard
 
 _PARSE_ERRORS = (ValueError, KeyError, IndexError, TypeError, EOFError, AttributeError, struct.error, zlib.error)
-MAIN_BRANCH = "main"
+
+
+def head_snapshot_id(state: TableState) -> int | None:
+    """The snapshot ``main`` points at, or None for a table without one."""
+    reference = state.metadata.refs.get(MAIN_BRANCH)
+    return reference.snapshot_id if reference is not None else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,11 +46,11 @@ class MetadataLimits:
     in memory: an entry costs a few kilobytes once parsed, whatever it costs on disk.
     """
 
-    max_manifest_list_bytes: int = 64 * 1024 * 1024
+    max_manifest_list_bytes: int = 64 * MIB
     max_manifests_per_list: int = 100_000
-    max_manifest_bytes: int = 256 * 1024 * 1024
+    max_manifest_bytes: int = 256 * MIB
     max_entries_per_manifest: int = 500_000
-    max_decoded_block_bytes: int = 256 * 1024 * 1024
+    max_decoded_block_bytes: int = 256 * MIB
 
 
 DEFAULT_LIMITS = MetadataLimits()

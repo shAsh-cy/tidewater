@@ -16,6 +16,7 @@ from tidewater.core.invariants import READER_DISAGREEMENT
 from tidewater.core.outcome import GroupOutcome, Outcome, OutcomeKind
 from tidewater.core.protocols import DeleteMode, TableState
 from tidewater.core.types import ObjectInfo, OpKind
+from tidewater.core.units import DAY_MS
 from tidewater.harness import invariants as inv
 from tidewater.harness import ops, workloads
 from tidewater.harness.canonical import RowDiff, canonicalize, diff_rows
@@ -24,7 +25,7 @@ from tidewater.harness.manifests import Entry, ManifestStore
 from tidewater.harness.readers import PanelRead, ReaderPanel
 from tidewater.harness.world import World
 
-DAY = workloads.MS_PER_DAY
+DAY = DAY_MS
 
 
 def rows(keys: list[int], rev: int = 0) -> pa.Table:

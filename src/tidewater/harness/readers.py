@@ -26,6 +26,7 @@ from tidewater.core.errors import (
     UsageError,
 )
 from tidewater.core.protocols import ObjectStore, Reader, TableState
+from tidewater.core.types import MAIN_BRANCH
 from tidewater.harness.canonical import COLUMNS, canonicalize, empty_table
 from tidewater.harness.manifests import (
     CONTENT_EQUALITY_DELETES,
@@ -182,7 +183,7 @@ def _snapshot(state: TableState, snapshot_id: int | None) -> Any:
     snapshot = (
         state.metadata.snapshot_by_id(snapshot_id)
         if snapshot_id is not None
-        else state.metadata.snapshot_by_name("main")
+        else state.metadata.snapshot_by_name(MAIN_BRANCH)
     )
     if snapshot is None and snapshot_id is not None:
         raise UsageError(f"snapshot {snapshot_id} is not in the table metadata")

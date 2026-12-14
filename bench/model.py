@@ -24,7 +24,7 @@ from pyiceberg.schema import Schema
 from pyiceberg.transforms import DayTransform
 from pyiceberg.types import DoubleType, LongType, NestedField, StringType, TimestampType
 
-from tidewater.core.fakes import ManualClock, SeededIds
+from tidewater.core.deterministic import ManualClock, SeededIds
 from tidewater.core.protocols import ObjectStore, TableState
 from tidewater.core.types import FileRef, SnapshotChange, TableView
 from tidewater.engine.config import EngineConfig

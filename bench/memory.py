@@ -20,8 +20,8 @@ from bench.model import Layout, ModelEnv
 from bench.raw import RawLog
 from bench.rewrite import BenchmarkFailedError
 from bench.suite import Options, SuiteOutput, bench_result, scratch
+from tidewater.core.units import MIB
 
-MIB = 1024 * 1024
 FULL = Layout(partitions=1, files_per_partition=96, rows_per_file=25_000)
 FULL_TARGET_BYTES = 32 * MIB
 QUICK = Layout(partitions=1, files_per_partition=6, rows_per_file=2_000)

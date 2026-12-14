@@ -21,7 +21,6 @@ from tests.engine.support import (
     step_through,
 )
 from tidewater.core.errors import TransientStoreError, ValidationConflictError
-from tidewater.core.fakes import InMemoryStore
 from tidewater.core.outcome import OutcomeKind
 from tidewater.core.protocols import StoreOp
 from tidewater.core.types import FileContent, FileRef, OpKind, Phase, SnapshotChange
@@ -31,6 +30,7 @@ from tidewater.iceberg import compat
 from tidewater.iceberg.datafile import UNPARTITIONED, PartitionTarget
 from tidewater.iceberg.delete_index import DeleteIndex
 from tidewater.store.decorators import FaultyStore
+from tidewater.store.memory import InMemoryStore
 
 GROUP_PHASES = [Phase.READ, Phase.WRITE, Phase.VALIDATE, Phase.COMMIT, Phase.CLEANUP]
 

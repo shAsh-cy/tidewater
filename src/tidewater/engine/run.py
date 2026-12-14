@@ -73,10 +73,3 @@ class PhasedRun:
         if not self._finished:
             raise UsageError("the run has not finished; call step() until it returns None")
         return self._operation.outcome()
-
-
-def drive(run: PhasedRun) -> Outcome:
-    """Run every phase back to back and return the outcome."""
-    while run.step() is not None:
-        pass
-    return run.outcome()

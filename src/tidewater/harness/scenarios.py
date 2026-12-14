@@ -15,11 +15,11 @@ from typing import Any
 from tidewater.core.errors import UsageError
 from tidewater.core.protocols import DeleteMode
 from tidewater.core.types import OpKind
+from tidewater.core.units import DAY_MS, HOUR_MS, MINUTE_MS
 from tidewater.harness import ops
 from tidewater.harness.faults import FaultKind
 from tidewater.harness.ops import Op
 from tidewater.harness.run import Script
-from tidewater.harness.workloads import MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE
 from tidewater.harness.world import StepResult, World
 
 DEFAULT_SCALE = 4
@@ -105,13 +105,13 @@ def fragment_and_heal(driver: Driver, scale: int) -> None:
     for day in (0, 1):
         for hour in range(scale):
             driver.append(4 + hour % 3, days=[day], files=1 + hour % 3)
-            driver.do(ops.advance(MS_PER_HOUR * FULL_SCALE // scale))
+            driver.do(ops.advance(HOUR_MS * FULL_SCALE // scale))
     driver.do(ops.plant("stray"))
     driver.maintain(OpKind.COMPACT)
-    driver.do(ops.advance(MS_PER_HOUR))
+    driver.do(ops.advance(HOUR_MS))
     driver.maintain(OpKind.EXPIRE, options=_EXPIRE_ALL)
     driver.maintain(OpKind.ORPHANS, options=_CLEAN)
-    driver.do(ops.advance(4 * MS_PER_DAY))
+    driver.do(ops.advance(4 * DAY_MS))
     driver.maintain(OpKind.ORPHANS, options=_CLEAN)
     driver.do(ops.read())
 
@@ -128,7 +128,7 @@ def merge_pressure(driver: Driver, scale: int) -> None:
             driver.do(ops.delete(driver.keys(1, offset=1), mode=mode))
         if minute == scale:
             driver.maintain(OpKind.DANGLING)
-        driver.do(ops.advance(MS_PER_MINUTE))
+        driver.do(ops.advance(MINUTE_MS))
     driver.do(ops.drop_files(0))
     driver.maintain(OpKind.DANGLING)
     driver.maintain(OpKind.COMPACT)
@@ -165,9 +165,9 @@ def crash_mid_rewrite(driver: Driver, scale: int) -> None:
     driver.do(ops.plant("stray"))
     driver.do(ops.arm(FaultKind.CRASH_AFTER_DATA))
     driver.maintain(OpKind.COMPACT)
-    driver.do(ops.advance(MS_PER_HOUR))
+    driver.do(ops.advance(HOUR_MS))
     driver.maintain(OpKind.ORPHANS, options=_CLEAN)
-    driver.do(ops.advance(4 * MS_PER_DAY))
+    driver.do(ops.advance(4 * DAY_MS))
     driver.maintain(OpKind.ORPHANS, options=_CLEAN)
     driver.maintain(OpKind.COMPACT)
     driver.do(ops.read())
@@ -184,7 +184,7 @@ def ambiguous_commit(driver: Driver, scale: int) -> None:
     driver.do(ops.delete(driver.keys(2)))
     driver.do(ops.arm(FaultKind.AMBIGUOUS_THEN_OUTAGE))
     driver.maintain(OpKind.COMPACT)
-    driver.do(ops.advance(4 * MS_PER_DAY))
+    driver.do(ops.advance(4 * DAY_MS))
     driver.maintain(OpKind.ORPHANS, options=_CLEAN)
     driver.do(ops.read())
 
@@ -226,7 +226,7 @@ def one_commit_fault(fault: CommitFault) -> Callable[[Driver, int], None]:
         driver.do(ops.arm(fault.kind, status=fault.status))
         driver.maintain(OpKind.COMPACT)
         driver.append(3 * scale, days=[0, 1], files=2)
-        driver.do(ops.advance(4 * MS_PER_DAY))
+        driver.do(ops.advance(4 * DAY_MS))
         driver.maintain(OpKind.ORPHANS, options=_CLEAN)
         driver.do(ops.read())
 
@@ -247,14 +247,14 @@ def two_maintainers(driver: Driver, scale: int) -> None:
     driver.do(ops.finish(first_run))
     driver.do(ops.finish(second_run))
     driver.append(2 * scale, days=[1], files=2)
-    driver.do(ops.advance(MS_PER_HOUR))
+    driver.do(ops.advance(HOUR_MS))
     expiry = driver.start(OpKind.EXPIRE, engine=second, options=_EXPIRE_ALL)
     cleanup = driver.start(OpKind.ORPHANS, engine=0, options=_CLEAN)
     driver.do(ops.step(expiry))
     driver.do(ops.step(cleanup))
     driver.do(ops.finish(expiry))
     driver.do(ops.finish(cleanup))
-    driver.do(ops.advance(4 * MS_PER_DAY))
+    driver.do(ops.advance(4 * DAY_MS))
     driver.maintain(OpKind.ORPHANS, engine=second, options=_CLEAN)
     driver.do(ops.read())
 
@@ -269,7 +269,7 @@ def branch_and_tag(driver: Driver, scale: int) -> None:
     driver.append(3 * scale, days=[1], files=2)
     driver.do(ops.upsert(driver.keys(2, offset=1)))
     driver.maintain(OpKind.COMPACT)
-    driver.do(ops.advance(5 * MS_PER_DAY))
+    driver.do(ops.advance(5 * DAY_MS))
     driver.maintain(OpKind.EXPIRE, options=_EXPIRE_ALL)
     driver.maintain(OpKind.ORPHANS, options=_CLEAN)
     driver.do(ops.read())

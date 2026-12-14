@@ -9,17 +9,12 @@ from tidewater.core.plan import Action, Plan
 from tidewater.core.protocols import TableState
 from tidewater.core.types import OpKind
 from tidewater.engine.context import EngineContext
-from tidewater.iceberg.metadata import MAIN_BRANCH
+from tidewater.iceberg.metadata import head_snapshot_id
 from tidewater.iceberg.paths import normalize_location
 
 OP_ORDER: tuple[OpKind, ...] = (OpKind.COMPACT, OpKind.DANGLING, OpKind.EXPIRE, OpKind.ORPHANS)
 """The order operations are planned and applied in: rewrite, drop dangling deletes, expire
 snapshots, then remove what nothing references any more."""
-
-
-def head_snapshot_id(state: TableState) -> int | None:
-    reference = state.metadata.refs.get(MAIN_BRANCH)
-    return reference.snapshot_id if reference is not None else None
 
 
 def assemble_plan(ctx: EngineContext, state: TableState, actions: Sequence[Action]) -> Plan:

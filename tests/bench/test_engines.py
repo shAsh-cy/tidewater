@@ -26,8 +26,8 @@ from bench.suite import Options
 from bench import engines
 from tidewater.core.errors import StoreError
 from tidewater.core.outcome import Outcome, OutcomeKind
+from tidewater.core.plan import Requests
 from tidewater.core.types import OpKind
-from tidewater.meter.meter import Requests
 from tidewater.report.documents import load_evidence
 from tidewater.stack.config import BinariesMissingError, find_binaries
 

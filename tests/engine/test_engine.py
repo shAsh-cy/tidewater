@@ -6,12 +6,13 @@ from pathlib import Path
 import pytest
 
 import tidewater
-from tests.engine.support import DAY1, DAY2, DAY_MS, HOUR_MS, Env, finish, rows_on
+from tests.engine.support import DAY1, DAY2, Env, finish, rows_on
 from tests.engine.v3_support import v3_catalog
 from tidewater.core.errors import RefusedError, UsageError
 from tidewater.core.outcome import OutcomeKind
 from tidewater.core.protocols import MaintenanceEngine, MaintenanceRequest, StoreOp
 from tidewater.core.types import OpKind, Phase
+from tidewater.core.units import DAY_MS, HOUR_MS
 from tidewater.engine.engine import TidewaterEngine
 from tidewater.engine.inspect import inspect_table, size_bucket
 from tidewater.engine.planner import plan

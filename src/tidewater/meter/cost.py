@@ -25,19 +25,18 @@ Shared rules used by every prediction:
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from tidewater.core.errors import UsageError
-from tidewater.core.plan import CostEstimate
+from tidewater.core.plan import CostEstimate, Requests
 from tidewater.core.protocols import StoreOp
-from tidewater.meter.meter import Requests
+from tidewater.core.units import MIB
 from tidewater.meter.prices import DEFAULT_CLASSES, BillingClass, PriceTable
 from tidewater.store.decorators import LIST_PAGE_SIZE
 from tidewater.store.fileio import DEFAULT_READ_AHEAD_BYTES
-
-_MIB = 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,8 +69,8 @@ class CostModel:
     read_ahead_bytes: int = DEFAULT_READ_AHEAD_BYTES
     requests_per_file_read: float = 1.0
     requests_per_file_write: float = 1.0
-    single_put_limit_bytes: int = 64 * _MIB
-    multipart_part_bytes: int = 16 * _MIB
+    single_put_limit_bytes: int = 64 * MIB
+    multipart_part_bytes: int = 16 * MIB
     list_page_size: int = LIST_PAGE_SIZE
     metadata_object_bytes: int = 8192
     per_file_open_ms: float = 5.0
@@ -199,15 +198,8 @@ def _estimate(
         for op, count in counts.items():
             table_class[table.classify(op)] += count
         dollars[table.id] = table.dollars(table_class["a"], table_class["b"])
-    return CostEstimate(
-        class_a=by_class["a"],
-        class_b=by_class["b"],
-        free_ops=by_class["free"],
-        bytes_read=bytes_read,
-        bytes_written=bytes_written,
-        dollars=dollars,
-        terms=dict(terms),
-    )
+    requests = Requests(by_class["a"], by_class["b"], by_class["free"], bytes_read, bytes_written)
+    return CostEstimate(requests, dollars=dollars, terms=dict(terms))
 
 
 def _primary_class(op: StoreOp, prices: Sequence[PriceTable]) -> BillingClass:
@@ -215,16 +207,7 @@ def _primary_class(op: StoreOp, prices: Sequence[PriceTable]) -> BillingClass:
 
 
 def _with_payback(estimate: CostEstimate, payback: float | None) -> CostEstimate:
-    return CostEstimate(
-        class_a=estimate.class_a,
-        class_b=estimate.class_b,
-        free_ops=estimate.free_ops,
-        bytes_read=estimate.bytes_read,
-        bytes_written=estimate.bytes_written,
-        dollars=estimate.dollars,
-        payback_reads=payback,
-        terms=estimate.terms,
-    )
+    return dataclasses.replace(estimate, payback_reads=payback)
 
 
 def _compaction_estimate(shape: CompactionShape, prices: Sequence[PriceTable], model: CostModel) -> CostEstimate:
@@ -422,7 +405,7 @@ def payback_reads(shape: CompactionShape, price_table: PriceTable, model: CostMo
 _ERROR_FIELDS = ("class_a", "class_b", "free_ops", "bytes_read", "bytes_written")
 
 
-def prediction_error(predicted: CostEstimate | Requests, measured: Requests) -> dict[str, float | None]:
+def prediction_error(predicted: Requests, measured: Requests) -> dict[str, float | None]:
     """Signed percent error per field: ``100 * (predicted - measured) / measured``.
 
     Positive means the model predicted more than was measured. When the measured value is

@@ -1,10 +1,11 @@
 import pytest
 
 from tests.store.recording import RecordingMeter, ScriptedFaults
+from tidewater.core.deterministic import ManualClock
 from tidewater.core.errors import ObjectNotFoundError, PermanentStoreError, TransientStoreError
-from tidewater.core.fakes import InMemoryStore, ManualClock
 from tidewater.core.protocols import ObjectStore, StoreOp
 from tidewater.store.decorators import CountingStore, FaultyStore, VirtualClockStore
+from tidewater.store.memory import InMemoryStore
 
 
 def test_virtual_clock_store_reports_the_injected_time() -> None:

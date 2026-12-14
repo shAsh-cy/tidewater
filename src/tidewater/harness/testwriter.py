@@ -16,9 +16,8 @@ from pyiceberg.manifest import DataFile, DataFileContent, FileFormat
 from pyiceberg.typedef import Record
 
 from tidewater.core.errors import AmbiguousCommitError, CommitConflictError, UsageError
-from tidewater.core.fakes import NullMeter
 from tidewater.core.protocols import Clock, DeleteMode, IdSource, ObjectStore, TableState, WriteResult
-from tidewater.core.types import FileRef, SnapshotChange
+from tidewater.core.types import MAIN_BRANCH, FileRef, SnapshotChange
 from tidewater.harness.canonical import KEY, canonicalize
 from tidewater.harness.manifests import Entry, ManifestStore
 from tidewater.harness.readers import FILE_COLUMN, POS_COLUMN, ReferenceScan
@@ -33,6 +32,7 @@ from tidewater.iceberg.datafile import (
     write_equality_delete_file,
     write_position_delete_file,
 )
+from tidewater.meter.null import NullMeter
 
 OP_ID_PROPERTY = "tidewater.harness.op-id"
 REASON_AMBIGUOUS = "ambiguous"
@@ -211,7 +211,7 @@ class HarnessWriter:
 
     def _delete_files(self, state: TableState, op_id: str, keys: Sequence[int], mode: DeleteMode) -> list[FileRef]:
         """One delete file per partition that holds a live row with one of ``keys``."""
-        snapshot = state.metadata.snapshot_by_name("main")
+        snapshot = state.metadata.snapshot_by_name(MAIN_BRANCH)
         if snapshot is None or not keys:
             return []
         files = self._manifests.snapshot(snapshot)

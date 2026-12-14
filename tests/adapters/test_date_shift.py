@@ -24,11 +24,11 @@ from tidewater.adapters.cli_engine import Installed
 from tidewater.adapters.options import expiry_age_ms
 from tidewater.core.protocols import MaintenanceRequest
 from tidewater.core.types import OpKind
+from tidewater.core.units import DAY_MS
 from tidewater.harness.engine_world import EngineWorld
 from tidewater.report import build
 from tidewater.store.clock import SystemClock
 
-DAY_MS = 86_400_000
 DATES = {"2001": datetime(2001, 1, 1, tzinfo=UTC), "2041": datetime(2041, 6, 15, 12, 30, tzinfo=UTC)}
 STAMPS = {"2001": "2001-01-01T00:00:00Z", "2041": "2041-06-15T12:30:00Z"}
 

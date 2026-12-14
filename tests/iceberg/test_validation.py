@@ -4,7 +4,6 @@ import pytest
 
 from tests.iceberg.support import DAY1, Env, day_target, rows_on
 from tidewater.core.errors import ValidationConflictError
-from tidewater.core.fakes import InMemoryStore
 from tidewater.core.types import FileContent, FileRef, RewriteValidation, SnapshotChange
 from tidewater.iceberg.datafile import write_position_delete_file
 from tidewater.iceberg.metadata import MetadataReader, SnapshotDelta
@@ -16,6 +15,7 @@ from tidewater.iceberg.validation import (
     check_rewrite,
     targeted_group_paths,
 )
+from tidewater.store.memory import InMemoryStore
 
 A = "mem://t/data/a.parquet"
 B = "mem://t/data/b.parquet"

@@ -19,7 +19,7 @@ import-linter contracts in `pyproject.toml`.
 | `iceberg` | Metadata reading, delete index, reachability, path safety, rewrite validation, snapshot building and the committer. |
 | `meter` | Request classification, price tables, cost prediction, predicted against measured. |
 | `store` | `LocalStore`, `S3Store`, decorators (counting, faults, virtual clock), the FileIO bridge for PyIceberg, and the one module that reads the system clock. |
-| `core` | Types, protocols, errors, plans, outcomes and test fakes. No I/O. |
+| `core` | Types, protocols, errors, plans, outcomes, units and the clock and id source of a deterministic run. No I/O. |
 
 `report` stands beside the stack: it depends on `core` only, reads files under `evidence/`,
 validates them against `report/schema.json` and builds the bundle the web app loads.

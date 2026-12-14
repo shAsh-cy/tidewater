@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 
 from tests.report import support
+from tidewater.core.deterministic import ManualClock
 from tidewater.core.errors import UsageError
-from tidewater.core.fakes import ManualClock
 from tidewater.report.budget import measure_budget
 from tidewater.report.build import build_bundle, timestamp
 from tidewater.report.documents import load_evidence, read_document, read_raw_header, write_document

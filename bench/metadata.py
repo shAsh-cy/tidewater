@@ -21,8 +21,8 @@ from bench.suite import Options, SuiteOutput, bench_result, scratch, timed
 from tidewater.core.errors import UsageError
 from tidewater.core.protocols import ObjectStore, TableState
 from tidewater.core.types import OpKind
+from tidewater.core.units import DAY_MS
 from tidewater.engine import orphans, planner
-from tidewater.engine.config import DAY_MS
 from tidewater.engine.context import EngineContext
 from tidewater.iceberg.metadata import MetadataReader
 from tidewater.iceberg.reachability import reachable

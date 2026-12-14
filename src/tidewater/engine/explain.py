@@ -8,9 +8,10 @@ from tidewater.core.types import OpKind
 
 def _cost_lines(action: Action) -> list[str]:
     cost = action.cost
+    sent = cost.requests
     lines = [
-        f"    requests: class A {cost.class_a}, class B {cost.class_b}, free {cost.free_ops}",
-        f"    bytes: read {cost.bytes_read}, written {cost.bytes_written}",
+        f"    requests: class A {sent.class_a}, class B {sent.class_b}, free {sent.free_ops}",
+        f"    bytes: read {sent.bytes_read}, written {sent.bytes_written}",
     ]
     lines.extend(f"    term {name}: {cost.terms[name]:g}" for name in sorted(cost.terms))
     lines.extend(f"    cost {name}: {cost.dollars[name]:.6f} USD" for name in sorted(cost.dollars))

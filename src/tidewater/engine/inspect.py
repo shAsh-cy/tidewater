@@ -9,7 +9,7 @@ from typing import Any
 
 from tidewater.core.protocols import Stage
 from tidewater.core.types import FileContent, FileRef
-from tidewater.engine.config import MIB
+from tidewater.core.units import MIB
 from tidewater.engine.context import EngineContext
 from tidewater.engine.planner import Candidate, describe_files
 from tidewater.iceberg.metadata import load_view

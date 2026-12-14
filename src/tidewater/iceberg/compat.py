@@ -82,11 +82,12 @@ from pyiceberg.typedef import Identifier, Properties, Record, TableVersion
 from pyiceberg.types import LongType, NestedField, StringType, StructType
 from pyroaring import BitMap
 
+from tidewater.core.deterministic import ManualClock, SeededIds
 from tidewater.core.errors import EnvironmentProblemError, RefusedError, UntrustedMetadataError, UsageError
-from tidewater.core.fakes import InMemoryStore, ManualClock, SeededIds
 from tidewater.core.protocols import Clock, IdSource, ObjectStore
 from tidewater.core.types import FileContent, FileMetrics, FileRef
 from tidewater.store.fileio import BytesInputFile, StoreFileIO
+from tidewater.store.memory import InMemoryStore
 
 AVRO_CODEC: AvroCompressionCodec = "deflate"
 STORE_PROPERTY = "tidewater.object-store"

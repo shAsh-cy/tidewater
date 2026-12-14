@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any, NotRequired, TypedDict, Unpack
 
+from tidewater.core.units import MIB
 from tidewater.harness.publictext import public_text
 from tidewater.harness.run import RunResult
 from tidewater.report import SCHEMA_VERSION
@@ -22,7 +23,7 @@ STATUS_NOT_EXERCISED = "not_exercised"
 STATUS_UNSUPPORTED = "unsupported"
 STATUS_NOT_RUN = "not_run"
 FINDING_PENDING = "pending report"
-DEFAULT_TARGET_FILE_SIZE_BYTES = 64 * 1024 * 1024
+DEFAULT_TARGET_FILE_SIZE_BYTES = 64 * MIB
 
 
 def _validated(document: dict[str, Any]) -> dict[str, Any]:

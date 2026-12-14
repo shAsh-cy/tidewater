@@ -5,7 +5,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from tidewater.core.errors import UsageError
-from tidewater.core.plan import CostEstimate
+from tidewater.core.plan import CostEstimate, Requests
+from tidewater.core.units import MIB
 from tidewater.meter.cost import (
     CompactionShape,
     CostModel,
@@ -23,12 +24,10 @@ from tidewater.meter.cost import (
     read_requests,
     write_requests,
 )
-from tidewater.meter.meter import Requests
 from tidewater.meter.prices import load_price_tables
 from tidewater.report.validate import load_schema
 from tidewater.store.decorators import LIST_PAGE_SIZE
 
-MIB = 1024 * 1024
 TABLES = load_price_tables()
 R2 = TABLES["r2"]
 PRICES = [R2, TABLES["s3"]]
@@ -87,9 +86,9 @@ def test_predict_compaction_terms_and_classes() -> None:
         "manifest_puts": 1,
         "manifest_list_puts": 1,
     }
-    assert (estimate.class_a, estimate.class_b, estimate.free_ops) == (11, 114, 0)
-    assert estimate.bytes_read == 101 * MIB + 4 * 8192
-    assert estimate.bytes_written == 100 * MIB + 2 * 8192
+    assert (estimate.requests.class_a, estimate.requests.class_b, estimate.requests.free_ops) == (11, 114, 0)
+    assert estimate.requests.bytes_read == 101 * MIB + 4 * 8192
+    assert estimate.requests.bytes_written == 100 * MIB + 2 * 8192
     assert estimate.dollars["r2"] == pytest.approx(11 * 4.5e-6 + 114 * 0.36e-6)
     assert estimate.dollars["s3"] == pytest.approx(11 * 5e-6 + 114 * 0.4e-6)
     assert CostEstimate.from_dict(estimate.to_dict()) == estimate
@@ -98,7 +97,7 @@ def test_predict_compaction_terms_and_classes() -> None:
 def test_predict_compaction_that_writes_nothing() -> None:
     shape = CompactionShape(0, 0, 0, 0, 0, 0, manifests_read=2, manifests_written=0)
     estimate = predict_compaction(shape, PRICES, MODEL)
-    assert (estimate.class_a, estimate.class_b) == (0, 3)
+    assert (estimate.requests.class_a, estimate.requests.class_b) == (0, 3)
     assert estimate.payback_reads is None
 
 
@@ -106,20 +105,20 @@ def test_without_a_price_table_the_same_model_counts_requests_and_gives_no_dolla
     """Quality review M3: the unpriced prediction is the priced one with nothing to multiply by."""
     shape = ExpireShape(manifest_lists_read=5, manifests_read=12, files_deleted=40)
     priced, unpriced = predict_expire(shape, PRICES, MODEL), predict_expire(shape, [], MODEL)
-    assert (unpriced.class_a, unpriced.class_b, unpriced.free_ops) == (0, 57, 40)
-    assert (unpriced.class_a, unpriced.class_b, unpriced.free_ops, unpriced.terms) == (
-        priced.class_a,
-        priced.class_b,
-        priced.free_ops,
+    assert (unpriced.requests.class_a, unpriced.requests.class_b, unpriced.requests.free_ops) == (0, 57, 40)
+    assert (unpriced.requests.class_a, unpriced.requests.class_b, unpriced.requests.free_ops, unpriced.terms) == (
+        priced.requests.class_a,
+        priced.requests.class_b,
+        priced.requests.free_ops,
         priced.terms,
     )
     assert unpriced.dollars == {}
     compaction = predict_compaction(FRAGMENTED, [], MODEL)
     assert compaction.terms == predict_compaction(FRAGMENTED, PRICES, MODEL).terms
-    assert compaction.class_a == predict_compaction(FRAGMENTED, PRICES, MODEL).class_a
+    assert compaction.requests.class_a == predict_compaction(FRAGMENTED, PRICES, MODEL).requests.class_a
     assert compaction.payback_reads is None
-    assert predict_orphans(OrphanShape(2500, 7, 30), [], MODEL).class_a == 3
-    assert predict_dangling(DanglingShape(4, 2), [], MODEL).class_b == 5
+    assert predict_orphans(OrphanShape(2500, 7, 30), [], MODEL).requests.class_a == 3
+    assert predict_dangling(DanglingShape(4, 2), [], MODEL).requests.class_b == 5
 
 
 def test_the_list_page_size_is_the_counting_stores() -> None:
@@ -141,9 +140,9 @@ def test_payback_is_none_when_nothing_is_saved() -> None:
 
 def test_predict_expire() -> None:
     estimate = predict_expire(ExpireShape(manifest_lists_read=5, manifests_read=12, files_deleted=40), PRICES, MODEL)
-    assert (estimate.class_a, estimate.class_b, estimate.free_ops) == (0, 57, 40)
+    assert (estimate.requests.class_a, estimate.requests.class_b, estimate.requests.free_ops) == (0, 57, 40)
     assert estimate.terms == {"manifest_list_gets": 5, "manifest_gets": 12, "proof_heads": 40, "deletes": 40}
-    assert estimate.bytes_read == 17 * 8192
+    assert estimate.requests.bytes_read == 17 * 8192
 
 
 def test_predict_orphans_counts_list_pages_as_class_a() -> None:
@@ -155,18 +154,18 @@ def test_predict_orphans_counts_list_pages_as_class_a() -> None:
         "proof_heads": 30,
         "deletes": 30,
     }
-    assert (estimate.class_a, estimate.class_b, estimate.free_ops) == (3, 38, 30)
+    assert (estimate.requests.class_a, estimate.requests.class_b, estimate.requests.free_ops) == (3, 38, 30)
     assert estimate.dollars["r2"] == pytest.approx(3 * 4.5e-6 + 38 * 0.36e-6)
-    assert predict_orphans(OrphanShape(0, 0, 0, manifest_lists_read=0), PRICES, MODEL).class_a == 1
+    assert predict_orphans(OrphanShape(0, 0, 0, manifest_lists_read=0), PRICES, MODEL).requests.class_a == 1
 
 
 def test_predict_dangling() -> None:
     estimate = predict_dangling(DanglingShape(manifests_read=4, manifests_written=2), PRICES, MODEL)
-    assert (estimate.class_a, estimate.class_b, estimate.free_ops) == (3, 5, 0)
+    assert (estimate.requests.class_a, estimate.requests.class_b, estimate.requests.free_ops) == (3, 5, 0)
     reading = predict_dangling(DanglingShape(manifests_read=4, manifests_written=2, delete_files_read=6), PRICES, MODEL)
-    assert (reading.class_a, reading.class_b, reading.terms["delete_file_gets"]) == (3, 11, 6)
+    assert (reading.requests.class_a, reading.requests.class_b, reading.terms["delete_file_gets"]) == (3, 11, 6)
     nothing = predict_dangling(DanglingShape(manifests_read=4, manifests_written=0), PRICES, MODEL)
-    assert (nothing.class_a, nothing.bytes_written) == (0, 0)
+    assert (nothing.requests.class_a, nothing.requests.bytes_written) == (0, 0)
 
 
 def test_minimum_requests() -> None:
@@ -179,7 +178,7 @@ def test_minimum_requests() -> None:
 
 
 def test_prediction_error_is_signed_percent() -> None:
-    predicted = CostEstimate(class_a=11, class_b=90, free_ops=0, bytes_read=0, bytes_written=5)
+    predicted = Requests(class_a=11, class_b=90, free_ops=0, bytes_read=0, bytes_written=5)
     measured = Requests(class_a=10, class_b=100, free_ops=0, bytes_read=0, bytes_written=0)
     assert prediction_error(predicted, measured) == {
         "class_a": pytest.approx(10.0),
@@ -208,7 +207,7 @@ shapes = st.builds(
 def test_prediction_is_never_below_the_minimum(shape: CompactionShape) -> None:
     estimate = predict_compaction(shape, PRICES, MODEL)
     minimum = minimum_requests(shape, R2, MODEL)
-    assert estimate.class_a >= minimum.class_a
-    assert estimate.class_b >= minimum.class_b
-    assert sum(estimate.terms.values()) == estimate.class_a + estimate.class_b
+    assert estimate.requests.class_a >= minimum.class_a
+    assert estimate.requests.class_b >= minimum.class_b
+    assert sum(estimate.terms.values()) == estimate.requests.class_a + estimate.requests.class_b
     assert estimate.payback_reads is None or estimate.payback_reads > 0

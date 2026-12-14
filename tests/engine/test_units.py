@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from tidewater.core.canonical import canonical_json
 from tidewater.core.errors import (
     AmbiguousCommitError,
     CommitConflictError,
@@ -18,8 +19,8 @@ from tidewater.core.errors import (
     ValidationConflictError,
 )
 from tidewater.core.outcome import OutcomeKind
-from tidewater.core.plan import canonical_json
 from tidewater.core.types import OpKind
+from tidewater.core.units import DAY_MS, MIB
 from tidewater.engine.audit import (
     GENESIS,
     AuditRecord,
@@ -37,7 +38,7 @@ from tidewater.engine.audit import (
     tables_in,
     verify,
 )
-from tidewater.engine.config import DAY_MS, MIB, MIN_GRACE_MS, EngineConfig, grace_too_short
+from tidewater.engine.config import MIN_GRACE_MS, EngineConfig, grace_too_short
 from tidewater.engine.outcomes import (
     failed_group,
     failed_outcome,

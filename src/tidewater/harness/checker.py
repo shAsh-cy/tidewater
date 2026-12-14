@@ -35,8 +35,8 @@ from tidewater.harness.invariants import (
 from tidewater.harness.manifests import ManifestStore, SnapshotFiles
 from tidewater.harness.model import Model
 from tidewater.harness.readers import ReaderPanel
+from tidewater.iceberg.metadata import head_snapshot_id
 
-MAIN = "main"
 _PARSE_ERRORS = (StoreError, ValueError, KeyError, EOFError, IndexError, TypeError)
 
 
@@ -48,11 +48,6 @@ class Evidence:
     reader: str
     expected: pa.Table
     actual: pa.Table
-
-
-def head_snapshot_id(state: TableState) -> int | None:
-    snapshot = state.metadata.snapshot_by_name(MAIN)
-    return snapshot.snapshot_id if snapshot is not None else None
 
 
 def by_sequence(state: TableState) -> list[Snapshot]:

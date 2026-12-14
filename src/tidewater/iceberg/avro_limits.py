@@ -12,13 +12,14 @@ from __future__ import annotations
 import zlib
 
 from tidewater.core.errors import UntrustedMetadataError
+from tidewater.core.units import MIB
 
 MAGIC = b"Obj\x01"
 SYNC_BYTES = 16
 CODEC_KEY = b"avro.codec"
 CODEC_NULL = b"null"
 CODEC_DEFLATE = b"deflate"
-_CHUNK = 1024 * 1024
+_CHUNK = MIB
 _MAX_LONG_BITS = 63
 
 

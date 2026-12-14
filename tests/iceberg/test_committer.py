@@ -29,6 +29,7 @@ from tests.iceberg.support import (
 )
 from tests.iceberg.v3_support import empty_v3_state
 from tests.store.recording import ScriptedFaults
+from tidewater.core.deterministic import SeededIds
 from tidewater.core.errors import (
     AmbiguousCommitError,
     PathSafetyError,
@@ -38,7 +39,6 @@ from tidewater.core.errors import (
     UsageError,
     ValidationConflictError,
 )
-from tidewater.core.fakes import SeededIds
 from tidewater.core.protocols import Stage, StoreOp, TableState
 from tidewater.core.types import CommitResult, FileContent, FileRef, RewriteValidation, SnapshotChange
 from tidewater.iceberg import compat

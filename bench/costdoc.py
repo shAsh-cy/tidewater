@@ -2,27 +2,21 @@
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from bench.stats import median_abs
-from tidewater.core.plan import Action
+from tidewater.core.plan import Action, Requests
 from tidewater.meter.cost import prediction_error
-from tidewater.meter.meter import Requests
 
 ERROR_FIELDS = ("class_a", "class_b", "bytes_written")
 
 
 def predicted_requests(actions: Sequence[Action]) -> Requests:
     """The planner's estimates for the actions of one operation, summed."""
-    return Requests(
-        class_a=sum(action.cost.class_a for action in actions),
-        class_b=sum(action.cost.class_b for action in actions),
-        free_ops=sum(action.cost.free_ops for action in actions),
-        bytes_read=sum(action.cost.bytes_read for action in actions),
-        bytes_written=sum(action.cost.bytes_written for action in actions),
-    )
+    return functools.reduce(Requests.plus, (action.cost.requests for action in actions), Requests())
 
 
 def combined_payback(actions: Sequence[Action], price_table_id: str) -> float | None:

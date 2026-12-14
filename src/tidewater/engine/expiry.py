@@ -30,9 +30,10 @@ from tidewater.core.errors import TidewaterError, UsageError
 from tidewater.core.outcome import GroupOutcome, Outcome, OutcomeKind
 from tidewater.core.plan import Action, Plan
 from tidewater.core.protocols import TableState
-from tidewater.core.types import OpKind, Phase
+from tidewater.core.types import MAIN_BRANCH, OpKind, Phase
+from tidewater.core.units import DAY_MS
 from tidewater.engine.audit import ACTION_REMOVE_REF, ACTION_REMOVE_SNAPSHOT, AuditRecord
-from tidewater.engine.config import DAY_MS, EngineConfig
+from tidewater.engine.config import EngineConfig
 from tidewater.engine.context import EngineContext
 from tidewater.engine.cost import ExpireShape
 from tidewater.engine.deleter import Deleter, DeleteReport
@@ -41,7 +42,7 @@ from tidewater.engine.planfile import actions_for
 from tidewater.engine.proof import Claim, reach_of
 from tidewater.engine.run import DONE, Step
 from tidewater.iceberg.committer import MetadataChange
-from tidewater.iceberg.metadata import MAIN_BRANCH, MetadataReader
+from tidewater.iceberg.metadata import MetadataReader
 from tidewater.iceberg.reachability import snapshot_reachable
 from tidewater.store.location import same_object_key
 

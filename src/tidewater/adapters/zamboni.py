@@ -22,7 +22,7 @@ from tidewater.core.errors import EnvironmentProblemError
 from tidewater.core.outcome import Outcome, OutcomeKind
 from tidewater.core.protocols import MaintenanceRequest
 from tidewater.core.types import OpKind
-from tidewater.engine.config import DAY_MS
+from tidewater.core.units import DAY_MS
 
 _SUBCOMMANDS: Mapping[OpKind, str] = {
     OpKind.COMPACT: "compact",

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, TypedDict, Unpack
 
@@ -103,7 +103,7 @@ class FrameBuilder:
         step: dict[str, Any],
         files: SnapshotFiles | None,
         scans: Sequence[FileScan],
-        tallies: Iterable[RequestTally],
+        tallies: Sequence[RequestTally],
     ) -> dict[str, Any]:
         partitions: dict[str, list[list[int]]] = {}
         for scanned in scans:
@@ -122,14 +122,10 @@ class FrameBuilder:
             "delete_files": sum(1 for entry in live if not entry.is_data),
             "manifests": len(files.manifests) if files is not None else 0,
             "bytes": sum(entry.size_bytes for entry in live),
-            "class_a": 0,
-            "class_b": 0,
-            "free_ops": 0,
+            "class_a": sum(tally.requests.class_a for tally in tallies),
+            "class_b": sum(tally.requests.class_b for tally in tallies),
+            "free_ops": sum(tally.requests.free_ops for tally in tallies),
         }
-        for tally in tallies:
-            totals["class_a"] += tally.class_a
-            totals["class_b"] += tally.class_b
-            totals["free_ops"] += tally.free_ops
         return {
             "step": step,
             "partitions": [{"partition": name, "files": partitions[name]} for name in sorted(partitions)],

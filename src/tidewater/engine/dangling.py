@@ -26,11 +26,11 @@ from tidewater.engine.audit import ACTION_REMOVE_ENTRY, AuditRecord
 from tidewater.engine.context import EngineContext
 from tidewater.engine.cost import DanglingShape
 from tidewater.engine.outcomes import failed_outcome
-from tidewater.engine.planfile import actions_for, head_snapshot_id
+from tidewater.engine.planfile import actions_for
 from tidewater.engine.run import DONE, Step
 from tidewater.iceberg.committer import OPERATION_PROPERTY, Committer, refuse_unsupported_format
 from tidewater.iceberg.delete_index import DeleteIndex, position_delete_targets
-from tidewater.iceberg.metadata import MetadataReader, SnapshotMemo, added_since, load_located_view
+from tidewater.iceberg.metadata import MetadataReader, SnapshotMemo, added_since, head_snapshot_id, load_located_view
 
 ACTION_ID = "dangling"
 _MANIFESTS_WRITTEN = 1

@@ -11,8 +11,8 @@ import pytest
 
 from tests.stack import fake_service
 from tests.stack.fake_upstream import call, fake_upstream
+from tidewater.core.deterministic import ManualClock
 from tidewater.core.errors import EnvironmentProblemError, UsageError
-from tidewater.core.fakes import ManualClock
 from tidewater.meter.meter import RequestMeter
 from tidewater.stack.config import (
     CATALOG_CLIENTS,

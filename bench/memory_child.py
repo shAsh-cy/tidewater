@@ -16,9 +16,9 @@ from pathlib import Path
 
 from bench.model import ModelEnv
 from tidewater.core.errors import EnvironmentProblemError
+from tidewater.core.protocols import drive
 from tidewater.core.types import OpKind
 from tidewater.engine.engine import start_run
-from tidewater.engine.run import drive
 
 MODES = ("baseline", "rewrite")
 CHILD_SEED = 99

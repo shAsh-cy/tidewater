@@ -22,9 +22,6 @@ from tidewater.core.errors import UsageError
 from tidewater.harness.canonical import CANONICAL_SCHEMA
 
 SECONDS_PER_DAY = 86_400
-MS_PER_DAY = SECONDS_PER_DAY * 1000
-MS_PER_HOUR = 3_600_000
-MS_PER_MINUTE = 60_000
 BASE_DAY = 20_423
 """Day ordinal (days since 1970-01-01) of 2025-12-01, the first partition a workload writes."""
 PARTITION_FIELD_NAME = "ts_day"

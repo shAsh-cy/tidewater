@@ -21,7 +21,7 @@ from tidewater.core.errors import PathSafetyError, TidewaterError
 from tidewater.core.invariants import InvariantId
 from tidewater.core.outcome import OutcomeKind
 from tidewater.core.protocols import TableState
-from tidewater.core.types import FileContent, FileRef
+from tidewater.core.types import MAIN_BRANCH, FileContent, FileRef
 from tidewater.harness.canonical import KEY
 from tidewater.harness.invariants import (
     MAX_REPORTED_PATHS,
@@ -47,7 +47,6 @@ from tidewater.store.location import parse_location
 if TYPE_CHECKING:
     from tidewater.harness.world import World
 
-MAIN = "main"
 RELATION_NESTED = "nested"
 RELATION_CONTAINING = "containing"
 RELATION_CLONE = "clone"
@@ -90,7 +89,7 @@ class Neighbour:
 
 def _back(state: TableState, back: int) -> int | None:
     """The snapshot ``back`` commits behind the head of main, as far as history goes."""
-    snapshot = state.metadata.snapshot_by_name(MAIN)
+    snapshot = state.metadata.snapshot_by_name(MAIN_BRANCH)
     if snapshot is None:
         return None
     for _ in range(back):
@@ -138,7 +137,7 @@ def move_ref(world: World, args: Mapping[str, Any]) -> Effect:
     name = str(args["name"])
     existing = state.metadata.refs.get(name)
     target = _back(state, int(args.get("back", 0)))
-    if name == MAIN or existing is None or target is None or existing.snapshot_id == target:
+    if name == MAIN_BRANCH or existing is None or target is None or existing.snapshot_id == target:
         return effect.skip("no such ref, or it already points there")
     fields: dict[str, Any] = {"ref-name": name, "type": existing.snapshot_ref_type.value, "snapshot-id": target}
     if existing.max_ref_age_ms is not None:
@@ -153,7 +152,7 @@ def move_ref(world: World, args: Mapping[str, Any]) -> Effect:
 def drop_ref(world: World, args: Mapping[str, Any]) -> Effect:
     effect = Effect(LANE_WRITER, "drop-ref", "harness")
     name = str(args["name"])
-    if name == MAIN or name not in world.state().metadata.refs:
+    if name == MAIN_BRANCH or name not in world.state().metadata.refs:
         return effect.skip("no such ref")
     world.catalog.commit(world.table, (), (RemoveSnapshotRefUpdate.model_validate({"ref-name": name}),))
     world.refs.pop(name, None)
@@ -165,11 +164,11 @@ def rollback(world: World, args: Mapping[str, Any]) -> Effect:
     """Move main back in its own history. The model's live rows become those of the target."""
     effect = Effect(LANE_WRITER, "rollback", "harness")
     state = world.state()
-    head = state.metadata.snapshot_by_name(MAIN)
+    head = state.metadata.snapshot_by_name(MAIN_BRANCH)
     target = _back(state, max(int(args.get("back", 1)), 1))
     if head is None or target is None or target == head.snapshot_id:
         return effect.skip("main has no earlier snapshot to return to")
-    fields = {"ref-name": MAIN, "type": "branch", "snapshot-id": target}
+    fields = {"ref-name": MAIN_BRANCH, "type": "branch", "snapshot-id": target}
     world.catalog.commit(world.table, (), (SetSnapshotRefUpdate.model_validate(fields),))
     world.model.rollback(target, world.step_index)
     effect.outcome = OUTCOME_COMMITTED
@@ -267,7 +266,7 @@ def drop_files(world: World, args: Mapping[str, Any]) -> Effect:
     writer = world.writers[0]
     effect = Effect(LANE_WRITER, "delete", writer.name)
     state = world.state()
-    snapshot = state.metadata.snapshot_by_name(MAIN)
+    snapshot = state.metadata.snapshot_by_name(MAIN_BRANCH)
     if snapshot is None:
         return effect.skip("the table is empty")
     files = world.manifests.snapshot(snapshot)
@@ -396,7 +395,7 @@ def hostile(world: World, args: Mapping[str, Any]) -> Effect:
     writer = world.writers[0]
     effect = Effect(LANE_WRITER, "hostile", writer.name)
     state = world.state()
-    head = state.metadata.snapshot_by_name(MAIN)
+    head = state.metadata.snapshot_by_name(MAIN_BRANCH)
     branch = f"hostile-{variant}"
     live = sorted(world.manifests.snapshot(head).data_files, key=lambda entry: entry.path) if head is not None else []
     if not live or variant in world.hostile_variants:

@@ -23,16 +23,16 @@ from bench.suite import Options, SuiteOutput, bench_result, median_by_key, scrat
 from tidewater.adapters.duck import sql_literal
 from tidewater.core.errors import EnvironmentProblemError
 from tidewater.core.outcome import Outcome, OutcomeKind
+from tidewater.core.plan import Requests
 from tidewater.core.protocols import MaintenanceRun, Stage, StoreOp
 from tidewater.core.types import OpKind, Phase, TableView
+from tidewater.core.units import MIB
 from tidewater.engine.engine import start_run
 from tidewater.iceberg.datafile import DEFAULT_COMPRESSION
 from tidewater.meter.cost import CompactionShape, CostModel, minimum_requests
-from tidewater.meter.meter import Requests
 from tidewater.meter.prices import PriceTable
 from tidewater.store.local import local_fs_path
 
-MIB = 1024 * 1024
 FULL = Layout(partitions=1, files_per_partition=48, rows_per_file=25_000)
 QUICK = Layout(partitions=1, files_per_partition=6, rows_per_file=2_000)
 DELETE_EVERY = 10

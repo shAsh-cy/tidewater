@@ -8,8 +8,8 @@ from tidewater.adapters import iceberg_go as ig
 from tidewater.adapters.cli_engine import Installed, read_version
 from tidewater.adapters.config import CatalogConfig
 from tidewater.adapters.sandbox import ProcessResult
+from tidewater.core.deterministic import ManualClock
 from tidewater.core.errors import EnvironmentProblemError, UsageError
-from tidewater.core.fakes import ManualClock
 from tidewater.core.outcome import OutcomeKind
 from tidewater.core.protocols import MaintenanceEngine, MaintenanceRequest
 from tidewater.core.types import OpKind, Phase

@@ -6,20 +6,18 @@ enough to tell objects apart in an export without leaking partition values or fi
 
 from __future__ import annotations
 
-import gzip
 import hashlib
-import io
-import json
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any
 
+from tidewater.core.canonical import canonical_json, gzip_reproducible
 from tidewater.core.errors import UsageError
+from tidewater.core.plan import Requests
 from tidewater.core.protocols import Stage, StoreOp
-from tidewater.meter.prices import PriceTable
+from tidewater.meter.prices import BillingClass, PriceTable
 
 UNSCOPED_OPERATION = "unscoped"
 EXPORT_FORMAT_VERSION = 1
@@ -70,50 +68,6 @@ class OpTotals:
 
 
 @dataclass(frozen=True, slots=True)
-class Requests:
-    """Request counts by billing class, shaped like the report schema's ``Requests``.
-
-    ``bytes_written`` sums the bytes of put, copy and multipart requests. ``bytes_read``
-    sums the bytes of get, head and list requests.
-    """
-
-    class_a: int = 0
-    class_b: int = 0
-    free_ops: int = 0
-    bytes_read: int = 0
-    bytes_written: int = 0
-
-    def to_dict(self) -> dict[str, int]:
-        return {
-            "class_a": self.class_a,
-            "class_b": self.class_b,
-            "free_ops": self.free_ops,
-            "bytes_read": self.bytes_read,
-            "bytes_written": self.bytes_written,
-        }
-
-    @staticmethod
-    def from_dict(raw: Mapping[str, Any]) -> Requests:
-        """The inverse of ``to_dict``, for counts read back from a report or evidence file."""
-        return Requests(
-            class_a=int(raw["class_a"]),
-            class_b=int(raw["class_b"]),
-            free_ops=int(raw["free_ops"]),
-            bytes_read=int(raw["bytes_read"]),
-            bytes_written=int(raw["bytes_written"]),
-        )
-
-    def plus(self, other: Requests) -> Requests:
-        return Requests(
-            self.class_a + other.class_a,
-            self.class_b + other.class_b,
-            self.free_ops + other.free_ops,
-            self.bytes_read + other.bytes_read,
-            self.bytes_written + other.bytes_written,
-        )
-
-
-@dataclass(frozen=True, slots=True)
 class ExportResult:
     """What a JSONL export contained. ``truncated`` is true when the size cap dropped events."""
 
@@ -123,18 +77,23 @@ class ExportResult:
     truncated: bool
 
 
-def requests_from_events(events: Sequence[MeterEvent], prices: PriceTable) -> Requests:
-    """Convert events to billing-class counts and byte totals under one price table."""
+def count_requests(requests: Iterable[tuple[StoreOp, int]], classes: Mapping[str, BillingClass]) -> Requests:
+    """Billing-class counts and byte totals of (operation, bytes) pairs under one class mapping."""
     counts = {"a": 0, "b": 0, "free": 0}
     bytes_read = 0
     bytes_written = 0
-    for event in events:
-        counts[prices.classify(event.op)] += 1
-        if event.op in _WRITE_OPS:
-            bytes_written += event.nbytes
-        elif event.op in _READ_OPS:
-            bytes_read += event.nbytes
+    for op, nbytes in requests:
+        counts[classes[op.value]] += 1
+        if op in _WRITE_OPS:
+            bytes_written += nbytes
+        elif op in _READ_OPS:
+            bytes_read += nbytes
     return Requests(counts["a"], counts["b"], counts["free"], bytes_read, bytes_written)
+
+
+def requests_from_events(events: Sequence[MeterEvent], prices: PriceTable) -> Requests:
+    """Convert events to billing-class counts and byte totals under one price table."""
+    return count_requests(((event.op, event.nbytes) for event in events), prices.classes)
 
 
 class _ScopeFrame:
@@ -240,7 +199,7 @@ class RequestMeter:
         until it fits, and the header says so. The output is byte-for-byte reproducible.
         """
         events = self.events()
-        lines = [json.dumps(e.to_dict(), sort_keys=True, separators=(",", ":")) for e in events]
+        lines = [canonical_json(e.to_dict()) for e in events]
         payload = _compress(len(events), lines)
         if len(payload) <= max_bytes:
             return payload, ExportResult(len(events), len(events), len(payload), truncated=False)
@@ -264,8 +223,4 @@ def _compress(events_total: int, lines: Sequence[str]) -> bytes:
         "events_written": len(lines),
         "truncated": len(lines) < events_total,
     }
-    text = "\n".join([json.dumps(header, sort_keys=True, separators=(",", ":")), *lines]) + "\n"
-    buffer = io.BytesIO()
-    with gzip.GzipFile(fileobj=buffer, mode="wb", mtime=0) as stream:
-        stream.write(text.encode())
-    return buffer.getvalue()
+    return gzip_reproducible("\n".join([canonical_json(header), *lines]) + "\n")

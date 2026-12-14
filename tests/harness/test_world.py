@@ -8,11 +8,13 @@ import pytest
 
 from tests.harness.conftest import Runner, WorldMaker
 from tests.harness.engines import correct_engine, flawed, second_engine
+from tidewater.core.deterministic import ManualClock
 from tidewater.core.errors import PermanentStoreError, TransientStoreError, UsageError
-from tidewater.core.fakes import ManualClock
+from tidewater.core.plan import Requests
 from tidewater.core.protocols import DeleteMode, StoreOp, TableState
 from tidewater.core.types import ObjectInfo, OpKind
-from tidewater.harness import ops, workloads
+from tidewater.core.units import DAY_MS, HOUR_MS
+from tidewater.harness import ops
 from tidewater.harness.faults import ArmedFault, FaultInjector, FaultKind, SimulatedCrash, SkewedClock
 from tidewater.harness.journal import JournalStore, RequestTally, StorageJournal
 from tidewater.harness.manifests import CONTENT_EQUALITY_DELETES, CONTENT_POSITION_DELETES, ManifestStore
@@ -132,9 +134,9 @@ class TestMaintenance:
         world.apply(ops.upsert(world.model.live_keys()[:2], mode=DeleteMode.EQUALITY))
         assert maintain(world, 1, OpKind.COMPACT)["outcome"] == "committed"
         assert maintain(world, 2, OpKind.DANGLING)["outcome"] == "committed"
-        world.apply(ops.advance(workloads.MS_PER_HOUR))
+        world.apply(ops.advance(HOUR_MS))
         assert maintain(world, 3, OpKind.EXPIRE, older_than_age_ms=0, retain_last=1)["outcome"] == "committed"
-        world.apply(ops.advance(4 * workloads.MS_PER_DAY))
+        world.apply(ops.advance(4 * DAY_MS))
         cleanup = maintain(world, 4, OpKind.ORPHANS, grace_ms=world.config.grace_ms, **CLEAN)
         assert cleanup["outcome"] in {"committed", "nothing-to-do"}
         world.apply(ops.read())
@@ -183,10 +185,10 @@ class TestMaintenance:
         seeded(world)
         world.apply(ops.stage(1, world.next_key, 2))
         before = world.clock.now_ms()
-        assert world.apply(ops.advance(4 * workloads.MS_PER_DAY)).skipped
+        assert world.apply(ops.advance(4 * DAY_MS)).skipped
         assert world.clock.now_ms() == before
-        assert not world.apply(ops.advance(workloads.MS_PER_HOUR)).skipped
-        assert world.clock.now_ms() == before + workloads.MS_PER_HOUR
+        assert not world.apply(ops.advance(HOUR_MS)).skipped
+        assert world.clock.now_ms() == before + HOUR_MS
 
     def test_steps_validate_against_the_report_schema(self, run: Runner) -> None:
         def script(world: World) -> None:
@@ -245,7 +247,7 @@ class TestFaults:
         seeded(world)
         world.apply(ops.arm(fault, store_op=store_op, count=2))
         compact = maintain(world, 1, OpKind.COMPACT)
-        world.apply(ops.advance(4 * workloads.MS_PER_DAY))
+        world.apply(ops.advance(4 * DAY_MS))
         maintain(world, 2, OpKind.ORPHANS, grace_ms=world.config.grace_ms, **CLEAN)
         world.apply(ops.read())
         assert world.violations == []
@@ -347,14 +349,13 @@ class TestJournal:
         assert journal.mutations == 2
         for op, nbytes in (
             (StoreOp.PUT, 10),
-            (StoreOp.LIST, 0),
+            (StoreOp.LIST, 5),
             (StoreOp.GET, 7),
             (StoreOp.HEAD, 0),
             (StoreOp.DELETE, 0),
         ):
             tally.record(op, path, nbytes, 1)
-        assert (tally.class_a, tally.class_b, tally.free_ops) == (2, 2, 1)
-        assert (tally.bytes_written, tally.bytes_read) == (10, 7)
+        assert tally.requests == Requests(class_a=2, class_b=2, free_ops=1, bytes_read=12, bytes_written=10)
 
 
 class TestRunHelpers:

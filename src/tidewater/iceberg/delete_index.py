@@ -16,11 +16,12 @@ import pyarrow.parquet as pq
 from tidewater.core.errors import UntrustedMetadataError
 from tidewater.core.protocols import ObjectStore
 from tidewater.core.types import FileContent, FileRef, TableView
+from tidewater.core.units import MIB
 from tidewater.store.fileio import open_input
 
 POSITION_DELETE_PATH_COLUMN = "file_path"
 POSITION_DELETE_POS_COLUMN = "pos"
-DEFAULT_MAX_DELETE_FILE_BYTES = 1024 * 1024 * 1024
+DEFAULT_MAX_DELETE_FILE_BYTES = 1024 * MIB
 
 PositionTargets = Callable[[FileRef], frozenset[str]]
 """Returns the data file paths a position delete file holds rows for."""

@@ -23,13 +23,13 @@ from hypothesis.stateful import RuleBasedStateMachine, precondition, rule, run_s
 
 from tidewater.core.protocols import DeleteMode, StoreOp
 from tidewater.core.types import OpKind
+from tidewater.core.units import DAY_MS, HOUR_MS, MINUTE_MS
 from tidewater.harness import ops
 from tidewater.harness.faults import FaultKind
 from tidewater.harness.invariants import Violation
 from tidewater.harness.ops import Op
 from tidewater.harness.readers import DuckDBReader
 from tidewater.harness.run import InvariantViolatedError
-from tidewater.harness.workloads import MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE
 from tidewater.harness.world import EngineFactory, World, WorldConfig
 
 MAX_RUNS = 2
@@ -38,7 +38,7 @@ _PICKS = st.lists(st.integers(0, 10_000), min_size=1, max_size=5)
 _MODES = st.sampled_from([DeleteMode.POSITION, DeleteMode.EQUALITY])
 _ARMABLE = st.sampled_from([kind for kind in FaultKind if kind is not FaultKind.CLOCK_SKEW])
 _STORE_OPS = st.sampled_from([StoreOp.PUT, StoreOp.GET, StoreOp.HEAD, StoreOp.LIST, StoreOp.DELETE])
-_ADVANCES = st.sampled_from([MS_PER_MINUTE, MS_PER_HOUR, MS_PER_DAY, 4 * MS_PER_DAY])
+_ADVANCES = st.sampled_from([MINUTE_MS, HOUR_MS, DAY_MS, 4 * DAY_MS])
 
 
 @dataclass(frozen=True, slots=True)

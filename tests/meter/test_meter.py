@@ -7,8 +7,10 @@ import threading
 import pytest
 
 from tidewater.core.errors import UsageError
+from tidewater.core.plan import Requests
 from tidewater.core.protocols import Meter, Stage, StoreOp
-from tidewater.meter.meter import UNSCOPED_OPERATION, RequestMeter, Requests, path_tag
+from tidewater.meter.meter import UNSCOPED_OPERATION, RequestMeter, path_tag
+from tidewater.meter.null import NullMeter
 from tidewater.meter.prices import load_price_table
 from tidewater.report.validate import load_schema
 
@@ -40,10 +42,25 @@ def filled() -> RequestMeter:
     return meter
 
 
-def test_meter_satisfies_the_core_protocol() -> None:
-    meter: Meter = RequestMeter()
-    with meter.scope("x", Stage.PLAN):
+def test_a_request_is_recorded_under_the_scope_it_was_sent_in() -> None:
+    meter = RequestMeter(monotonic_ns=Ticker())
+    through_the_protocol: Meter = meter
+    with through_the_protocol.scope("x", Stage.PLAN):
+        through_the_protocol.record(StoreOp.GET, "p", 1, 1)
+    (event,) = meter.events()
+    assert (event.operation, event.stage, event.op, event.nbytes) == ("x", Stage.PLAN, StoreOp.GET, 1)
+
+
+def test_the_null_meter_records_nothing_and_lets_errors_through() -> None:
+    meter = NullMeter()
+    ran: list[str] = []
+    with meter.scope("compact", Stage.READ):
         meter.record(StoreOp.GET, "p", 1, 1)
+        ran.append("body")
+    assert ran == ["body"]
+    assert vars(meter) == {}
+    with pytest.raises(KeyError, match="inside"), meter.scope("compact", Stage.READ):
+        raise KeyError("inside")
 
 
 def test_events_carry_scope_and_no_path() -> None:

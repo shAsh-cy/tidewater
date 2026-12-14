@@ -4,7 +4,6 @@ import pytest
 
 from tests.iceberg.support import DAY1, SCHEMA, arrow_rows, day_target, rows_on
 from tidewater.core.errors import UsageError
-from tidewater.core.fakes import InMemoryStore
 from tidewater.core.types import FileContent
 from tidewater.iceberg.datafile import (
     POSITION_DELETE_PATH_ID,
@@ -17,6 +16,7 @@ from tidewater.iceberg.datafile import (
 )
 from tidewater.iceberg.scan import field_ids
 from tidewater.store.fileio import open_input
+from tidewater.store.memory import InMemoryStore
 
 
 def parquet(store: InMemoryStore, path: str) -> pq.ParquetFile:

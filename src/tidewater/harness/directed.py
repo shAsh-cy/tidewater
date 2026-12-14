@@ -18,12 +18,12 @@ from typing import Any
 
 from tidewater.core.protocols import DeleteMode, StoreOp
 from tidewater.core.types import OpKind
+from tidewater.core.units import DAY_MS, HOUR_MS, MINUTE_MS
 from tidewater.harness import ops
 from tidewater.harness.faults import FaultKind
 from tidewater.harness.rng import SeededRng, derive_seed
 from tidewater.harness.run import Script
 from tidewater.harness.scenarios import Driver, guarded
-from tidewater.harness.workloads import MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE
 from tidewater.harness.worldops import ALIASES, RELATION_NONE, RELATIONS
 
 DEFAULT_STEPS = 90
@@ -37,7 +37,7 @@ _COMMIT_FAULTS: Sequence[FaultKind] = (
     FaultKind.AMBIGUOUS_THEN_OUTAGE,
 )
 _STORE_OPS: Sequence[StoreOp] = (StoreOp.PUT, StoreOp.GET, StoreOp.LIST)
-_ORPHAN_WAITS: Sequence[int] = (MS_PER_HOUR, 4 * MS_PER_DAY, 4 * MS_PER_DAY)
+_ORPHAN_WAITS: Sequence[int] = (HOUR_MS, 4 * DAY_MS, 4 * DAY_MS)
 _FAULTED_OPS: Sequence[OpKind] = (OpKind.COMPACT, OpKind.EXPIRE, OpKind.DANGLING)
 _CLEAN: dict[str, Any] = {"max_delete_fraction": 1.0, "allow_delete": True}
 _UNKNOWN_COMMITS: Sequence[FaultKind] = (
@@ -109,7 +109,7 @@ def churn(search: Search) -> None:
         keys = search.some_keys()
         if keys:
             search.driver.do(make(keys, mode=search.rng.choice(_MODES)))
-    search.driver.do(ops.advance(MS_PER_MINUTE))
+    search.driver.do(ops.advance(MINUTE_MS))
 
 
 def compact(search: Search) -> None:
@@ -164,14 +164,14 @@ def pin(search: Search) -> None:
         return
     search.refs += 1
     make = ops.branch if search.rng.percent(40) else ops.tag
-    max_age = search.rng.choice([None, None, MS_PER_DAY, 6 * MS_PER_DAY])
+    max_age = search.rng.choice([None, None, DAY_MS, 6 * DAY_MS])
     search.names.append(f"ref-{search.refs}")
     search.driver.do(make(f"ref-{search.refs}", back=search.rng.randint(0, 2), max_age_ms=max_age))
 
 
 def expire(search: Search) -> None:
     """Expiry of everything old enough, keeping one or two snapshots, then sometimes cleanup."""
-    search.driver.do(ops.advance(search.rng.choice([MS_PER_HOUR, 5 * MS_PER_DAY])))
+    search.driver.do(ops.advance(search.rng.choice([HOUR_MS, 5 * DAY_MS])))
     search.driver.maintain(OpKind.EXPIRE, engine=search.engine(), options=search.expiry_options())
     if search.rng.percent(60):
         search.driver.maintain(OpKind.ORPHANS, engine=search.engine(), options=_CLEAN)
@@ -212,7 +212,7 @@ def unknown_commit(search: Search) -> None:
     op = OpKind.COMPACT if search.rng.percent(50) else search.rng.choice(_METADATA_OPS)
     options = search.expiry_options() if op is OpKind.EXPIRE else None
     if op is OpKind.EXPIRE:
-        search.driver.do(ops.advance(5 * MS_PER_DAY))
+        search.driver.do(ops.advance(5 * DAY_MS))
     search.driver.maintain(op, engine=engine, options=options)
 
 
@@ -220,7 +220,7 @@ def ref_race(search: Search) -> None:
     """Another client changes a ref or rolls main back inside the commit of an expiry or a
     compaction: after the maintainer loaded the table and before its commit is applied."""
     engine = search.engine()
-    search.driver.do(ops.advance(5 * MS_PER_DAY))
+    search.driver.do(ops.advance(5 * DAY_MS))
     search.driver.do(ops.arm(FaultKind.CONFLICT, engine=engine, action=search.other_client()))
     if search.rng.percent(70):
         search.driver.maintain(OpKind.EXPIRE, engine=engine, options=search.expiry_options())
@@ -275,7 +275,7 @@ def late_then_error(search: Search) -> None:
 
 def stepped_expiry(search: Search) -> None:
     """A ref changes between two phases of an expiry."""
-    search.driver.do(ops.advance(5 * MS_PER_DAY))
+    search.driver.do(ops.advance(5 * DAY_MS))
     run = search.driver.start(OpKind.EXPIRE, engine=search.engine(), options=search.expiry_options())
     search.driver.steps(run, search.rng.randint(1, 2))
     search.driver.do(search.other_client())
@@ -290,7 +290,7 @@ def overlap(search: Search) -> None:
     search.driver.do(ops.neighbour(relation))
     compact(search)
     expire(search)
-    search.driver.do(ops.advance(4 * MS_PER_DAY))
+    search.driver.do(ops.advance(4 * DAY_MS))
     search.driver.maintain(OpKind.ORPHANS, engine=search.engine(), options=_CLEAN)
     search.driver.do(ops.read())
     search.driver.do(ops.neighbour(RELATION_NONE))
@@ -303,7 +303,7 @@ def misleading_paths(search: Search) -> None:
         return
     variant = search.aliases.pop(search.rng.randint(0, len(search.aliases) - 1))
     search.driver.do(ops.hostile(variant, file=search.rng.randint(0, 5)))
-    search.driver.do(ops.advance(5 * MS_PER_DAY))
+    search.driver.do(ops.advance(5 * DAY_MS))
     search.driver.maintain(OpKind.EXPIRE, engine=search.engine(), options=search.expiry_options())
 
 
@@ -329,7 +329,7 @@ def staged_race(search: Search) -> None:
     search.staged += 1
     rows, files = search.rng.randint(2, 6), search.rng.randint(1, 2)
     search.driver.do(ops.stage(search.staged, world.next_key, rows, files=files))
-    search.driver.do(ops.advance(world.config.grace_ms + MS_PER_DAY, force=True))
+    search.driver.do(ops.advance(world.config.grace_ms + DAY_MS, force=True))
     run = search.driver.start(OpKind.ORPHANS, engine=search.engine(), options=_CLEAN)
     search.driver.do(ops.step(run))
     search.driver.do(ops.commit_staged(search.staged))
@@ -341,7 +341,7 @@ def leftovers(search: Search) -> None:
     engine = search.engine()
     search.driver.do(ops.arm(FaultKind.CRASH_AFTER_DATA, engine=engine))
     search.driver.maintain(OpKind.COMPACT, engine=engine)
-    search.driver.do(ops.advance(MS_PER_HOUR))
+    search.driver.do(ops.advance(HOUR_MS))
     search.driver.maintain(OpKind.ORPHANS, engine=search.engine(), options=_CLEAN)
 
 

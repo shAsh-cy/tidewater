@@ -12,12 +12,13 @@ from typing import Any
 
 from tidewater.core.protocols import DeleteMode, StoreOp
 from tidewater.core.types import OpKind
+from tidewater.core.units import DAY_MS, HOUR_MS, MINUTE_MS
 from tidewater.harness import ops
 from tidewater.harness import workloads as kinds
 from tidewater.harness.faults import FaultKind
 from tidewater.harness.ops import Op
 from tidewater.harness.rng import SeededRng, derive_seed
-from tidewater.harness.workloads import MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, Profile, profile_named
+from tidewater.harness.workloads import Profile, profile_named
 from tidewater.harness.world import World
 
 MAX_RUNS_IN_FLIGHT = 3
@@ -41,8 +42,8 @@ _FAULTS: Sequence[tuple[FaultKind, int]] = (
     (FaultKind.CLOCK_SKEW, 1),
 )
 _STORE_OPS: Sequence[StoreOp] = (StoreOp.PUT, StoreOp.GET, StoreOp.HEAD, StoreOp.LIST, StoreOp.DELETE)
-_SMALL_ADVANCES: Sequence[int] = (MS_PER_MINUTE, 10 * MS_PER_MINUTE, MS_PER_HOUR, 6 * MS_PER_HOUR)
-_EXPIRY_AGES: Sequence[int] = (0, MS_PER_HOUR, MS_PER_DAY)
+_SMALL_ADVANCES: Sequence[int] = (MINUTE_MS, 10 * MINUTE_MS, HOUR_MS, 6 * HOUR_MS)
+_EXPIRY_AGES: Sequence[int] = (0, HOUR_MS, DAY_MS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,7 +170,7 @@ class OpGenerator:
 
     def _advance(self, world: World) -> Op:
         if self._rng.percent(15):
-            return ops.advance(world.config.grace_ms + MS_PER_DAY)
+            return ops.advance(world.config.grace_ms + DAY_MS)
         return ops.advance(self._rng.choice(_SMALL_ADVANCES))
 
     def _tag(self, world: World) -> Op:

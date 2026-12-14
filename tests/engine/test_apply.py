@@ -4,11 +4,12 @@ import dataclasses
 
 import pytest
 
-from tests.engine.support import DAY1, DAY2, DAY_MS, HOUR_MS, Env, day_target, rows_on
+from tests.engine.support import DAY1, DAY2, Env, day_target, rows_on
 from tidewater.core.errors import RefusedError, UsageError
 from tidewater.core.outcome import Outcome, OutcomeKind
 from tidewater.core.plan import Plan
 from tidewater.core.types import FileRef, OpKind, SnapshotChange
+from tidewater.core.units import DAY_MS, HOUR_MS
 from tidewater.engine.apply import apply
 from tidewater.engine.config import MIN_GRACE_MS, EngineConfig, weaker_limits
 from tidewater.engine.context import EngineContext

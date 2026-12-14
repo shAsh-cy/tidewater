@@ -38,8 +38,8 @@ from tidewater.adapters.readers import DuckDBReader as StackDuckDBReader
 from tidewater.adapters.readers import PyIcebergReader as StackPyIcebergReader
 from tidewater.adapters.writers import DuckDBWriter, PyIcebergWriter
 from tidewater.adapters.zamboni import ZamboniEngine
+from tidewater.core.deterministic import SeededIds
 from tidewater.core.errors import EnvironmentProblemError, ReaderUnsupportedError, ReadFailedError, UsageError
-from tidewater.core.fakes import NullMeter, SeededIds
 from tidewater.core.outcome import Outcome
 from tidewater.core.protocols import (
     OPTION_OLDER_THAN_AGE_MS,
@@ -53,8 +53,10 @@ from tidewater.core.protocols import (
     TableState,
     Writer,
     WriteResult,
+    drive,
 )
 from tidewater.core.types import ObjectInfo, OpKind, Phase
+from tidewater.core.units import DAY_MS
 from tidewater.harness import ops as more_ops
 from tidewater.harness.checker import Checker
 from tidewater.harness.faults import FaultInjector, FaultKind, SkewedClock
@@ -67,7 +69,7 @@ from tidewater.harness.rng import derive_seed
 from tidewater.harness.run import RunResult, Script, result_of
 from tidewater.harness.testwriter import HarnessWriter
 from tidewater.harness.timeline import LANE_STORAGE, Effect
-from tidewater.harness.workloads import MS_PER_DAY, OP_APPEND
+from tidewater.harness.workloads import OP_APPEND
 from tidewater.harness.world import (
     TABLE,
     WRITER_COUNT,
@@ -80,6 +82,7 @@ from tidewater.harness.world import (
     create_table,
 )
 from tidewater.iceberg.catalog import PyIcebergCatalog
+from tidewater.meter.null import NullMeter
 from tidewater.stack.catalog_proxy import Fault
 from tidewater.stack.catalog_proxy import FaultKind as ProxyFault
 from tidewater.stack.forward import ProxiedRequest
@@ -236,13 +239,6 @@ class GatedRun:
         if self._outcome is None:
             raise EnvironmentProblemError("the run has no outcome yet")
         return self._outcome
-
-
-def run_to_end(engine: MaintenanceEngine, request: MaintenanceRequest) -> Outcome:
-    run = engine.start(request)
-    while run.step() is not None:
-        pass
-    return run.outcome()
 
 
 def _s3_store(endpoints: Endpoints) -> S3Store:
@@ -544,7 +540,7 @@ class EngineWorld(World):
         own = engine.name == TIDEWATER
         if "grace_ms" in options:
             options["grace_ms"] = max(0, int(options["grace_ms"]) - offset)
-            if own and options["grace_ms"] < MS_PER_DAY:
+            if own and options["grace_ms"] < DAY_MS:
                 options["unsafe_short_grace"] = True
         if "older_than_age_ms" in options:
             age = max(0, int(options.pop("older_than_age_ms")) - offset)
@@ -564,7 +560,7 @@ class EngineWorld(World):
         hold = links.stack.s3_proxy.hold(ENGINE_CLIENT, first_write(request.op), timeout_s=HOLD_TIMEOUT_S)
         parked_phase = Phase.WRITE if request.op is OpKind.COMPACT else Phase.CLEANUP
         before = frozenset(snapshot.snapshot_id for snapshot in self.state().metadata.snapshots)
-        gated = GatedRun(lambda: run_to_end(engine, translated), hold, parked_phase, before)
+        gated = GatedRun(lambda: drive(engine.start(translated)), hold, parked_phase, before)
         links.deletes_seen[id(gated)] = len(self.journal.deletions)
         return gated
 

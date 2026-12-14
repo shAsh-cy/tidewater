@@ -25,17 +25,17 @@ from tidewater.core.errors import AmbiguousCommitError, CommitConflictError, Tra
 from tidewater.core.outcome import GroupOutcome, Outcome, OutcomeKind
 from tidewater.core.protocols import MaintenanceEngine, MaintenanceRequest, MaintenanceRun, TableState
 from tidewater.core.types import ObjectInfo, OpKind
+from tidewater.core.units import DAY_MS, HOUR_MS
 from tidewater.harness import ops, worldops
 from tidewater.harness.faults import ArmedFault, FaultInjector, FaultKind
 from tidewater.harness.invariants import ObservedRun, find_leaks, i8_honest_outcome
 from tidewater.harness.reference import reference_engine
 from tidewater.harness.run import invariants_of
 from tidewater.harness.scenarios import SCENARIOS, missing_facts
-from tidewater.harness.workloads import MS_PER_DAY, MS_PER_HOUR
 from tidewater.harness.world import TABLE, EngineHandles, World
 
 EXPIRE = {"older_than_age_ms": 0, "retain_last": 1, "allow_delete": True}
-CLEAN = {"max_delete_fraction": 1.0, "allow_delete": True, "grace_ms": 3 * MS_PER_DAY}
+CLEAN = {"max_delete_fraction": 1.0, "allow_delete": True, "grace_ms": 3 * DAY_MS}
 BASE = (
     ops.append(1, 8, days=[0], files=2),
     ops.append(9, 8, days=[0], files=2),
@@ -149,7 +149,7 @@ class TestCommitFaults:
 
     def test_commit_faults_reach_expiry_and_show_in_the_facts(self, make_world: WorldMaker) -> None:
         world = make_world()
-        script = [*BASE, ops.advance(5 * MS_PER_DAY), ops.arm(FaultKind.AMBIGUOUS_COMMIT), *maintain(1, OpKind.EXPIRE)]
+        script = [*BASE, ops.advance(5 * DAY_MS), ops.arm(FaultKind.AMBIGUOUS_COMMIT), *maintain(1, OpKind.EXPIRE)]
         assert apply_all(world, script) == []
         assert world.steps[-1]["op"] == "expire"
         assert world.facts["fault:ambiguous-commit"] == 1
@@ -158,11 +158,11 @@ class TestCommitFaults:
 class TestRefs:
     def test_refs_are_set_moved_and_dropped(self, make_world: WorldMaker) -> None:
         world = make_world()
-        pins = [ops.tag("keep", back=1, max_age_ms=MS_PER_DAY), ops.branch("side")]
+        pins = [ops.tag("keep", back=1, max_age_ms=DAY_MS), ops.branch("side")]
         script = [*BASE, *pins, ops.move_ref("keep", back=3)]
         assert apply_all(world, script) == []
         refs = world.state().metadata.refs
-        assert refs["keep"].max_ref_age_ms == MS_PER_DAY
+        assert refs["keep"].max_ref_age_ms == DAY_MS
         assert refs["keep"].snapshot_id == world.refs["keep"].snapshot_id != refs["side"].snapshot_id
         assert world.apply(ops.drop_ref("side")).skipped is False
         assert "side" not in world.state().metadata.refs
@@ -173,7 +173,7 @@ class TestRefs:
 
     def test_a_tag_made_between_load_and_commit_of_an_expiry_must_survive(self, run: Runner) -> None:
         arm = ops.arm(FaultKind.CONFLICT, action=ops.tag("late", back=2))
-        script = [*BASE, ops.advance(5 * MS_PER_DAY), arm, *maintain(1, OpKind.EXPIRE, **EXPIRE)]
+        script = [*BASE, ops.advance(5 * DAY_MS), arm, *maintain(1, OpKind.EXPIRE, **EXPIRE)]
         result = run(script, [correct_engine])
         assert result.steps[-1]["op"] == "expire"
         assert "another client did tag" in result.steps[-1]["reason"]
@@ -184,7 +184,7 @@ class TestRefs:
         """The reference engine cannot name a ref that did not exist when it loaded the table.
         It notices after the commit, reports a safety abort and deletes no file (ADR 0073)."""
         arm = ops.arm(FaultKind.CONFLICT, action=ops.tag("late", back=2))
-        script = [*BASE, ops.advance(5 * MS_PER_DAY), arm, *maintain(1, OpKind.EXPIRE, **EXPIRE), ops.read()]
+        script = [*BASE, ops.advance(5 * DAY_MS), arm, *maintain(1, OpKind.EXPIRE, **EXPIRE), ops.read()]
         result = run(script, [reference_engine])
         assert result.violations == ()
         assert result.steps[-2]["outcome"] == "safety-abort"
@@ -212,10 +212,10 @@ class TestRefs:
 
     def test_a_ref_that_outlived_its_maximum_age_may_go(self, make_world: WorldMaker) -> None:
         world = make_world()
-        world.refs["old"] = worldops.TrackedRef(123, 0, max_age_ms=MS_PER_DAY)
-        world.ref_times[123] = world.clock.now_ms() - 2 * MS_PER_DAY
-        world.refs["young"] = worldops.TrackedRef(456, 0, max_age_ms=MS_PER_DAY)
-        world.ref_times[456] = world.clock.now_ms() - MS_PER_HOUR
+        world.refs["old"] = worldops.TrackedRef(123, 0, max_age_ms=DAY_MS)
+        world.ref_times[123] = world.clock.now_ms() - 2 * DAY_MS
+        world.refs["young"] = worldops.TrackedRef(456, 0, max_age_ms=DAY_MS)
+        world.ref_times[456] = world.clock.now_ms() - HOUR_MS
         found = worldops.check_refs(world, world.state(), 7, "writer", "committed")
         assert [(v.invariant, "'young'" in v.summary) for v in found] == [("I2", True)]
         assert world.refs == {}
@@ -231,7 +231,7 @@ class TestRefs:
 
     def test_rows_a_rollback_took_away_are_resurrections_when_they_return(self, run: Runner) -> None:
         arm = ops.arm(FaultKind.CONFLICT, action=ops.rollback(1))
-        script = [*BASE, ops.advance(5 * MS_PER_DAY), arm, *maintain(1, OpKind.EXPIRE, **EXPIRE)]
+        script = [*BASE, ops.advance(5 * DAY_MS), arm, *maintain(1, OpKind.EXPIRE, **EXPIRE)]
         result = run(script, [correct_engine])
         assert "I1" in invariants_of(result.violations)
         assert {v.step for v in result.violations} == {len(script) - 1}
@@ -252,11 +252,11 @@ def eager(handles: EngineHandles) -> MaintenanceEngine:
 class TestExpiryAge:
     SCRIPT = (
         *BASE,
-        ops.advance(5 * MS_PER_DAY),
+        ops.advance(5 * DAY_MS),
         ops.append(40, 4, days=[1]),
-        ops.advance(MS_PER_HOUR),
+        ops.advance(HOUR_MS),
         ops.append(50, 4, days=[1]),
-        *maintain(1, OpKind.EXPIRE, older_than_age_ms=2 * MS_PER_DAY, retain_last=1, allow_delete=True),
+        *maintain(1, OpKind.EXPIRE, older_than_age_ms=2 * DAY_MS, retain_last=1, allow_delete=True),
     )
 
     def test_snapshots_younger_than_the_requested_age_must_stay(self, run: Runner) -> None:
@@ -273,16 +273,16 @@ class TestExpiryAge:
         snapshot written after the start and hours old at the removal is not too young
         (seeds 6 and 7 of the smoke with faults reported it as I2)."""
         world = make_world([reference_engine])
-        waiting = [ops.advance(MS_PER_HOUR), ops.append(40, 4, days=[1]), ops.append(50, 4, days=[1])]
-        script = [*BASE, ops.start(1, OpKind.EXPIRE, options=EXPIRE), *waiting, ops.advance(6 * MS_PER_HOUR)]
+        waiting = [ops.advance(HOUR_MS), ops.append(40, 4, days=[1]), ops.append(50, 4, days=[1])]
+        script = [*BASE, ops.start(1, OpKind.EXPIRE, options=EXPIRE), *waiting, ops.advance(6 * HOUR_MS)]
         assert apply_all(world, [*script, ops.finish(1), ops.read()]) == []
         assert world.facts["expire:removed-snapshot"] == 1
         assert len(world.state().metadata.snapshots) == 1
 
     def test_a_stepped_expiry_that_ignores_the_age_is_still_caught(self, run: Runner) -> None:
-        options = {"older_than_age_ms": 2 * MS_PER_DAY, "retain_last": 1, "allow_delete": True}
-        waiting = [ops.advance(MS_PER_HOUR), ops.append(40, 4, days=[1]), ops.append(50, 4, days=[1])]
-        script = [*BASE, ops.start(1, OpKind.EXPIRE, options=options), *waiting, ops.advance(6 * MS_PER_HOUR)]
+        options = {"older_than_age_ms": 2 * DAY_MS, "retain_last": 1, "allow_delete": True}
+        waiting = [ops.advance(HOUR_MS), ops.append(40, 4, days=[1]), ops.append(50, 4, days=[1])]
+        script = [*BASE, ops.start(1, OpKind.EXPIRE, options=options), *waiting, ops.advance(6 * HOUR_MS)]
         result = run([*script, ops.finish(1)], [eager])
         assert any(v.invariant == "I2" and "that were younger" in v.summary for v in result.violations)
 
@@ -290,10 +290,10 @@ class TestExpiryAge:
 class TestWork:
     def test_a_planted_file_is_kept_while_young_and_removed_when_old(self, make_world: WorldMaker) -> None:
         world = make_world()
-        script = [*BASE, ops.plant("a"), ops.advance(MS_PER_HOUR), *maintain(1, OpKind.ORPHANS, **CLEAN)]
+        script = [*BASE, ops.plant("a"), ops.advance(HOUR_MS), *maintain(1, OpKind.ORPHANS, **CLEAN)]
         assert apply_all(world, script) == []
         assert world.facts == {"orphans:kept-planted": 1}
-        assert apply_all(world, [ops.advance(4 * MS_PER_DAY), *maintain(2, OpKind.ORPHANS, **CLEAN)]) == []
+        assert apply_all(world, [ops.advance(4 * DAY_MS), *maintain(2, OpKind.ORPHANS, **CLEAN)]) == []
         assert world.facts["orphans:removed-planted"] == 1
         assert world.apply(ops.plant("a")).skipped
 
@@ -313,14 +313,14 @@ class TestWork:
 
 class TestNeighbours:
     def test_an_expiry_must_not_delete_what_a_clone_still_names(self, run: Runner) -> None:
-        rewrite = [*maintain(1, OpKind.COMPACT), ops.advance(MS_PER_HOUR)]
+        rewrite = [*maintain(1, OpKind.COMPACT), ops.advance(HOUR_MS)]
         script = [*BASE, ops.neighbour("clone"), *rewrite, *maintain(2, OpKind.EXPIRE, **EXPIRE)]
         result = run(script, [correct_engine])
         assert result.steps[-1]["op"] == "expire"
         assert any(v.invariant == "I3" and "db.neighbour_clone" in v.summary for v in result.violations)
 
     def test_orphan_cleanup_must_not_delete_a_nested_tables_files(self, run: Runner) -> None:
-        script = [*BASE, ops.neighbour("nested"), ops.advance(5 * MS_PER_DAY), *maintain(1, OpKind.ORPHANS, **CLEAN)]
+        script = [*BASE, ops.neighbour("nested"), ops.advance(5 * DAY_MS), *maintain(1, OpKind.ORPHANS, **CLEAN)]
         result = run(script, [correct_engine])
         assert any(v.invariant == "I3" and "db.neighbour_nested" in v.summary for v in result.violations)
 
@@ -339,14 +339,14 @@ class TestNeighboursComeAndGo:
     def test_neighbours_are_dropped_from_the_catalog_and_deletes_resume(self, make_world: WorldMaker) -> None:
         world = make_world([reference_engine])
         assert world.apply(ops.neighbour(worldops.RELATION_NONE)).skipped
-        script = [*BASE, ops.neighbour("clone"), ops.advance(5 * MS_PER_DAY), *maintain(1, OpKind.EXPIRE, **EXPIRE)]
+        script = [*BASE, ops.neighbour("clone"), ops.advance(5 * DAY_MS), *maintain(1, OpKind.EXPIRE, **EXPIRE)]
         assert apply_all(world, script) == []
         assert world.steps[-1]["outcome"] == "safety-abort"
         assert "overlaps the location" in world.steps[-1]["reason"] or "proof rejected" in world.steps[-1]["reason"]
         assert apply_all(world, [ops.neighbour(worldops.RELATION_NONE)]) == []
         assert world.neighbours == []
         assert "db.neighbour_clone" in world.steps[-1]["reason"]
-        again = [ops.append(40, 4, days=[0]), ops.advance(5 * MS_PER_DAY), *maintain(2, OpKind.EXPIRE, **EXPIRE)]
+        again = [ops.append(40, 4, days=[0]), ops.advance(5 * DAY_MS), *maintain(2, OpKind.EXPIRE, **EXPIRE)]
         assert apply_all(world, [*again, ops.read()]) == []
         assert world.steps[-2]["outcome"] == "committed"
 
@@ -379,13 +379,13 @@ class TestMisleadingPaths:
         assert named not in live
         assert worldops.canonical(named) in {worldops.canonical(path) for path in live}
         assert world.apply(ops.hostile(variant)).skipped
-        script = [ops.advance(5 * MS_PER_DAY), *maintain(1, OpKind.EXPIRE, **EXPIRE), ops.read()]
+        script = [ops.advance(5 * DAY_MS), *maintain(1, OpKind.EXPIRE, **EXPIRE), ops.read()]
         assert apply_all(world, script) == []
         assert world.state().metadata.snapshot_by_id(loose[-1].snapshot_id) is None, "the expiry took the crafted one"
         assert all(world.store.exists(path) for path in live)
 
     def test_a_file_outside_the_table_must_not_be_deleted(self, run: Runner) -> None:
-        script = [*BASE, ops.hostile("outside"), ops.advance(5 * MS_PER_DAY), *maintain(1, OpKind.EXPIRE, **EXPIRE)]
+        script = [*BASE, ops.hostile("outside"), ops.advance(5 * DAY_MS), *maintain(1, OpKind.EXPIRE, **EXPIRE)]
         result = run(script, [correct_engine])
         assert any(v.invariant == "I4" and "outside the table location" in v.summary for v in result.violations)
 
@@ -429,7 +429,7 @@ class TestChecksFedByTheWorld:
 
     def test_a_delete_that_was_reported_and_not_made_is_seen(self, make_world: WorldMaker) -> None:
         world = make_world([flawed(claim_deletes=True)])
-        script = [*BASE, ops.plant("left"), ops.advance(4 * MS_PER_DAY), *maintain(1, OpKind.ORPHANS, **CLEAN)]
+        script = [*BASE, ops.plant("left"), ops.advance(4 * DAY_MS), *maintain(1, OpKind.ORPHANS, **CLEAN)]
         assert "I8" in apply_all(world, script)
         assert "1 file(s) reported as deleted are still in storage" in world.violations[0].summary
 

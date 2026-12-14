@@ -12,7 +12,6 @@ from tests.iceberg.support import DAY1, SCHEMA, arrow_rows, keys_of, rows_on
 from tests.iceberg.v3_support import write_puffin
 from tests.store.recording import RecordingMeter
 from tidewater.core.errors import ObjectNotFoundError, RefusedError, UntrustedMetadataError
-from tidewater.core.fakes import InMemoryStore
 from tidewater.core.protocols import ObjectStore
 from tidewater.core.types import FileContent, FileRef
 from tidewater.iceberg.datafile import (
@@ -33,6 +32,7 @@ from tidewater.iceberg.scan import (
     read_data_file,
 )
 from tidewater.store.decorators import CountingStore
+from tidewater.store.memory import InMemoryStore
 
 DATA = "mem://t/data/a.parquet"
 

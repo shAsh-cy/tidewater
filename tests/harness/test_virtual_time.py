@@ -22,18 +22,18 @@ from tests.harness.conftest import WorldMaker
 from tests.harness.engines import correct_engine
 from tidewater.core.protocols import DeleteMode
 from tidewater.core.types import OpKind
+from tidewater.core.units import DAY_MS, MINUTE_MS
 from tidewater.harness import ops
 from tidewater.harness.faults import FaultKind
 from tidewater.harness.readers import DuckDBReader
 from tidewater.harness.reference import reference_engine
-from tidewater.harness.workloads import MS_PER_DAY, MS_PER_MINUTE
 from tidewater.harness.world import World
 
 FAR_FUTURE = datetime(2100, 1, 1, tzinfo=UTC)
 FAR_PAST = datetime(2001, 1, 1, tzinfo=UTC)
 
 EXPIRE = {"older_than_age_ms": 0, "retain_last": 1, "allow_delete": True}
-CLEAN = {"max_delete_fraction": 1.0, "allow_delete": True, "grace_ms": 3 * MS_PER_DAY}
+CLEAN = {"max_delete_fraction": 1.0, "allow_delete": True, "grace_ms": 3 * DAY_MS}
 
 
 def set_wall_clock(monkeypatch: pytest.MonkeyPatch, moment: datetime) -> None:
@@ -118,7 +118,7 @@ class TestEveryTimeIsVirtual:
         assert set(seen.values()) == {started}
         kinds: set[str] = set()
         for op in every_writer_path():
-            world.apply(ops.advance(MS_PER_MINUTE))
+            world.apply(ops.advance(MINUTE_MS))
             before = world.clock.now_ms()
             result = world.apply(op)
             if not result.skipped:
@@ -147,7 +147,7 @@ class TestEveryTimeIsVirtual:
         world = make_world([reference_engine, reference_engine])
         started = world.clock.now_ms()
         for op in every_writer_path():
-            world.apply(ops.advance(MS_PER_MINUTE))
+            world.apply(ops.advance(MINUTE_MS))
             world.apply(op)
         location = world.state().metadata.location
         dated = {info.path: info.created_ms for info in world.store.list(location)}
@@ -171,7 +171,7 @@ class TestTheDateOfTheRunDoesNotMatter:
         ops.tag("release", back=1),
         ops.hostile("outside"),
         ops.rollback(1),
-        ops.advance(5 * MS_PER_DAY),
+        ops.advance(5 * DAY_MS),
         ops.start(1, OpKind.EXPIRE, options=EXPIRE),
         ops.finish(1),
         ops.read(),

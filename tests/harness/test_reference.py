@@ -9,6 +9,7 @@ from tests.harness.engines import flawed
 from tests.harness.test_invariants import _Fixed, rows
 from tidewater.core.errors import UsageError
 from tidewater.core.types import OpKind
+from tidewater.core.units import DAY_MS
 from tidewater.harness import ops
 from tidewater.harness.directed import MOTIFS, Search, directed_script
 from tidewater.harness.faults import FaultKind
@@ -17,7 +18,6 @@ from tidewater.harness.reference import REFERENCE_SPEC, reference_engine
 from tidewater.harness.rng import SeededRng
 from tidewater.harness.run import load_factory
 from tidewater.harness.scenarios import DEFAULT_SCALE, PUBLISHED_SIZING, SCENARIOS, Driver, Sizing, scenario_named
-from tidewater.harness.workloads import MS_PER_DAY
 from tidewater.harness.world import WorldConfig
 
 REFERENCE = (reference_engine, reference_engine)
@@ -64,7 +64,7 @@ class TestReferenceEngine:
         world.apply(ops.start(1, OpKind.COMPACT))
         world.apply(ops.finish(1))
         before = len(world.state().metadata.snapshots)
-        world.apply(ops.advance(MS_PER_DAY))
+        world.apply(ops.advance(DAY_MS))
         world.apply(
             ops.start(2, OpKind.EXPIRE, options={"older_than_age_ms": 0, "retain_last": 1, "allow_delete": True})
         )
@@ -177,7 +177,7 @@ class TestNewOperations:
         world.apply(ops.append(1, 4, days=[0]))
         world.apply(ops.stage(1, 5, 2))
         before = world.clock.now_ms()
-        assert world.apply(ops.advance(4 * MS_PER_DAY)).skipped
+        assert world.apply(ops.advance(4 * DAY_MS)).skipped
         assert world.clock.now_ms() == before
-        assert not world.apply(ops.advance(4 * MS_PER_DAY, force=True)).skipped
-        assert world.clock.now_ms() == before + 4 * MS_PER_DAY
+        assert not world.apply(ops.advance(4 * DAY_MS, force=True)).skipped
+        assert world.clock.now_ms() == before + 4 * DAY_MS

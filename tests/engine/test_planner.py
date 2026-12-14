@@ -4,11 +4,12 @@ import dataclasses
 
 import pytest
 
-from tests.engine.support import DAY1, DAY2, DAY_MS, HOUR_MS, Env
+from tests.engine.support import DAY1, DAY2, Env
 from tidewater.core.errors import RefusedError, SafetyAbortError
 from tidewater.core.protocols import StoreOp
 from tidewater.core.types import FileContent, FileRef, OpKind, SnapshotChange
-from tidewater.engine.config import MIB, EngineConfig
+from tidewater.core.units import DAY_MS, HOUR_MS, MIB
+from tidewater.engine.config import EngineConfig
 from tidewater.engine.planner import (
     Candidate,
     compaction_actions,
@@ -149,13 +150,17 @@ def test_compaction_plan_has_one_action_per_partition_group(env: Env) -> None:
         "manifest_puts": 2,
         "manifest_list_puts": 1,
     }
-    assert first.cost.class_b == 4 + 1 + len(view.manifests)
-    assert first.cost.class_a == 1 + 2 + 1
-    assert first.cost.bytes_read == first.input_bytes + (1 + len(view.manifests)) * 8192
+    assert first.cost.requests.class_b == 4 + 1 + len(view.manifests)
+    assert first.cost.requests.class_a == 1 + 2 + 1
+    assert first.cost.requests.bytes_read == first.input_bytes + (1 + len(view.manifests)) * 8192
     assert (first.cost.dollars, first.cost.payback_reads) == ({}, None)
     priced_ctx = dataclasses.replace(env.ctx(), cost=PricedCostPredictor())
     priced = plan(priced_ctx, identifier, (OpKind.COMPACT,)).actions[0].cost
-    assert (priced.class_a, priced.class_b, priced.terms) == (first.cost.class_a, first.cost.class_b, first.cost.terms)
+    assert (priced.requests.class_a, priced.requests.class_b, priced.terms) == (
+        first.cost.requests.class_a,
+        first.cost.requests.class_b,
+        first.cost.terms,
+    )
     assert priced.dollars["r2"] > 0
     # Three fewer GETs per scan afterwards, against four PUTs and the GETs of the rewrite.
     r2 = default_price_tables()[0]
@@ -233,7 +238,7 @@ def test_plan_covers_every_operation_in_a_fixed_order(env: Env) -> None:
     assert by_op[OpKind.ORPHANS].inputs == (orphan,)
     assert by_op[OpKind.ORPHANS].input_bytes == 1
     assert by_op[OpKind.ORPHANS].cost.terms["list_pages"] == 1
-    assert by_op[OpKind.ORPHANS].cost.free_ops == 1
+    assert by_op[OpKind.ORPHANS].cost.requests.free_ops == 1
     # Quality review M1: each operation hands the cost model its own counts.
     snapshots = len(env.snapshot_ids(identifier))
     manifests = len(env.view(identifier).manifests)

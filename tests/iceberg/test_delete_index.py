@@ -2,7 +2,6 @@ from typing import Any
 
 import pytest
 
-from tidewater.core.fakes import InMemoryStore
 from tidewater.core.types import FileContent, FileRef, TableView
 from tidewater.iceberg.datafile import write_position_delete_file
 from tidewater.iceberg.delete_index import (
@@ -13,6 +12,7 @@ from tidewater.iceberg.delete_index import (
     position_sequence_applies,
     same_partition,
 )
+from tidewater.store.memory import InMemoryStore
 
 P1: tuple[Any, ...] = (20788,)
 P2: tuple[Any, ...] = (20789,)

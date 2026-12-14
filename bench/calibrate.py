@@ -29,9 +29,9 @@ from bench.raw import RawLog
 from bench.stats import Fit, fit_two_terms, summarize
 from bench.suite import Options, SuiteOutput, scratch, timed
 from tidewater.adapters.duck import sql_literal
+from tidewater.core.units import MIB
 from tidewater.iceberg.datafile import DEFAULT_COMPRESSION
 
-MIB = 1024 * 1024
 FULL_FILES = (1, 4, 16, 64, 256)
 FULL_ROWS = (100_000, 400_000, 1_200_000)
 QUICK_FILES = (1, 4, 8)

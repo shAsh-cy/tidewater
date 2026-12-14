@@ -44,15 +44,16 @@ from tests.iceberg.support import (
     rows_on,
 )
 from tests.iceberg.support import Env as TableEnv
-from tidewater.core.fakes import SeededIds
+from tidewater.core.deterministic import SeededIds
 from tidewater.core.outcome import Outcome
-from tidewater.core.protocols import Catalog, MaintenanceRequest, ObjectStore, StoreOp
+from tidewater.core.protocols import Catalog, MaintenanceRequest, ObjectStore, StoreOp, drive
 from tidewater.core.types import FileRef, OpKind, Phase, SnapshotChange
+from tidewater.core.units import DAY_MS, HOUR_MS
 from tidewater.engine.audit import MemoryAuditLog
 from tidewater.engine.config import EngineConfig
 from tidewater.engine.context import EngineContext
 from tidewater.engine.engine import TidewaterEngine
-from tidewater.engine.run import PhasedRun, drive
+from tidewater.engine.run import PhasedRun
 from tidewater.harness.faults import SimulatedCrash
 from tidewater.iceberg.committer import Committer
 from tidewater.iceberg.datafile import (
@@ -60,9 +61,6 @@ from tidewater.iceberg.datafile import (
     PartitionTarget,
 )
 from tidewater.iceberg.metadata import load_view
-
-HOUR_MS = 3_600_000
-DAY_MS = 24 * HOUR_MS
 
 
 @dataclass

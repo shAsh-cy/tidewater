@@ -14,8 +14,8 @@ from bench.rewrite import BenchmarkFailedError, floor_copy_seconds
 from bench.runner import MODEL_SUITES, run_suites
 from bench.suite import Options
 
+from tidewater.core.deterministic import ManualClock
 from tidewater.core.errors import UsageError
-from tidewater.core.fakes import ManualClock
 from tidewater.report.budget import RAW_FILE_BUDGET_BYTES, measure_budget
 from tidewater.report.documents import load_evidence
 from tidewater.stack.config import BinariesMissingError, find_binaries

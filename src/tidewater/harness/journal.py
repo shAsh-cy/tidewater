@@ -12,8 +12,11 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from tidewater.core.errors import ObjectNotFoundError
+from tidewater.core.plan import Requests
 from tidewater.core.protocols import Clock, ObjectStore, Stage, StoreOp
 from tidewater.core.types import ObjectInfo
+from tidewater.meter.meter import count_requests
+from tidewater.meter.prices import DEFAULT_CLASSES
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,17 +99,13 @@ class JournalStore:
 
 @dataclass(slots=True)
 class RequestTally:
-    """A Meter that keeps running totals by R2 request class.
+    """A Meter that keeps running totals by request class.
 
-    PUT, LIST, COPY and multipart calls are Class A; GET and HEAD are Class B; DELETE is
-    free. The meter package owns the price tables; this tally only counts.
+    The classes are the object-store convention the meter counts by when no price table is
+    given (``meter.prices.DEFAULT_CLASSES``); the meter package owns the price tables.
     """
 
-    class_a: int = 0
-    class_b: int = 0
-    free_ops: int = 0
-    bytes_read: int = 0
-    bytes_written: int = 0
+    requests: Requests = field(default_factory=Requests)
 
     @contextmanager
     def scope(self, operation: str, stage: Stage) -> Iterator[None]:
@@ -115,11 +114,4 @@ class RequestTally:
 
     def record(self, op: StoreOp, path: str, nbytes: int, latency_ns: int) -> None:
         del path, latency_ns
-        if op in (StoreOp.GET, StoreOp.HEAD):
-            self.class_b += 1
-            self.bytes_read += nbytes
-        elif op is StoreOp.DELETE:
-            self.free_ops += 1
-        else:
-            self.class_a += 1
-            self.bytes_written += nbytes
+        self.requests = self.requests.plus(count_requests([(op, nbytes)], DEFAULT_CLASSES))

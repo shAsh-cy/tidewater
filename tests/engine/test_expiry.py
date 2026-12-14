@@ -13,11 +13,12 @@ from pyiceberg.table.update import (
     SetPropertiesUpdate,
 )
 
-from tests.engine.support import DAY1, HOUR_MS, SCHEMA, Env, ScriptedCatalog, finish, rows_on, step_through
+from tests.engine.support import DAY1, SCHEMA, Env, ScriptedCatalog, finish, rows_on, step_through
 from tidewater.core.errors import TransientStoreError, UsageError
 from tidewater.core.outcome import OutcomeKind
 from tidewater.core.protocols import StoreOp, TableState
 from tidewater.core.types import FileRef, OpKind, Phase, SnapshotChange
+from tidewater.core.units import HOUR_MS, MINUTE_MS
 from tidewater.engine.config import EngineConfig
 from tidewater.engine.expiry import (
     Policy,
@@ -35,8 +36,6 @@ from tidewater.engine.expiry import (
 from tidewater.engine.planner import plan
 from tidewater.iceberg.reachability import reachable
 from tidewater.store.decorators import FaultyStore
-
-MINUTE_MS = 60_000
 
 
 def history(env: Env, appends: int = 4) -> tuple[str, list[int]]:
@@ -569,7 +568,7 @@ def test_the_plan_predicts_what_the_cleanup_reads_and_deletes(env: Env) -> None:
     terms = action.cost.terms
     assert terms["manifest_list_gets"] == len(ids) + 1
     assert terms["deletes"] == terms["proof_heads"] > len(ids)
-    assert (action.cost.class_a, action.cost.free_ops) == (0, terms["deletes"])
+    assert (action.cost.requests.class_a, action.cost.requests.free_ops) == (0, terms["deletes"])
 
     recorded = Recorded()
     outcome = env.run(identifier, OpKind.EXPIRE, env.ctx(store=FaultyStore(env.store, recorded), **options))
@@ -578,7 +577,7 @@ def test_the_plan_predicts_what_the_cleanup_reads_and_deletes(env: Env) -> None:
     assert terms["deletes"] == len(outcome.files_deleted) == recorded.count(StoreOp.DELETE)
     assert terms["proof_heads"] == recorded.count(StoreOp.HEAD)
     assert terms["manifest_list_gets"] + terms["manifest_gets"] == recorded.count(StoreOp.GET, ".avro")
-    assert action.cost.class_b == recorded.count(StoreOp.GET) + recorded.count(StoreOp.HEAD)
+    assert action.cost.requests.class_b == recorded.count(StoreOp.GET) + recorded.count(StoreOp.HEAD)
 
 
 def test_partition_statistics_of_an_expired_snapshot_are_removed_and_deleted(env: Env) -> None:

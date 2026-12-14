@@ -6,11 +6,11 @@ from pyiceberg.typedef import Record
 
 from tests.iceberg.support import DAY1, DAY_SPEC, SCHEMA, Env, arrow_rows, day_target, rows_on
 from tidewater.core.errors import EnvironmentProblemError, RefusedError, UntrustedMetadataError, UsageError
-from tidewater.core.fakes import InMemoryStore
 from tidewater.core.protocols import StoreOp
 from tidewater.core.types import FileContent, FileMetrics, FileRef
 from tidewater.iceberg import compat
 from tidewater.store.fileio import StoreFileIO
+from tidewater.store.memory import InMemoryStore
 
 
 def test_every_probe_passes_on_the_pinned_pyiceberg() -> None:

@@ -21,15 +21,16 @@ from bench.raw import RawLog
 from bench.rewrite import BenchmarkFailedError, group_minimum
 from bench.suite import Options, SuiteOutput, scratch
 from tidewater.core.outcome import Outcome, OutcomeKind
+from tidewater.core.plan import Requests
+from tidewater.core.protocols import drive
 from tidewater.core.types import OpKind, TableView
+from tidewater.core.units import DAY_MS
 from tidewater.engine import planner
-from tidewater.engine.config import DAY_MS
 from tidewater.engine.engine import start_run
 from tidewater.engine.planfile import OP_ORDER
-from tidewater.engine.run import drive
 from tidewater.iceberg.reachability import reachable
 from tidewater.meter.cost import DanglingShape, ExpireShape, OrphanShape, minimum_requests
-from tidewater.meter.meter import Requests, requests_from_events
+from tidewater.meter.meter import requests_from_events
 
 SCENARIO = "fragmented-deletes"
 FULL = Layout(partitions=4, files_per_partition=40, rows_per_file=2_000, delete_every=5, files_per_commit=10)

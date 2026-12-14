@@ -16,11 +16,12 @@ from typing import Any, cast
 import pytest
 import time_machine
 
-from tests.engine.support import DAY1, DAY_MS, HOUR_MS, Env, rows_on
+from tests.engine.support import DAY1, Env, rows_on
+from tidewater.core.deterministic import ManualClock
 from tidewater.core.errors import RefusedError
-from tidewater.core.fakes import ManualClock
 from tidewater.core.outcome import OutcomeKind
 from tidewater.core.types import OpKind
+from tidewater.core.units import DAY_MS, HOUR_MS
 from tidewater.engine.apply import apply
 from tidewater.engine.inspect import inspect_table
 from tidewater.engine.planner import plan

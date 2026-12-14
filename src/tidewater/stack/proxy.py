@@ -28,6 +28,7 @@ from pathlib import Path
 
 from tidewater.core.errors import UsageError
 from tidewater.core.protocols import Meter, Stage, StoreOp
+from tidewater.core.units import MIB
 from tidewater.meter.meter import RequestMeter
 from tidewater.stack.forward import FORWARD, Decision, Exchange, ForwardingServer, ProxiedRequest
 
@@ -67,7 +68,7 @@ _STAGES: Mapping[StoreOp, Stage] = {
 }
 _WRITE_OPS: frozenset[StoreOp] = frozenset({StoreOp.PUT, StoreOp.COPY, StoreOp.MULTIPART})
 _DELETE_KEY = re.compile(r"<Key>([^<]*)</Key>")
-_FORWARD_AND_CAPTURE = Decision(capture_request_bytes=4 * 1024 * 1024)
+_FORWARD_AND_CAPTURE = Decision(capture_request_bytes=4 * MIB)
 
 
 def split_path(path: str) -> tuple[str, str]:

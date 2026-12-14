@@ -175,6 +175,13 @@ class MaintenanceRun(Protocol):
         ...
 
 
+def drive(run: MaintenanceRun) -> Outcome:
+    """Run every phase back to back and return the outcome."""
+    while run.step() is not None:
+        pass
+    return run.outcome()
+
+
 class MaintenanceEngine(Protocol):
     name: str
     version: str

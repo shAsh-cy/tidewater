@@ -9,11 +9,11 @@ from pyiceberg.io import FileIO
 
 from tests.store.recording import RecordingMeter, ScriptedFaults
 from tidewater.core.errors import ObjectNotFoundError, TransientStoreError
-from tidewater.core.fakes import InMemoryStore
 from tidewater.core.protocols import StoreOp
 from tidewater.store.decorators import CountingStore, FaultyStore
 from tidewater.store.fileio import BytesInputFile, RangeReader, StoreFileIO, open_input
 from tidewater.store.local import LocalStore
+from tidewater.store.memory import InMemoryStore
 
 
 def counted() -> tuple[CountingStore, RecordingMeter]:

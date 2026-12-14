@@ -17,6 +17,7 @@ from pyiceberg.schema import Schema
 from tidewater.core.errors import RefusedError, UntrustedMetadataError
 from tidewater.core.protocols import ObjectStore
 from tidewater.core.types import FileContent, FileRef
+from tidewater.core.units import MIB
 from tidewater.iceberg import compat
 from tidewater.iceberg.delete_index import (
     DEFAULT_MAX_DELETE_FILE_BYTES,
@@ -27,7 +28,7 @@ from tidewater.iceberg.delete_index import (
 from tidewater.store.fileio import open_input
 
 DEFAULT_BATCH_SIZE = 65_536
-DEFAULT_MAX_DELETION_VECTOR_BYTES = 64 * 1024 * 1024
+DEFAULT_MAX_DELETION_VECTOR_BYTES = 64 * MIB
 FIELD_ID_KEY = b"PARQUET:field_id"
 _ROW_COLUMN = "__tidewater_row"
 

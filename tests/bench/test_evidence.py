@@ -9,24 +9,15 @@ from bench.costdoc import OperationEntry, combined_payback, predicted_requests, 
 from bench.evidence import benchmarks_document, cost_document, merge_operations, merge_results, write_evidence
 from bench.suite import SuiteOutput, bench_result
 
-from tidewater.core.plan import Action, CostEstimate
+from tidewater.core.plan import Action, CostEstimate, Requests
 from tidewater.core.types import OpKind
-from tidewater.meter.meter import Requests
 from tidewater.report.validate import validate_document
 
 MACHINE = {"cpu": "c", "cores": 2, "memory_gb": 1.0, "disk": "d", "os": "o"}
 
 
 def action(dollars: float, payback: float | None, **counts: int) -> Action:
-    cost = CostEstimate(
-        class_a=counts.get("class_a", 0),
-        class_b=counts.get("class_b", 0),
-        free_ops=counts.get("free_ops", 0),
-        bytes_read=counts.get("bytes_read", 0),
-        bytes_written=counts.get("bytes_written", 0),
-        dollars={"r2": dollars},
-        payback_reads=payback,
-    )
+    cost = CostEstimate(Requests(**counts), dollars={"r2": dollars}, payback_reads=payback)
     return Action(id="a", op=OpKind.COMPACT, partition_path=None, inputs=(), cost=cost)
 
 

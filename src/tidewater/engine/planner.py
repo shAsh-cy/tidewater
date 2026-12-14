@@ -16,8 +16,9 @@ from typing import Any
 from tidewater.core.plan import Action, Plan
 from tidewater.core.protocols import Stage, TableState
 from tidewater.core.types import FileRef, OpKind, TableView
+from tidewater.core.units import MIB
 from tidewater.engine import dangling, expiry, orphans
-from tidewater.engine.config import MIB, EngineConfig
+from tidewater.engine.config import EngineConfig
 from tidewater.engine.context import EngineContext
 from tidewater.engine.cost import CompactionShape
 from tidewater.engine.planfile import assemble_plan

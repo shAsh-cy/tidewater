@@ -19,8 +19,8 @@ import pyarrow as pa
 import sqlalchemy
 from pyiceberg.catalog.sql import SqlCatalog
 
+from tidewater.core.deterministic import ManualClock, SeededIds
 from tidewater.core.errors import StoreError, TidewaterError, UsageError
-from tidewater.core.fakes import ManualClock, NullMeter, SeededIds
 from tidewater.core.invariants import InvariantId
 from tidewater.core.outcome import OutcomeKind
 from tidewater.core.protocols import (
@@ -39,7 +39,8 @@ from tidewater.core.protocols import (
     Writer,
     WriteResult,
 )
-from tidewater.core.types import OpKind
+from tidewater.core.types import MAIN_BRANCH, OpKind
+from tidewater.core.units import DAY_MS, MINUTE_MS
 from tidewater.harness import ops as more_ops
 from tidewater.harness import workloads as op_kinds
 from tidewater.harness import worldops
@@ -85,8 +86,6 @@ from tidewater.harness.timeline import (
 )
 from tidewater.harness.workloads import (
     BASE_DAY,
-    MS_PER_DAY,
-    MS_PER_MINUTE,
     TABLE_PROPERTIES,
     build_rows,
     day_ordinals,
@@ -95,6 +94,7 @@ from tidewater.harness.workloads import (
 )
 from tidewater.iceberg import compat
 from tidewater.iceberg.catalog import PyIcebergCatalog
+from tidewater.meter.null import NullMeter
 from tidewater.store.decorators import CountingStore, FaultyStore, VirtualClockStore
 from tidewater.store.local import LocalStore
 
@@ -135,8 +135,8 @@ EngineFactory = Callable[[EngineHandles], MaintenanceEngine]
 @dataclass(frozen=True, slots=True)
 class WorldConfig:
     seed: int = 0
-    grace_ms: int = 3 * MS_PER_DAY
-    max_skew_ms: int = 5 * MS_PER_MINUTE
+    grace_ms: int = 3 * DAY_MS
+    max_skew_ms: int = 5 * MINUTE_MS
     record_frames: bool = False
     full_checks: bool = False
     """Read every retained snapshot after every step, even when nothing stored changed."""
@@ -452,7 +452,7 @@ class World:
 
     def partitions(self) -> list[str]:
         """Partition paths that hold live data files at the head of main."""
-        snapshot = self.state().metadata.snapshot_by_name("main")
+        snapshot = self.state().metadata.snapshot_by_name(MAIN_BRANCH)
         if snapshot is None:
             return []
         return sorted({entry.partition_path for entry in self.manifests.snapshot(snapshot).data_files})
@@ -542,7 +542,7 @@ class World:
         )
 
     def _frame(self, state: TableState, document: dict[str, Any]) -> dict[str, Any]:
-        snapshot = state.metadata.snapshot_by_name("main")
+        snapshot = state.metadata.snapshot_by_name(MAIN_BRANCH)
         tallies = [maintainer.tally for maintainer in self._maintainers]
         if snapshot is None:
             return self._frames.frame(document, None, [], tallies)

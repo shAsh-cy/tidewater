@@ -18,8 +18,8 @@ from pyiceberg.transforms import DayTransform
 from pyiceberg.types import LongType, NestedField, StringType, TimestampType
 
 from tests.store.recording import RecordingMeter
+from tidewater.core.deterministic import ManualClock, SeededIds
 from tidewater.core.errors import AmbiguousCommitError, CommitConflictError
-from tidewater.core.fakes import ManualClock, SeededIds
 from tidewater.core.protocols import Catalog, ObjectStore, TableState
 from tidewater.core.types import CommitResult, FileRef, SnapshotChange, TableView
 from tidewater.iceberg import compat

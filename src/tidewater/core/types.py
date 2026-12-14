@@ -7,6 +7,9 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+MAIN_BRANCH = "main"
+"""The branch a table is read from and maintained on unless a caller names another."""
+
 
 class FileContent(StrEnum):
     DATA = "data"
@@ -142,7 +145,7 @@ class SnapshotChange:
     explicit_sequence: bool = False
     validation: RewriteValidation | None = None
     summary: dict[str, str] = field(default_factory=dict)
-    branch: str = "main"
+    branch: str = MAIN_BRANCH
 
 
 @dataclass(frozen=True, slots=True)

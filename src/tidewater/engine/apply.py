@@ -11,11 +11,11 @@ from __future__ import annotations
 from tidewater.core.errors import RefusedError
 from tidewater.core.outcome import Outcome
 from tidewater.core.plan import Plan
+from tidewater.core.protocols import drive
 from tidewater.engine.config import weaker_limits
 from tidewater.engine.context import EngineContext
 from tidewater.engine.engine import start_run
 from tidewater.engine.planfile import check_applicable, planned_ops
-from tidewater.engine.run import drive
 
 
 def apply(

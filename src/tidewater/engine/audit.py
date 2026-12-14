@@ -26,10 +26,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
-from tidewater.core.plan import canonical_json
+from tidewater.core.canonical import canonical_json
+from tidewater.core.units import MIB
 
 GENESIS = "0" * 64
-DEFAULT_MAX_BYTES = 16 * 1024 * 1024
+DEFAULT_MAX_BYTES = 16 * MIB
 ACTION_DELETE_OBJECT = "delete-object"
 ACTION_REMOVE_SNAPSHOT = "remove-snapshot"
 ACTION_REMOVE_REF = "remove-ref"

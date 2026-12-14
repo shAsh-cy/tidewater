@@ -2,13 +2,15 @@ import json
 
 import pytest
 
+from tidewater.core.canonical import canonical_json
 from tidewater.core.errors import UsageError
-from tidewater.core.plan import Action, CostEstimate, Plan, canonical_json
+from tidewater.core.plan import Action, CostEstimate, Plan, Requests
 from tidewater.core.types import OpKind
 
 
 def _plan() -> Plan:
-    cost = CostEstimate(class_a=3, class_b=7, bytes_read=100, bytes_written=90, dollars={"r2": 0.1}, terms={"x": 1.0})
+    requests = Requests(class_a=3, class_b=7, bytes_read=100, bytes_written=90)
+    cost = CostEstimate(requests, dollars={"r2": 0.1}, terms={"x": 1.0})
     action = Action(
         id="a1",
         op=OpKind.COMPACT,

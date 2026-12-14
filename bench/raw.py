@@ -8,14 +8,12 @@ the newest records are dropped and the header says so.
 
 from __future__ import annotations
 
-import gzip
-import io
-import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from bench.machine import load_average
+from tidewater.core.canonical import canonical_json, gzip_reproducible
 from tidewater.core.errors import UsageError
 from tidewater.report.budget import RAW_FILE_BUDGET_BYTES
 
@@ -23,14 +21,7 @@ RAW_FORMAT_VERSION = 1
 
 
 def _compress(lines: list[str]) -> bytes:
-    buffer = io.BytesIO()
-    with gzip.GzipFile(fileobj=buffer, mode="wb", mtime=0) as stream:
-        stream.write(("\n".join(lines) + "\n").encode())
-    return buffer.getvalue()
-
-
-def _line(value: dict[str, Any]) -> str:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"))
+    return gzip_reproducible("\n".join(lines) + "\n")
 
 
 @dataclass
@@ -64,15 +55,15 @@ class RawLog:
 
     def encode(self, duration_s: float, max_bytes: int = RAW_FILE_BUDGET_BYTES) -> bytes:
         """The file content, with as many of the oldest records as fit under ``max_bytes``."""
-        lines = [_line(record) for record in self.records]
+        lines = [canonical_json(record) for record in self.records]
         low, high = 0, len(lines)
         while low < high:
             middle = (low + high + 1) // 2
-            if len(_compress([_line(self.header(duration_s, middle)), *lines[:middle]])) <= max_bytes:
+            if len(_compress([canonical_json(self.header(duration_s, middle)), *lines[:middle]])) <= max_bytes:
                 low = middle
             else:
                 high = middle - 1
-        payload = _compress([_line(self.header(duration_s, low)), *lines[:low]])
+        payload = _compress([canonical_json(self.header(duration_s, low)), *lines[:low]])
         if len(payload) > max_bytes:
             raise UsageError(f"size cap of {max_bytes} bytes is too small for the raw header")
         return payload

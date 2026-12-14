@@ -29,8 +29,8 @@ def test_the_engine_has_no_shape_of_its_own() -> None:
 
 def test_compaction_estimate_carries_dollars_for_every_table() -> None:
     estimate = PricedCostPredictor().compaction(SHAPE)
-    assert estimate.class_a == 1 + 2 + 1
-    assert estimate.class_b == 20 + 3 + 1 + 4
+    assert estimate.requests.class_a == 1 + 2 + 1
+    assert estimate.requests.class_b == 20 + 3 + 1 + 4
     assert set(estimate.dollars) >= {"r2", "s3"}
     assert estimate.dollars["r2"] > 0
     assert estimate.payback_reads is not None
@@ -40,11 +40,11 @@ def test_compaction_estimate_carries_dollars_for_every_table() -> None:
 def test_metadata_operations_are_priced() -> None:
     predictor = PricedCostPredictor()
     expire = predictor.expire(ExpireShape(manifest_lists_read=2, manifests_read=5, files_deleted=7))
-    assert (expire.class_a, expire.class_b, expire.free_ops) == (0, 14, 7)
+    assert (expire.requests.class_a, expire.requests.class_b, expire.requests.free_ops) == (0, 14, 7)
     orphans = predictor.orphans(OrphanShape(objects_listed=2500, manifests_read=5, files_deleted=4))
-    assert (orphans.class_a, orphans.class_b, orphans.free_ops) == (3, 1 + 5 + 4, 4)
+    assert (orphans.requests.class_a, orphans.requests.class_b, orphans.requests.free_ops) == (3, 1 + 5 + 4, 4)
     dangling = predictor.dangling(DanglingShape(manifests_read=3, manifests_written=1, delete_files_read=2))
-    assert (dangling.class_a, dangling.class_b) == (2, 1 + 3 + 2)
+    assert (dangling.requests.class_a, dangling.requests.class_b) == (2, 1 + 3 + 2)
 
 
 def test_the_default_predictor_is_the_same_model_without_prices() -> None:
@@ -53,7 +53,11 @@ def test_the_default_predictor_is_the_same_model_without_prices() -> None:
     assert unpriced.prices == ()
     priced = PricedCostPredictor().compaction(SHAPE)
     counted = unpriced.compaction(SHAPE)
-    assert (counted.class_a, counted.class_b, counted.terms) == (priced.class_a, priced.class_b, priced.terms)
+    assert (counted.requests.class_a, counted.requests.class_b, counted.terms) == (
+        priced.requests.class_a,
+        priced.requests.class_b,
+        priced.terms,
+    )
     assert (counted.dollars, counted.payback_reads) == ({}, None)
     default = EngineContext.__dataclass_fields__["cost"].default_factory
     assert default is unpriced_predictor

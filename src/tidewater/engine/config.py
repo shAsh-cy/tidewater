@@ -8,11 +8,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from tidewater.core.errors import UsageError
+from tidewater.core.units import DAY_MS, MIB
 from tidewater.iceberg.committer import RetryPolicy
 
-MIB = 1024 * 1024
-HOUR_MS = 3_600_000
-DAY_MS = 24 * HOUR_MS
 MIN_GRACE_MS = DAY_MS
 """The shortest orphan grace window. A constant: no option, plan file or flag changes it."""
 SAFETY_LIMIT_KEYS = ("grace_ms", "max_delete_fraction", "unsafe_short_grace")

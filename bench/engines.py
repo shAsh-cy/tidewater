@@ -38,25 +38,24 @@ from tidewater.adapters.iceberg_go import IcebergGoEngine
 from tidewater.adapters.pyiceberg_engine import PyIcebergEngine
 from tidewater.adapters.writers import DuckDBWriter, PyIcebergWriter
 from tidewater.adapters.zamboni import ZamboniEngine
+from tidewater.cli.wiring import system_context
 from tidewater.core.errors import EnvironmentProblemError, TidewaterError
-from tidewater.core.fakes import NullMeter
 from tidewater.core.outcome import Outcome, OutcomeKind
-from tidewater.core.plan import Plan
-from tidewater.core.protocols import DeleteMode, MaintenanceEngine, MaintenanceRequest, StoreOp, TableState
+from tidewater.core.plan import Plan, Requests
+from tidewater.core.protocols import DeleteMode, MaintenanceEngine, MaintenanceRequest, StoreOp, TableState, drive
 from tidewater.core.types import OpKind, TableView
 from tidewater.engine import planner
 from tidewater.engine.context import EngineContext
 from tidewater.engine.engine import TidewaterEngine
-from tidewater.engine.priced_cost import PricedCostPredictor, default_price_tables
+from tidewater.engine.priced_cost import default_price_tables
 from tidewater.iceberg import compat
-from tidewater.iceberg.catalog import PyIcebergCatalog
 from tidewater.iceberg.metadata import load_view
 from tidewater.meter.cost import CostModel
-from tidewater.meter.meter import RequestMeter, Requests, requests_from_events
+from tidewater.meter.meter import RequestMeter, requests_from_events
 from tidewater.stack.config import BinariesMissingError, StackConfig, find_binaries
 from tidewater.stack.proxy import S3Record
 from tidewater.stack.stack import Stack
-from tidewater.store.clock import SystemClock, SystemIds
+from tidewater.store.clock import SystemClock
 from tidewater.store.s3 import S3Store
 
 NAMESPACE = "ns"
@@ -246,15 +245,7 @@ class Clients:
         store = S3Store(config.s3_endpoint, config.s3_access_key_id, config.s3_secret_access_key, config.s3_region)
         properties: dict[str, Any] = {**config.pyiceberg_properties(), **compat.store_io_properties(store)}
         catalog = load_catalog("bench-engine", **properties)
-        ctx = EngineContext(
-            catalog=PyIcebergCatalog(catalog, store),
-            store=store,
-            clock=SystemClock(),
-            ids=SystemIds(),
-            meter=NullMeter(),
-            cost=PricedCostPredictor(),
-        )
-        return ctx, catalog
+        return system_context(catalog, store), catalog
 
     def third_party(self, name: str) -> MaintenanceEngine:
         """Raises EnvironmentProblemError when the engine is not installed."""
@@ -323,11 +314,8 @@ def reason_of(outcome: Outcome, before: QueryTimes, after: QueryTimes | None) ->
     return "; ".join(parts)
 
 
-def drive_engine(engine: MaintenanceEngine, table: str) -> Outcome:
-    run = engine.start(MaintenanceRequest(table, OpKind.COMPACT))
-    while run.step() is not None:
-        pass
-    return run.outcome()
+def compact(engine: MaintenanceEngine, table: str) -> Outcome:
+    return drive(engine.start(MaintenanceRequest(table, OpKind.COMPACT)))
 
 
 def observe(clients: Clients, name: str, start: Callable[[str], Outcome]) -> tuple[EngineSample, Metered]:
@@ -375,7 +363,7 @@ def run_third_party(clients: Clients, name: str) -> EngineSample:
     except EnvironmentProblemError as err:
         return EngineSample("not_run", reason=str(err))
     clients.build(table_name(name))
-    sample, _metered = observe(clients, name, lambda table: drive_engine(engine, table))
+    sample, _metered = observe(clients, name, lambda table: compact(engine, table))
     return sample
 
 
@@ -422,7 +410,7 @@ def run_tidewater(clients: Clients) -> tuple[EngineSample, TidewaterExtras | Non
         clients.build(table)
         before = clients.view(table)
         plan = planner.plan(ctx, table, [OpKind.COMPACT])
-        sample, metered = observe(clients, "tidewater", lambda found: drive_engine(TidewaterEngine(ctx), found))
+        sample, metered = observe(clients, "tidewater", lambda found: compact(TidewaterEngine(ctx), found))
     finally:
         catalog.close()
     if metered.outcome.kind is not OutcomeKind.COMMITTED:

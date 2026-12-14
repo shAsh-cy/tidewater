@@ -22,6 +22,7 @@ from pyiceberg.types import LongType, NestedField, StringType
 from tidewater.cli import wiring
 from tidewater.cli.common import exit_code, parse_ops, parse_settings
 from tidewater.cli.main import COMMANDS, error_exit_code, main
+from tidewater.core.deterministic import ManualClock, SeededIds
 from tidewater.core.errors import (
     CommitConflictError,
     EnvironmentProblemError,
@@ -30,26 +31,26 @@ from tidewater.core.errors import (
     UsageError,
     ValidationConflictError,
 )
-from tidewater.core.fakes import ManualClock, NullMeter, SeededIds
 from tidewater.core.outcome import Outcome, OutcomeKind
+from tidewater.core.protocols import drive
 from tidewater.core.types import FileRef, OpKind, SnapshotChange
+from tidewater.core.units import DAY_MS
 from tidewater.engine.audit import active_file
 from tidewater.engine.config import EngineConfig
 from tidewater.engine.context import EngineContext
 from tidewater.engine.engine import start_run
-from tidewater.engine.run import drive
 from tidewater.iceberg import compat
 from tidewater.iceberg.catalog import PyIcebergCatalog
 from tidewater.iceberg.committer import Committer
 from tidewater.iceberg.datafile import write_data_file, write_position_delete_file
 from tidewater.iceberg.metadata import load_view
+from tidewater.meter.null import NullMeter
 from tidewater.store.local import LocalStore
 from tidewater.store.s3 import S3Store
 
 SCHEMA = Schema(NestedField(1, "k", LongType(), required=True), NestedField(2, "v", StringType(), required=False))
 SECRET = "do-not-leak-this-secret-0451"
 TABLE = "db.events"
-DAY_MS = 24 * 3_600_000
 
 
 @dataclass

@@ -5,9 +5,9 @@ own rule. A delete is only safe when the two agree: whenever the guard accepts t
 spellings, they compare equal exactly when the store maps them to the same object
 (security review H3, quality review M7).
 
-A spelling the guard refuses is filtered out with ``assume``, not skipped with a return: a
-guard that refused everything would then fail the filter health check of Hypothesis instead
-of passing every test without one assertion.
+The properties assert only on spellings the guard accepts and return on the others, so they
+say nothing about a guard that refuses everything. ``test_the_guard_accepts_a_known_share``
+counts the accepted spellings of a fixed set and fails when acceptance collapses.
 """
 
 from __future__ import annotations
@@ -16,15 +16,16 @@ import os
 from pathlib import Path
 
 import pytest
-from hypothesis import assume, given, settings
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from tidewater.core.deterministic import ManualClock
 from tidewater.core.errors import PathSafetyError, PermanentStoreError
-from tidewater.core.fakes import InMemoryStore, ManualClock
 from tidewater.iceberg.paths import PathGuard
 from tidewater.store.decorators import VirtualClockStore
 from tidewater.store.local import LocalStore, local_fs_path, object_fs_path
 from tidewater.store.location import parse_location, same_object_key
+from tidewater.store.memory import InMemoryStore
 from tidewater.store.s3 import split_s3_location
 
 _NAMES = st.sampled_from(
@@ -43,13 +44,39 @@ def accepted(guard: PathGuard, location: str) -> str | None:
         return None
 
 
+_LOCAL_ROOTS = ("/w/t", "file:/w/t", "file:///w/t", "file://localhost/w/t", "FILE:///w//t", "/w//t/")
+_S3_ROOTS = ("s3://b/w/t", "s3a://b/w/t", "s3n://b/w/t", "S3://b/w/t", "s3://b/w/t/", "s3://b//w/t")
+_PLAIN_TAILS = ("a", "b", "data", "x.parquet", "a b", "A", "é", "c%41")
+
+
+_REFUSED_TAILS = ("..", ".", "", "%2e%2e", "%2F", "a\n")
+
+
+@pytest.mark.parametrize(
+    ("table", "roots", "taken_of_96"),
+    [("file:///w/t", _LOCAL_ROOTS, 96), ("s3://b/w/t", _S3_ROOTS, 80)],
+)
+def test_the_guard_accepts_a_known_share(table: str, roots: tuple[str, ...], taken_of_96: int) -> None:
+    """Every root spelling with every one- and two-segment tail of plain names. The local
+    guard takes all of them; the S3 guard refuses the 16 with an uppercase scheme. A tail
+    with a relative, empty, encoded or control segment is refused under every root."""
+    guard = PathGuard(table)
+    tails = [*_PLAIN_TAILS, *(f"data/{name}" for name in _PLAIN_TAILS)]
+    spellings = [f"{root}/{tail}" for root in roots for tail in tails]
+    assert len(spellings) == 96
+    assert sum(1 for spelling in spellings if accepted(guard, spelling) is not None) == taken_of_96
+    refused = [f"{root}/{tail}" for root in roots for tail in _REFUSED_TAILS]
+    assert [spelling for spelling in refused if accepted(guard, spelling) is not None] == []
+
+
 @given(first=st.tuples(_LOCAL_FORMS, _TAILS), second=st.tuples(_LOCAL_FORMS, _TAILS))
 @settings(max_examples=400, deadline=None)
 def test_guard_and_local_store_agree_on_which_spellings_are_one_file(first: _Spelling, second: _Spelling) -> None:
     guard = PathGuard("file:///w/t")
     one, two = (f"{root}/{tail}" for root, tail in (first, second))
     checked_one, checked_two = accepted(guard, one), accepted(guard, two)
-    assume(checked_one is not None and checked_two is not None)
+    if checked_one is None or checked_two is None:
+        return
     # What the guard accepts, the store takes as an object, without rewriting it.
     file_one, file_two = object_fs_path(one), object_fs_path(two)
     assert os.path.normpath(file_one) == file_one
@@ -64,7 +91,8 @@ def test_guard_and_virtual_clock_store_agree_on_which_spellings_are_one_object(
     guard = PathGuard("file:///w/t")
     one, two = (f"{root}/{tail}" for root, tail in (first, second))
     checked_one, checked_two = accepted(guard, one), accepted(guard, two)
-    assume(checked_one is not None and checked_two is not None)
+    if checked_one is None or checked_two is None:
+        return
     assert (checked_one == checked_two) == (same_object_key(one) == same_object_key(two))
     assert (checked_one == checked_two) == (local_fs_path(one) == local_fs_path(two))
 
@@ -75,10 +103,12 @@ def test_guard_and_s3_store_agree_on_which_spellings_are_one_key(first: _Spellin
     guard = PathGuard("s3://b/w/t")
     one, two = (f"{root}/{tail}" for root, tail in (first, second))
     checked_one, checked_two = accepted(guard, one), accepted(guard, two)
-    assume(checked_one is not None and checked_two is not None)
-    # The store refuses an uppercase scheme: nothing is mapped, so there is nothing to compare.
-    assume(not one.startswith("S3:") and not two.startswith("S3:"))
-    key_one, key_two = split_s3_location(one)[1:], split_s3_location(two)[1:]
+    if checked_one is None or checked_two is None:
+        return
+    try:
+        key_one, key_two = split_s3_location(one)[1:], split_s3_location(two)[1:]
+    except PermanentStoreError:
+        return  # the store refuses the spelling (an uppercase scheme): nothing is mapped
     assert (checked_one == checked_two) == (key_one == key_two)
     assert same_object_key(one) == checked_one
 
@@ -86,10 +116,10 @@ def test_guard_and_s3_store_agree_on_which_spellings_are_one_key(first: _Spellin
 @given(tail=_TAILS)
 @settings(max_examples=200, deadline=None)
 def test_what_the_guard_accepts_never_ends_in_a_slash_or_holds_a_relative_segment(tail: str) -> None:
-    spellings = [accepted(PathGuard(table), f"{table}/{tail}") for table in ("file:///w/t", "s3://b/w/t")]
-    kept = [checked for checked in spellings if checked is not None]
-    assume(kept)
-    for checked in kept:
+    for table in ("file:///w/t", "s3://b/w/t"):
+        checked = accepted(PathGuard(table), f"{table}/{tail}")
+        if checked is None:
+            continue
         segments = parse_location(checked).path.split("/")
         assert segments[-1] != ""
         assert ".." not in segments
