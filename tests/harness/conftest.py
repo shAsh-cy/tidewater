@@ -17,6 +17,13 @@ Runner = Callable[..., RunResult]
 WorldMaker = Callable[..., World]
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers",
+        "date_shift: the model-tier smoke set at two frozen dates; in make check, not in the fast gate",
+    )
+
+
 @pytest.fixture(scope="session")
 def duckdb_reader() -> Iterator[DuckDBReader]:
     """One DuckDB connection for the whole session: opening one costs about half a second."""

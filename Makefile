@@ -9,7 +9,7 @@ MACHINE ?= 20
 SOAK_SECONDS ?= 600
 SOAK_STEPS ?= 20000
 
-.PHONY: setup hooks types fmt lint typecheck test-py test-web dup check-fast harness-smoke mutants-quick \
+.PHONY: setup hooks types fmt lint typecheck test-py test-web dup check-fast date-shift harness-smoke mutants-quick \
         engine-smoke e2e evidence-budget check mutants-full engines bench screenshots report linkcheck full demo clean \
         test-engine test-slow engine-required soak
 
@@ -35,6 +35,7 @@ lint:
 	$(UV) run lint-imports
 	$(UV) run python tools/check_text.py
 	$(UV) run python tools/check_private_imports.py
+	$(UV) run python tools/check_determinism.py
 	cd web && $(NPM) run gen && $(NPM) run lint
 
 typecheck:
@@ -87,7 +88,10 @@ e2e:
 evidence-budget:
 	$(UV) run python tools/evidence_budget.py
 
-check: check-fast harness-smoke mutants-quick engine-smoke e2e evidence-budget
+date-shift:
+	$(UV) run pytest -m date_shift --no-cov
+
+check: check-fast date-shift harness-smoke mutants-quick engine-smoke e2e evidence-budget
 	@echo "check: ok"
 
 mutants-full:

@@ -1,0 +1,6 @@
+# References to the wall clock and to operating-system randomness that tools/check_determinism.py
+# accepts. One per line: <path>::<name>  # <reason>. An entry that matches nothing fails the check.
+
+src/tidewater/store/clock.py::time.time_ns  # SystemClock is the real clock; it is injected at the command line and in the engine tier, never in the model tier
+src/tidewater/store/clock.py::uuid.uuid4  # SystemIds is the real id source; injected at the command line and in the engine tier, never in the model tier
+src/tidewater/store/clock.py::random.SystemRandom  # retry jitter of SystemIds; the model tier draws jitter from SeededIds
