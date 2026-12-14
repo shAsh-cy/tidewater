@@ -54,3 +54,10 @@ Files written by the default path come from the same low-level writer the engine
 so a bug in `tidewater.iceberg.datafile` could hide from the default path. The PyIceberg
 append path and the two external readers are the guard against that. When the adapters
 package lands, its readers replace the two in `harness/readers.py`.
+
+## Update: the PyIceberg append path is deterministic too
+
+The snapshot id, the file names and the snapshot time of an append through PyIceberg are
+now drawn from the writer's `IdSource` and the world's clock (ADR 0090). What this record
+says above about lost determinism of names no longer holds; the path stays opt-in because
+it is a second implementation of a writer, not because of its names.

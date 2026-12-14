@@ -217,13 +217,16 @@ def _relax_sqlite(connection: Any, _record: Any) -> None:
     cursor.close()
 
 
-def open_catalog(root: Path, store: ObjectStore) -> SqlCatalog:
-    """A SqlCatalog on SQLite under ``root`` whose table I/O goes through ``store``."""
+def open_catalog(root: Path, store: ObjectStore, clock: Clock, ids: IdSource) -> SqlCatalog:
+    """A SqlCatalog on SQLite under ``root`` whose table I/O goes through ``store`` and whose
+    times, table UUIDs and metadata file names come from ``clock`` and ``ids``, whoever commits."""
     catalog = compat.sql_catalog(
         "harness",
         f"sqlite:///{root}/catalog.db",
         f"file://{root}/warehouse",
         store,
+        clock,
+        ids,
         init_catalog_tables="false",
     )
     sqlalchemy.event.listen(catalog.engine, "connect", _relax_sqlite)
@@ -320,7 +323,9 @@ class World:
         self._base: ObjectStore = VirtualClockStore(LocalStore(), self.clock)
         self.store: ObjectStore = JournalStore(self._base, self.journal, "harness", self.clock)
         root.mkdir(parents=True, exist_ok=True)
-        self._raw_catalog: Any = open_catalog(root, self.store)
+        self._raw_catalog: Any = open_catalog(
+            root, self.store, self.clock, SeededIds(derive_seed(self.config.seed, "catalog"))
+        )
         self._raw_catalog.create_namespace("db")
         self._raw_catalog.create_table(
             TABLE, table_schema(), partition_spec=partition_spec(), properties=dict(TABLE_PROPERTIES)

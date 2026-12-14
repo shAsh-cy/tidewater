@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import io
 import itertools
+import uuid
 import zlib
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -32,8 +33,10 @@ import pyarrow.parquet as pq
 from pyiceberg.avro.codecs import AvroCompressionCodec
 from pyiceberg.avro.file import AvroFile, AvroOutputFile
 from pyiceberg.catalog.sql import SqlCatalog
+from pyiceberg.exceptions import TableAlreadyExistsError
 from pyiceberg.io import PY_IO_IMPL, OutputFile
 from pyiceberg.io.pyarrow import (
+    _dataframe_to_data_files,
     compute_statistics_plan,
     data_file_statistics_from_parquet_metadata,
     parquet_path_to_id_mapping,
@@ -59,19 +62,27 @@ from pyiceberg.manifest import (
 )
 from pyiceberg.partitioning import UNPARTITIONED_PARTITION_SPEC, PartitionSpec
 from pyiceberg.schema import Schema
+from pyiceberg.table import CreateTableTransaction, StagedTable, Table
 from pyiceberg.table.deletion_vector import DeletionVector, _extract_vector_payload
+from pyiceberg.table.locations import load_location_provider
 from pyiceberg.table.metadata import TableMetadata, new_table_metadata
+from pyiceberg.table.refs import MAIN_BRANCH
 from pyiceberg.table.snapshots import Operation, Snapshot, Summary
-from pyiceberg.table.sorting import UNSORTED_SORT_ORDER
-from pyiceberg.table.update import AddSnapshotUpdate, update_table_metadata
+from pyiceberg.table.sorting import UNSORTED_SORT_ORDER, SortOrder
+from pyiceberg.table.update import (
+    AddSnapshotUpdate,
+    TableRequirement,
+    TableUpdate,
+    update_table_metadata,
+)
 from pyiceberg.transforms import VoidTransform
-from pyiceberg.typedef import Properties, Record, TableVersion
+from pyiceberg.typedef import EMPTY_DICT, Identifier, Properties, Record, TableVersion
 from pyiceberg.types import LongType, NestedField, StringType, StructType
 from pyroaring import BitMap
 
 from tidewater.core.errors import EnvironmentProblemError, RefusedError, UntrustedMetadataError, UsageError
-from tidewater.core.fakes import InMemoryStore
-from tidewater.core.protocols import ObjectStore
+from tidewater.core.fakes import InMemoryStore, ManualClock, SeededIds
+from tidewater.core.protocols import Clock, IdSource, ObjectStore
 from tidewater.core.types import FileContent, FileMetrics, FileRef
 from tidewater.store.fileio import BytesInputFile, StoreFileIO
 
@@ -456,13 +467,143 @@ def store_io_properties(store: ObjectStore) -> dict[str, Any]:
     }
 
 
-def sql_catalog(name: str, uri: str, warehouse: str, store: ObjectStore, **properties: str) -> SqlCatalog:
+def _snapshot_stamped_by(update: TableUpdate, base: TableMetadata | None, now_ms: int) -> TableUpdate:
+    """Give a snapshot that was built without a time (PyIceberg then takes the wall clock)
+    the time ``now_ms``, kept later than its parent's as the project's own committer does."""
+    if not isinstance(update, AddSnapshotUpdate) or "timestamp_ms" in update.snapshot.model_fields_set:
+        return update
+    parent_id = update.snapshot.parent_snapshot_id
+    parent = base.snapshot_by_id(parent_id) if base is not None and parent_id is not None else None
+    stamp = now_ms if parent is None else max(now_ms, parent.timestamp_ms + 1)
+    return AddSnapshotUpdate(snapshot=update.snapshot.model_copy(update={"timestamp_ms": stamp}))
+
+
+def _without_wall_clock(
+    staged: TableMetadata, base: TableMetadata | None, updates: Sequence[TableUpdate], now_ms: int
+) -> TableMetadata:
+    """Replace the times PyIceberg read from the wall clock while it applied ``updates``:
+    ``last-updated-ms`` and the snapshot log entry of a commit that added no snapshot."""
+    given = {update.snapshot.timestamp_ms for update in updates if isinstance(update, AddSnapshotUpdate)}
+    if base is not None and staged == base:
+        return staged
+    if staged.last_updated_ms in given:
+        return staged
+    stamp = now_ms if base is None else max(now_ms, base.last_updated_ms)
+    kept = len(base.snapshot_log) if base is not None else 0
+    log = [
+        entry if index < kept or entry.timestamp_ms in given else entry.model_copy(update={"timestamp_ms": stamp})
+        for index, entry in enumerate(staged.snapshot_log)
+    ]
+    return staged.model_copy(update={"last_updated_ms": stamp, "snapshot_log": log})
+
+
+class _InjectedSqlCatalog(SqlCatalog):
+    """A SqlCatalog that takes from ``clock`` and ``ids`` what PyIceberg would otherwise take
+    from the wall clock and from ``uuid4`` when it creates a table or commits.
+
+    Times: a snapshot built by PyIceberg's own snapshot producer, the ``last-updated-ms`` of
+    a commit that adds no snapshot (and of a new table), and the snapshot log entry of a
+    change of ``main`` that adds no snapshot. Identity: the UUID of a new table and the name
+    of every metadata file. The snapshot id and the file names of PyIceberg's own snapshot
+    producer are chosen before the catalog is called; ``pyiceberg_fast_append`` injects those.
+    """
+
+    clock: Clock | None = None
+    ids: IdSource | None = None
+
+    def create_table(
+        self,
+        identifier: str | Identifier,
+        schema: Schema | pa.Schema,
+        location: str | None = None,
+        partition_spec: PartitionSpec = UNPARTITIONED_PARTITION_SPEC,
+        sort_order: SortOrder = UNSORTED_SORT_ORDER,
+        properties: Properties = EMPTY_DICT,
+    ) -> Table:
+        if self.clock is None and self.ids is None:
+            return super().create_table(identifier, schema, location, partition_spec, sort_order, properties)
+        # The plain method writes the first metadata file itself, under a name and with a UUID
+        # and a time of its own. A create transaction goes through the commit below instead.
+        if self.table_exists(identifier):
+            raise TableAlreadyExistsError(f"Table {identifier} already exists")
+        staged = self._create_staged_table(identifier, schema, location, partition_spec, sort_order, properties)
+        if self.ids is not None:
+            staged.metadata = staged.metadata.model_copy(update={"table_uuid": uuid.UUID(self.ids.uuid())})
+        return CreateTableTransaction(staged).commit_transaction()
+
+    def _update_and_stage_table(
+        self,
+        current_table: Table | None,
+        table_identifier: Identifier,
+        requirements: tuple[TableRequirement, ...],
+        updates: tuple[TableUpdate, ...],
+    ) -> StagedTable:
+        base = current_table.metadata if current_table is not None else None
+        now_ms = self.clock.now_ms() if self.clock is not None else None
+        if now_ms is not None:
+            updates = tuple(_snapshot_stamped_by(update, base, now_ms) for update in updates)
+        staged = super()._update_and_stage_table(current_table, table_identifier, requirements, updates)
+        if now_ms is not None:
+            staged.metadata = _without_wall_clock(staged.metadata, base, updates, now_ms)
+        if self.ids is not None and (base is None or staged.metadata != base):
+            version = self._parse_metadata_version(current_table.metadata_location) + 1 if current_table else 0
+            provider = load_location_provider(staged.metadata.location, staged.metadata.properties)
+            name = f"{version:05d}-{self.ids.uuid()}.metadata.json"
+            staged.metadata_location = provider.new_metadata_location(name)
+        return staged
+
+
+def sql_catalog(
+    name: str,
+    uri: str,
+    warehouse: str,
+    store: ObjectStore,
+    clock: Clock | None = None,
+    ids: IdSource | None = None,
+    **properties: str,
+) -> SqlCatalog:
     """A SqlCatalog whose metadata, manifest and data file I/O goes through ``store``.
 
-    The SQL database itself (``uri``) is opened directly by SQLAlchemy.
+    The SQL database itself (``uri``) is opened directly by SQLAlchemy. With ``clock``, every
+    time PyIceberg would take from the wall clock when it commits comes from that clock; with
+    ``ids``, so do the table UUID and the metadata file names it would draw with ``uuid4``.
     """
     merged: dict[str, Any] = {**properties, "uri": uri, "warehouse": warehouse, **store_io_properties(store)}
-    return SqlCatalog(name, **merged)
+    catalog = _InjectedSqlCatalog(name, **merged)
+    catalog.clock = clock
+    catalog.ids = ids
+    return catalog
+
+
+def pyiceberg_fast_append(
+    table: Table,
+    *,
+    snapshot_id: int,
+    commit_uuid: str,
+    rows: pa.Table | None = None,
+    data_files: Sequence[DataFile] = (),
+    properties: Mapping[str, str],
+    branch: str = MAIN_BRANCH,
+) -> None:
+    """Append through PyIceberg's own snapshot producer with a chosen snapshot id and a
+    chosen UUID for its manifest, manifest list and data file names.
+
+    ``rows`` are written as data files by PyIceberg's writer; ``data_files`` are added as
+    they are, their paths unopened. The time of the snapshot is the catalog's concern.
+    """
+    chosen = uuid.UUID(commit_uuid)
+    transaction = table.transaction()
+    with transaction.update_snapshot(snapshot_properties=dict(properties), branch=branch).fast_append() as producer:
+        producer.commit_uuid = chosen
+        producer._snapshot_id = snapshot_id
+        written: Iterable[DataFile] = ()
+        if rows is not None and rows.num_rows > 0:
+            written = _dataframe_to_data_files(
+                table_metadata=transaction.table_metadata, df=rows, io=table.io, write_uuid=chosen
+            )
+        for data_file in (*written, *data_files):
+            producer.append_data_file(data_file)
+    transaction.commit_transaction()
 
 
 # --- arrow, parquet, deletion vectors ----------------------------------------------------
@@ -651,6 +792,41 @@ def _probe_catalog() -> str:
     return "SqlCatalog reads and writes table files through the object store"
 
 
+def _probe_injected_catalog_run() -> list[object]:
+    """Create a table, append through PyIceberg's producer, tag: everything PyIceberg would
+    stamp or draw, as it ends up in the catalog."""
+    clock, ids = ManualClock(start_ms=5_000), SeededIds(7)
+    store = InMemoryStore()
+    catalog = sql_catalog("probe-injected", "sqlite:///:memory:", "mem://probe/warehouse", store, clock, ids)
+    catalog.create_namespace("probe")
+    table = catalog.create_table("probe.t", _PROBE_SCHEMA, properties={"format-version": "2"})
+    seen: list[object] = [table.metadata.last_updated_ms, str(table.metadata.table_uuid), table.metadata_location]
+    clock.advance(1_000)
+    rows = pa.table({"k": [1], "v": ["a"]}, schema=arrow_schema(table.schema()))
+    pyiceberg_fast_append(table, snapshot_id=ids.snapshot_id(), commit_uuid=ids.uuid(), rows=rows, properties={})
+    appended = catalog.load_table("probe.t")
+    snapshot = appended.metadata.snapshots[-1]
+    seen += [snapshot.snapshot_id, snapshot.timestamp_ms, appended.metadata.last_updated_ms]
+    clock.advance(1_000)
+    appended.manage_snapshots().create_tag(snapshot.snapshot_id, "probe").commit()
+    tagged = catalog.load_table("probe.t")
+    seen += [tagged.metadata.last_updated_ms, tagged.metadata_location]
+    return [*seen, sorted(info.path for info in store.list("mem://probe/"))]
+
+
+def _probe_injected_catalog() -> str:
+    untimed: dict[str, Any] = {"snapshot-id": 1, "manifest-list": f"{_PROBE_ROOT}/metadata/snap.avro"}
+    if "timestamp_ms" in Snapshot(**untimed).model_fields_set:
+        raise EnvironmentProblemError("a snapshot built without a time reports the time as given")
+    first, second = _probe_injected_catalog_run(), _probe_injected_catalog_run()
+    if first != second:
+        raise EnvironmentProblemError(f"two runs through an injected catalog differ: {first} and {second}")
+    times = [first[0], first[4], first[5], first[6]]
+    if times != [5_000, 6_000, 6_000, 7_000]:
+        raise EnvironmentProblemError(f"times written through an injected catalog: {times}")
+    return "an injected SqlCatalog takes times, ids, UUIDs and file names from the clock and the id source"
+
+
 def _probe_deletion_vector() -> str:
     wanted = [0, 5, 70_000, (3 << 32) + 9]
     decoded = deletion_vector_positions(encode_deletion_vector(wanted)).to_pylist()
@@ -677,6 +853,7 @@ _PROBES: tuple[tuple[str, Callable[[], str]], ...] = (
     ("manifest-list-writer", _probe_manifest_list),
     ("snapshot-construction", _probe_snapshot),
     ("store-backed-catalog", _probe_catalog),
+    ("injected-catalog", _probe_injected_catalog),
     ("deletion-vector-reader", _probe_deletion_vector),
     ("parquet-statistics", _probe_parquet_metrics),
 )

@@ -21,6 +21,7 @@ def test_every_probe_passes_on_the_pinned_pyiceberg() -> None:
         "manifest-list-writer",
         "snapshot-construction",
         "store-backed-catalog",
+        "injected-catalog",
         "deletion-vector-reader",
         "parquet-statistics",
     ]

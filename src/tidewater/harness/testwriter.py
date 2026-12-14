@@ -64,6 +64,7 @@ class HarnessWriter:
         self.name = name
         self._catalog = catalog
         self._store = store
+        self._ids = ids
         self._committer = Committer(catalog, store, clock, ids, meter)
         self._manifests = ManifestStore(store)
         self._scan = ReferenceScan(store)
@@ -122,7 +123,8 @@ class HarnessWriter:
         """Commit a snapshot on ``branch`` that names ``ref`` exactly as it is spelled.
 
         The project's own committer refuses misleading spellings, so the snapshot is built with
-        PyIceberg's snapshot producer, which writes the path it is given and opens no file.
+        PyIceberg's snapshot producer, which writes the path it is given and opens no file. Its
+        snapshot id and file names are drawn from the writer's id source.
         """
         op_id = self._next_op()
         target = self._catalog.pyiceberg_table(table)
@@ -135,21 +137,30 @@ class HarnessWriter:
             file_size_in_bytes=ref.size_bytes,
         )
         data_file.spec_id = ref.spec_id
-        transaction = target.transaction()
-        with transaction.update_snapshot(
-            snapshot_properties={OP_ID_PROPERTY: op_id}, branch=branch
-        ).fast_append() as add:
-            add.append_data_file(data_file)
-        transaction.commit_transaction()
+        compat.pyiceberg_fast_append(
+            target,
+            snapshot_id=self._ids.snapshot_id(),
+            commit_uuid=self._ids.uuid(),
+            data_files=[data_file],
+            properties={OP_ID_PROPERTY: op_id},
+            branch=branch,
+        )
         snapshot_id = find_op_snapshot(self._catalog.load(table), op_id)
         return WriteResult(committed=snapshot_id is not None, snapshot_id=snapshot_id)
 
     def append_pyiceberg(self, table: str, rows: pa.Table) -> WriteResult:
-        """Append through PyIceberg's own writer. File names and the snapshot id are PyIceberg's."""
+        """Append through PyIceberg's own writer and snapshot producer. The snapshot id and the
+        UUID in the file names are drawn from the writer's id source."""
         op_id = self._next_op()
         target = self._catalog.pyiceberg_table(table)
         arrow_rows = canonicalize(rows).cast(compat.arrow_schema(target.schema()))
-        target.append(arrow_rows, snapshot_properties={OP_ID_PROPERTY: op_id})
+        compat.pyiceberg_fast_append(
+            target,
+            snapshot_id=self._ids.snapshot_id(),
+            commit_uuid=self._ids.uuid(),
+            rows=arrow_rows,
+            properties={OP_ID_PROPERTY: op_id},
+        )
         snapshot_id = find_op_snapshot(self._catalog.load(table), op_id)
         return WriteResult(committed=snapshot_id is not None, snapshot_id=snapshot_id)
 

@@ -89,7 +89,7 @@ class Env:
         self.store: ObjectStore = CountingStore(VirtualClockStore(self.inner, self.clock), self.meter)
         self.root.mkdir(parents=True, exist_ok=True)
         self.raw_catalog: SqlCatalog = compat.sql_catalog(
-            "test", f"sqlite:///{self.root}/catalog.db", f"file://{self.root}/warehouse", self.store
+            "test", f"sqlite:///{self.root}/catalog.db", f"file://{self.root}/warehouse", self.store, self.clock
         )
         self.raw_catalog.create_namespace("db")
         self.catalog = PyIcebergCatalog(self.raw_catalog, self.store)
