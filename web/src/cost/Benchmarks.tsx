@@ -78,7 +78,10 @@ const ENGINE_COLUMNS: readonly Column<EngineComparison>[] = [
       ) : e.status === "ran" ? (
         <Badge tone="good">ran</Badge>
       ) : (
-        `${e.status.replace("_", " ")}: ${e.reason ?? "no reason recorded"}`
+        <>
+          <Badge tone={e.status === "failed" ? "critical" : "neutral"}>{e.status.replace("_", " ")}</Badge>:{" "}
+          {e.reason ?? "no reason recorded"}
+        </>
       ),
   },
   { key: "wall", header: "Wall time (min to max)", numeric: true, cell: (e) => stat(e.wall_s, "s") },

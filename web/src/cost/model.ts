@@ -1,7 +1,7 @@
 // Client-side cost arithmetic: request dollars and the what-if payback model.
 // The model is stated in the view next to its result and in docs/adr/0061-web-what-if-model.md.
 import type { Benchmarks, Cost, CostOperation, PriceTable, Requests } from "../generated/report";
-import { formatCount, formatDuration, formatFixed, MIB, MS_PER_DAY, ordinal, plural } from "../format/format";
+import { formatCount, formatDuration, formatFixed, MIB, MS_PER_DAY, plural } from "../format/format";
 import type { CostMeasure } from "../state/store";
 
 export const TARGET_SIZES_MB: readonly number[] = [8, 16, 32, 64, 128, 256, 512, 1024];
@@ -129,17 +129,16 @@ export function fullReads(reads: number): string {
 
 /**
  * The payback headline. The read count and the time are one quantity in two units: the time is
- * the exact read count times the interval between reads. The first whole read that covers the
- * cost is named beside it when the break-even falls between two reads.
+ * the exact read count times the interval between reads, which is the point where the lines of
+ * the chart cross. No whole read is named beside it: a read named there would come later than
+ * the time the sentence gives.
  */
 export function paybackHeadline(result: WhatIf, readsPerDay: number): string {
   if (result.paybackReads === null) return "never: this target does not reduce the file count";
   const reads = result.paybackReads;
-  const whole = Math.round(reads * 100) % 100 === 0;
-  const completes = whole ? "" : ` (the ${ordinal(Math.ceil(reads))} read completes it)`;
   const time = formatDuration(reads * readIntervalMs(readsPerDay));
   const rate = `${formatCount(readsPerDay)} ${readsPerDay === 1 ? "read" : "reads"} per day`;
-  return `after ${fullReads(reads)}${completes}, which is ${time} at ${rate}`;
+  return `after ${fullReads(reads)}, which is ${time} at ${rate}`;
 }
 
 export interface Curve {

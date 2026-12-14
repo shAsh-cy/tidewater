@@ -12,6 +12,10 @@ import { DESKTOP, PHONE, routePublished, WIDE } from "./support";
 // look at work in progress that must not replace the reviewed set.
 const outDir =
   process.env.TIDEWATER_SCREENSHOT_DIR ?? fileURLToPath(new URL("../../docs/screenshots/", import.meta.url));
+// A capture is a picture, not a check: one that fails on a loaded machine is taken again, so that a
+// passing hour does not leave a hole in the set. A state that cannot be reached still fails.
+test.describe.configure({ retries: 2 });
+
 const VIEWPORTS = [WIDE, DESKTOP, PHONE] as const;
 const THEMES = ["light", "dark"] as const;
 const REDUCED_MOTION_SHOTS: readonly string[] = [

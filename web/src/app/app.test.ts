@@ -129,9 +129,11 @@ describe("Controller.start", () => {
     const { evidence } = store.getSnapshot();
     expect(evidence.summary).toEqual({ status: "missing", path: "summary.json" });
     expect(evidence.cost).toEqual({ status: "missing", path: "cost.json" });
+    // Both names were asked for. The one reported is the name the harness writes, which is the
+    // name the error state and the strip give for the same file.
     expect(evidence.scenarios["fragment-and-heal"]).toEqual({
       status: "missing",
-      path: "scenarios/fragment-and-heal.json",
+      path: "scenarios/tidewater-fragment-and-heal.json",
     });
   });
 

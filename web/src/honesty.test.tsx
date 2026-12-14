@@ -23,7 +23,7 @@ import type {
   TidewaterDocument,
 } from "./generated/report";
 import { initialState, type AppState, type ViewId } from "./state/store";
-import { bundle as sampleBundle, makeHarness, renderApp, validators } from "./testing/harness";
+import { bundle as sampleBundle, makeHarness, renderApp, validators, type Reply } from "./testing/harness";
 
 // The documents: the published evidence file by file, the published bundle, the sample files, the sample bundle.
 
@@ -673,6 +673,122 @@ describe.each(BUNDLES)("evidence strip of the %s", (_, docs) => {
           : formatDecimal(metric.value);
       expect(value.startsWith(`${expected} `), `${label}: ${value}`).toBe(true);
     }
+  });
+});
+
+// The table-health tile of the strip, in every state a scenario can be in. The tile never shows a
+// number without the scenario it was computed from, and never names a file the number did not
+// come from.
+
+const HEALTH_FILE = "scenarios/tidewater-fragment-and-heal.json";
+
+async function fetched(overrides: Readonly<Record<string, Reply>>) {
+  const harness = makeHarness(overrides, { reducedMotion: true });
+  const rendered = renderApp(harness);
+  await act(() => harness.controller.start());
+  return { ...harness, container: rendered.container };
+}
+
+function healthTile(container: HTMLElement): Element {
+  const tile = [...container.querySelectorAll(".strip__tile")].find((t) =>
+    t.textContent.includes("Table health, last frame"),
+  );
+  if (!tile) throw new Error("the strip has no table-health tile");
+  return tile;
+}
+
+function checkHealthTile(tile: Element, scenario: Scenario, source: string): void {
+  const last = scenario.frames.at(-1);
+  if (!last) throw new Error("no frames");
+  const share = wellSized(last, scenario.target_file_size_bytes);
+  expect(text(tile, ".tw-gauge__value")).toBe(share === null ? "n/a" : formatPercent(share));
+  // The tile names the scenario the number was computed from, by the name the document gives itself.
+  expect(text(tile, "[role=tooltip]")).toContain(`In the last frame of the ${scenario.name} time-lapse, `);
+  expect(text(tile, ".strip__source")).toBe(source);
+}
+
+describe("table-health tile of the strip, state by state", () => {
+  const sample = readDocument("src/fixtures/scenarios/fragment-and-heal.json", "scenario");
+  const other = readDocument("src/fixtures/scenarios/append-only.json", "scenario");
+
+  it("states the scenario it read and links the file the number came from", async () => {
+    const { container } = await fetched({});
+    const tile = healthTile(container);
+    checkHealthTile(tile, sample, "source: fragment-and-heal.json");
+    expect(tile.querySelector("a")?.getAttribute("href")).toBe("/evidence/scenarios/fragment-and-heal.json");
+  });
+
+  it("follows the document when a file holds another scenario than its name says", async () => {
+    // The file is the one the harness would write for fragment-and-heal, and it holds append-only.
+    const { container } = await fetched({ [HEALTH_FILE]: JSON.stringify(other) });
+    const tile = healthTile(container);
+    // The number and the scenario named are those of the document; the file is the one it was read from.
+    checkHealthTile(tile, other, "source: tidewater-fragment-and-heal.json");
+    expect(tile.querySelector("a")?.getAttribute("href")).toBe(`/evidence/${HEALTH_FILE}`);
+    expect(container.querySelector(".hero h2")?.textContent).toBe(other.title);
+  });
+
+  it("shows no number and no file while the scenario loads, is missing, or cannot be read", async () => {
+    const states: readonly (readonly [string, Reply, string, string])[] = [
+      ["loading", "hang", "loading", "source not read yet"],
+      ["missing", "missing", "unavailable", "no scenario to read"],
+      ["unreadable", "{ not a report", "unavailable", "no scenario to read"],
+    ];
+    for (const [state, reply, value, source] of states) {
+      const harness = makeHarness(
+        { [HEALTH_FILE]: reply, "scenarios/fragment-and-heal.json": reply },
+        { reducedMotion: true },
+      );
+      const { container, unmount } = renderApp(harness);
+      void harness.controller.start();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      const tile = healthTile(container);
+      expect(text(tile, ".strip__value"), state).toBe(value);
+      expect(text(tile, ".strip__source"), state).toBe(source);
+      expect(tile.textContent, state).not.toMatch(/\d/);
+      expect(tile.querySelector("a"), state).toBeNull();
+      unmount();
+    }
+  });
+
+  it("names a report the user opened as the source, and links no published file", async () => {
+    const harness = makeHarness({}, { reducedMotion: true });
+    const { container } = renderApp(harness);
+    await act(() => harness.controller.start());
+    const open = (name: string, doc: TidewaterDocument) =>
+      act(() =>
+        harness.controller.openFile({ name, size: 1, text: () => Promise.resolve(JSON.stringify(doc)) }),
+      );
+    const report = sampleBundle();
+    const scenario = report.scenarios?.[0];
+    if (!scenario) throw new Error("the sample bundle has no scenario");
+    await open("my-report.json", report);
+    expect(text(container, ".strip__title")).toContain("Your report");
+    const tile = healthTile(container);
+    checkHealthTile(tile, scenario, `your report, ${scenario.name}`);
+    expect(tile.querySelector("a")).toBeNull();
+    // A report that is one scenario has no summary, so the strip shows no tile and no number at all.
+    await open("append-only.json", other);
+    expect(container.querySelectorAll(".strip__tile")).toHaveLength(0);
+    expect(text(container, ".strip")).not.toMatch(/\d/);
+    // Back on the published evidence the tile is that of the published scenario again.
+    act(() => {
+      harness.controller.backToEvidence();
+    });
+    checkHealthTile(healthTile(container), sample, "source: fragment-and-heal.json");
+  });
+
+  it("follows the scenario the picker selects", async () => {
+    const harness = makeHarness({}, { reducedMotion: true });
+    const { container } = renderApp(harness);
+    await act(() => harness.controller.start());
+    await act(async () => {
+      harness.controller.selectScenario("append-only");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    checkHealthTile(healthTile(container), other, "source: append-only.json");
   });
 });
 

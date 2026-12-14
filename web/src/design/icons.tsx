@@ -14,7 +14,9 @@ export type IconName =
   | "file"
   | "back"
   | "info"
-  | "partial";
+  | "partial"
+  | "observed"
+  | "empty";
 
 const PATHS: Readonly<Record<IconName, string>> = {
   check: "M3 8.5l3.2 3.2L13 4.8",
@@ -31,6 +33,11 @@ const PATHS: Readonly<Record<IconName, string>> = {
   back: "M7 3L2 8l5 5M2 8h12",
   info: "M8 2a6 6 0 100 12A6 6 0 008 2zM8 7.2v4M8 4.8v.2",
   partial: "M8 2a6 6 0 100 12A6 6 0 008 2zM8 2v12M10.5 2.6v10.8M12.8 4.4v7.2",
+  // An eye: seen once, not shown again.
+  observed:
+    "M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8zM8 6.2a1.8 1.8 0 100 3.6 1.8 1.8 0 000-3.6z",
+  // A ring with nothing in it: runs that finished and had nothing to do.
+  empty: "M8 2a6 6 0 100 12A6 6 0 008 2z",
 };
 
 export function Icon({ name }: { name: IconName }) {

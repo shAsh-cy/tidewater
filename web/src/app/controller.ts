@@ -188,11 +188,14 @@ export class Controller {
     const file = encodeURIComponent(name);
     // The harness writes the time-lapse of its own engine as <engine>-<scenario>.json, so that
     // name is asked for first. The plain name is the fallback, for evidence put together by hand.
-    let resource = await this.#fetchDocument(`scenarios/${REFERENCE_ENGINE}-${file}.json`, "scenario");
+    const written = await this.#fetchDocument(`scenarios/${REFERENCE_ENGINE}-${file}.json`, "scenario");
+    let resource = written;
     if (resource.status === "missing") {
       resource = await this.#fetchDocument(`scenarios/${file}.json`, "scenario");
     }
-    this.store.update(actions.setScenario(name, resource));
+    // With neither file there, the page names the one the harness writes: one name for the
+    // time-lapse file in the empty state, the error state and the strip.
+    this.store.update(actions.setScenario(name, resource.status === "missing" ? written : resource));
   }
 
   async #loadPlaybackFor(ref: CellRef): Promise<void> {

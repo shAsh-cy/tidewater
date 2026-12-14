@@ -208,10 +208,10 @@ describe("payback headline", () => {
     },
   );
 
-  it("names the read that completes the payback only when it falls between two reads", () => {
+  it("states the payback as a read count and as the time of that same count, and names no later read", () => {
     const result = whatIf(baselineFrom(compact, cost.coefficients), 128, 100, cost.coefficients, r2);
     expect(paybackHeadline({ ...result, paybackReads: 1.04 }, 100)).toBe(
-      "after 1.04 full reads (the 2nd read completes it), which is 14 min 58 s at 100 reads per day",
+      "after 1.04 full reads, which is 14 min 58 s at 100 reads per day",
     );
     expect(paybackHeadline({ ...result, paybackReads: 2 }, 1)).toBe(
       "after 2 full reads, which is 2 d at 1 read per day",

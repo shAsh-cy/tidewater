@@ -92,7 +92,10 @@ and neighbors differ by at least 1.25:1.
 | Not run     | `neutral`          | circle with a dash       | not run, not exercised, notes                  |
 
 A status is never shown by color alone: the badge carries the icon and the label, and the
-statuses that share a tone (observed, not exercised) have their own icons. The contrast script
+statuses that share a tone have their own icons: an eye for observed, a circle with bars for not
+exercised. In the control searches, runs that had no work have an empty ring and an operation with
+no finished run has the circle with a dash; neither has the alert triangle, which is for findings.
+In the engine comparison "not run" has the neutral badge and "failed" the critical one. The contrast script
 checks all six pairs of the four colors for full color vision and under simulated deuteranopia and
 protanopia (Machado, Oliveira and Fernandes 2009, severity 1.0), as distance in OKLab times 100.
 The bound is 8 under simulation and 12 for full color vision.
@@ -382,9 +385,11 @@ in the strip, which has no legend beside it, the tooltip of the note states the 
 target size. The selectors `heroHealth` (the frame on screen, side panel) and `finalHealth`
 (the last frame, evidence strip) compute it from the scenario document; the strip tile links to
 that file. Nothing in the gauge moves. At 520 px and narrower the strip tile is short: the
-glass, the label and the value sit in the title row of the strip, because a row of its own
-pushed the first data of the cost view off the first screen of a phone. What the value is a
-share of, and the source, are then in the side panel of the time-lapse only.
+glass, the label and the value sit in the title row of the strip, and the file the value was read
+from is on a line of its own under them. A row of its own for the tile pushed the first data of
+the cost view off the first screen of a phone; the line for the file is paid for by rows that
+stand closer together. What the value is a share of is then in the side panel of the time-lapse
+only. The other rows of the strip give the whole name of their file at every width.
 
 **Tide timeline.** The frame slider keeps its native range input, so arrow keys still step
 through frames. Behind it: one tick per frame above the track; a longer, heavier mark below the
@@ -461,7 +466,7 @@ Fixed by the theme:
 | L5, dark legend swatches too close                                  | New size scale. In both themes each class is darker than the one before, neighbors differ by at least 1.25:1, and the contrast script checks it for the focused and the muted set.                                                 |
 | L6, dark skeleton bars barely visible                               | The skeleton is gone. Loading shows three wave lines in the muted text color, 4.5:1 or more on the panel in both themes.                                                                                                           |
 | L8, hatching on muted bands competes with the highlighted band      | The sediment grain is held to 1.35:1 against its fill on muted bands and 1.7:1 on the highlighted band.                                                                                                                            |
-| L24, missed row marked only by its pill                             | A missed row has a coral bar at its left edge.                                                                                                                                                                                     |
+| L24, missed row marked only by its pill                             | A missed row has a coral bar at its left edge: on the first cell of a table row, and on the card where rows are stacked. |
 
 Not fixed, with the reason:
 
@@ -475,7 +480,7 @@ Not fixed, with the reason:
 | L12, engine pill and narration disagree                             | Needs a second field in the scenario document (who wrote, who maintained). The schema is not owned by the web app.                                                                                                                 |
 | L13, semi-raw narration                                             | Narration wording. The data-honesty test pins what each sentence states, so a rewrite can now be checked, but it is a copy change.                                                                                                 |
 | L14, "2.02 x floor" gives no sign the target was missed             | A new statement on a tile, to be derived from `benchmarks.json` and tested. Not part of the theme.                                                                                                                                 |
-| L15, mobile strip omissions and ragged "unavailable" row            | On mobile, table health sits in the title row of the strip without its note and its source. The omitted clause and the two-line layout of an unavailable row are unchanged.                                                                                             |
+| L15, mobile strip omissions and ragged "unavailable" row            | On mobile, table health sits in the title row of the strip without its note; since review round 1 of the theme it names its source file there, and every row gives the whole file name. The omitted clause and the two-line layout of an unavailable row are unchanged. |
 | L16, strip shows final numbers while the body is loading            | Loading state of the strip per view, a data-flow change.                                                                                                                                                                           |
 | L17 to L19, matrix column fit, note wording, playback position      | Layout and wording of the matrix view. The theme changed its colors and icons only.                                                                                                                                                |
 | L20 and L21, cost table wrapping at 1366 and raw cost text          | Wording and column rules of the cost view.                                                                                                                                                                                         |

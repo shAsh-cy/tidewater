@@ -2284,7 +2284,8 @@ a.strip__source {
 
   /* A row of its own for table health would push the first data of a view off the first screen
      of a phone. So here it sits in the title row of the strip, short: the glass, the label and the
-     value. What the value is a share of, and the source, are in the panel of the time-lapse. */
+     value, and the file the value was read from on a line under them (see the end of this file).
+     What the value is a share of is in the panel of the time-lapse. */
   .strip .strip__tile--gauge {
     position: absolute;
     top: 6px;
@@ -2295,7 +2296,6 @@ a.strip__source {
     border: 0;
   }
 
-  .strip__tile--gauge > .strip__source,
   .strip__gauge .tw-gauge__note {
     display: none;
   }
@@ -2446,4 +2446,86 @@ a.strip__source {
 /* A missed injected bug is marked on the row as well as by its pill. */
 .tw-table tbody tr.teeth__row--missed > :first-child {
   box-shadow: inset 3px 0 0 var(--tw-critical);
+}
+
+/* A stacked card has its padding on the row, so there the bar is on the row too. On the first
+   cell it would lie over the first letter of the text. */
+@media (max-width: 760px) {
+  .tw-table tbody tr.teeth__row--missed > :first-child {
+    box-shadow: none;
+  }
+
+  .tw-table tbody tr.teeth__row--missed {
+    box-shadow: inset 3px 0 0 var(--tw-critical);
+  }
+}
+
+/* On a phone the bands are narrow, and a bracket of half their width reaches the "full width" text.
+   The text takes a line of its own under the bracket, so the two cannot cross. */
+@media (max-width: 520px) {
+  .hero__picture {
+    grid-template-rows: 28px minmax(0, 1fr);
+    height: min(
+      calc(var(--hero-bands-height) + 36px),
+      clamp(164px, calc(100dvh - 498px - var(--hero-notice, 0px) - var(--hero-banner, 0px)), 696px)
+    );
+  }
+
+  .hero__scale-bracket {
+    height: 12px;
+  }
+
+  .hero__scale-full {
+    top: 14px;
+  }
+}
+
+/* Every number of the strip names the file it was read from, on a phone too: the rows give the
+   whole file name, and table health has the file on a line of its own under the title row. The
+   rows stand closer together, which is where the height of that line comes from. */
+@media (max-width: 760px) {
+  .strip .strip__source-ext {
+    display: inline;
+  }
+
+  .strip a.strip__source,
+  .strip .strip__tile:not(.strip__tile--absent) .strip__source {
+    width: 88px;
+  }
+}
+
+@media (max-width: 520px) {
+  .strip:has(.strip__tile--gauge) .strip__title {
+    padding-bottom: 13px;
+  }
+
+  .strip .strip__tile--gauge {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+  }
+
+  .strip .strip__tile.strip__tile--gauge > .strip__source {
+    flex: none;
+    width: auto;
+    max-width: none;
+    font-size: 11px;
+    line-height: 13px;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .strip .strip__tile--gauge .strip__source-word {
+    display: inline;
+  }
+
+  .strip .strip__tiles {
+    row-gap: 1px;
+  }
+
+  .strip .strip__tiles .strip__label,
+  .strip .strip__tiles .strip__value,
+  .strip .strip__tiles .strip__source {
+    line-height: 18px;
+  }
 }

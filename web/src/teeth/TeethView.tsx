@@ -1,6 +1,8 @@
 // View 4, injected bugs (view id "teeth"): each injected bug and how often the harness caught it.
 // The soak run is shown underneath.
 import { Badge, DataTable, Lede, StatePanel, type Column } from "../design/components";
+import type { IconName } from "../design/icons";
+import { WaveDivider } from "../design/water";
 import {
   formatCount,
   formatDecimal,
@@ -213,6 +215,13 @@ function MarksKey() {
   );
 }
 
+/** No finished run and no work are not findings: each has its own icon, and neither is the alert. */
+const WORK_ICONS: Readonly<Record<ControlRow["state"], IconName>> = {
+  worked: "check",
+  idle: "empty",
+  not_run: "skipped",
+};
+
 const WORK_COLUMNS: readonly Column<ControlRow>[] = [
   { key: "op", header: "Maintenance operation", rowHeader: true, cell: (row) => row.name },
   {
@@ -230,7 +239,7 @@ const WORK_COLUMNS: readonly Column<ControlRow>[] = [
       row.state === "worked" ? (
         workText(row)
       ) : (
-        <Badge tone="warning" icon="alert">
+        <Badge tone="warning" icon={WORK_ICONS[row.state]}>
           {workText(row)}
         </Badge>
       ),
@@ -241,6 +250,7 @@ const WORK_COLUMNS: readonly Column<ControlRow>[] = [
 function ControlSection({ control }: { control: Control }) {
   return (
     <section className="teeth__control" aria-labelledby="control-title">
+      <WaveDivider />
       <h3 id="control-title">Control searches</h3>
       <p className="tw-muted">{controlReading(control).join(" ")}</p>
       <DataTable
