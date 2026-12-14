@@ -77,8 +77,10 @@ function DropError() {
       </p>
       <p>The page accepts a Tidewater report document or bundle, as JSON, up to 20 MB.</p>
       <p>
-        Nothing was loaded from this file. The summary above and the other tabs still show the published
-        evidence.
+        Nothing was loaded from this file.{" "}
+        {user
+          ? "The report you opened before it is still shown."
+          : "The summary above and the other tabs still show the published evidence."}
       </p>
       <Button
         {...(user ? { icon: "back" as const } : {})}

@@ -441,8 +441,8 @@ function HeroReady({ scenario }: { scenario: Scenario }) {
         <p className="hero__notice" role="status">
           <Icon name="skipped" />
           <span>
-            <strong>No maintenance ran in this scenario.</strong> Only writer activity is recorded, so the
-            bands fragment and nothing heals them.
+            <strong>No maintenance ran in this scenario.</strong> Only writer activity is recorded, so nothing
+            here compacts or cleans the table.
           </span>
         </p>
       )}

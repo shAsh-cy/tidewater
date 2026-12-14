@@ -2215,3 +2215,13 @@ a.strip__source {
 .teeth__nowrap {
   white-space: nowrap;
 }
+
+/* Round 9 */
+
+.playback__observed {
+  margin: var(--tw-space-2) 0;
+  padding: var(--tw-space-2) var(--tw-space-3);
+  border: 1px solid var(--tw-warning);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}

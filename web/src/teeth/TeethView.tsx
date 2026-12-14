@@ -11,11 +11,12 @@ import {
   plural,
 } from "../format/format";
 import { INVARIANT_IDS, invariantIds, invariantLabel } from "../format/invariants";
-import { plainText } from "../format/prose";
-import type { Mutant, Mutants, Soak } from "../generated/report";
+import { noWidow, plainText } from "../format/prose";
+import type { InvariantId, Mutant, Mutants, Soak } from "../generated/report";
 import { ResourceGate, SectionStatus } from "../shell/ResourceGate";
 import { activeData } from "../state/selectors";
 import { useStore } from "../state/store";
+import { controlReading, controlRows, workText, type Control, type ControlRow } from "./control";
 import { outcome, type Outcome } from "./outcome";
 
 /** Rows are listed in this order at every width; the caption of the table says so. */
@@ -77,6 +78,18 @@ function Detected({ mutant }: { mutant: Mutant }) {
   );
 }
 
+/**
+ * Why an expected invariant is listed under other violations. A detection is an expected invariant
+ * at a maintenance step, so an expected one counted here fired at some other step. When only some
+ * of the listed ids are expected ones, they are named.
+ */
+function expectedNote(fired: readonly InvariantId[], expected: readonly InvariantId[]): string {
+  if (expected.length === 0) return "";
+  if (expected.length === fired.length) return ", expected, but fired outside a maintenance step";
+  const verb = expected.length === 1 ? "is" : "are";
+  return `: ${invariantIds(expected)} ${verb} expected, but fired outside a maintenance step`;
+}
+
 /** Violations that are not detections. They are shown next to the detections and never added to them. */
 function Other({ mutant }: { mutant: Mutant }) {
   if (mutant.status === "not_applicable" || mutant.other === undefined) return NOT_AVAILABLE;
@@ -86,7 +99,7 @@ function Other({ mutant }: { mutant: Mutant }) {
   const fired = mutant.other_fired ?? [];
   // A detection is an expected invariant at a maintenance step, so an expected invariant counted
   // here fired at some other step.
-  const expectedElsewhere = fired.some((id) => mutant.expected.includes(id));
+  const expectedElsewhere = fired.filter((id) => mutant.expected.includes(id));
   return (
     <>
       <span className="teeth__nowrap">
@@ -95,7 +108,7 @@ function Other({ mutant }: { mutant: Mutant }) {
       {fired.length > 0 ? (
         <span className="teeth__other-fired">
           {invariantIds(fired)}
-          {expectedElsewhere ? ", expected, but fired outside a maintenance step" : ""}
+          {expectedNote(fired, expectedElsewhere)}
         </span>
       ) : null}
     </>
@@ -140,7 +153,7 @@ const COLUMNS: readonly Column<Mutant>[] = [
     header: "Injected mistake",
     cell: (m) => (
       <>
-        <span className="teeth__mistake">{m.mistake}</span>
+        <span className="teeth__mistake">{noWidow(m.mistake)}</span>
         <code className="teeth__name">{m.name}</code>
       </>
     ),
@@ -200,50 +213,43 @@ function MarksKey() {
   );
 }
 
-type ControlWork = NonNullable<Mutants["control"]>["work"][number];
-
-/** Names for the maintenance operations of the control table. */
-const CONTROL_OPS: Readonly<Record<string, string>> = {
-  compact: "Compaction",
-  dangling: "Dangling-delete removal",
-  expire: "Snapshot expiry",
-  orphans: "Orphan cleanup",
-};
-
-const WORK_COLUMNS: readonly Column<ControlWork>[] = [
+const WORK_COLUMNS: readonly Column<ControlRow>[] = [
+  { key: "op", header: "Maintenance operation", rowHeader: true, cell: (row) => row.name },
   {
-    key: "op",
-    header: "Maintenance operation",
-    rowHeader: true,
-    cell: (w) => CONTROL_OPS[w.op] ?? w.op,
+    key: "runs",
+    header: "Finished runs",
+    numeric: true,
+    cell: (row) => (row.state === "not_run" ? "none" : plural(row.runs, "run")),
   },
-  { key: "runs", header: "Finished runs", numeric: true, cell: (w) => plural(w.runs, "run") },
   {
     key: "work",
     header: "Runs that had work",
     numeric: true,
-    cell: (w) => `${formatCount(w.with_work)} of ${plural(w.runs, "run")}`,
+    // A row that shows nothing is marked by an icon and words, not by colour alone.
+    cell: (row) =>
+      row.state === "worked" ? (
+        workText(row)
+      ) : (
+        <Badge tone="warning" icon="alert">
+          {workText(row)}
+        </Badge>
+      ),
   },
 ];
 
 /** The same searches with no bug injected: they must stay clean and must do real maintenance. */
-function Control({ control }: { control: NonNullable<Mutants["control"]> }) {
+function ControlSection({ control }: { control: Control }) {
   return (
     <section className="teeth__control" aria-labelledby="control-title">
       <h3 id="control-title">Control searches</h3>
-      <p className="tw-muted">
-        The same searches with no bug injected: {plural(control.searches, "search", "searches")},{" "}
-        {plural(control.violations, "violation")}. The table shows that maintenance had work to do in them, so
-        a clean result is not an idle one.
-      </p>
-      {control.work.length > 0 ? (
-        <DataTable
-          caption="Maintenance in the control searches"
-          columns={WORK_COLUMNS}
-          rows={control.work}
-          rowKey={(w) => w.op}
-        />
-      ) : null}
+      <p className="tw-muted">{controlReading(control).join(" ")}</p>
+      <DataTable
+        caption="Maintenance in the control searches"
+        columns={WORK_COLUMNS}
+        rows={controlRows(control)}
+        rowKey={(row) => row.op}
+        rowClass={(row) => `teeth__work--${row.state}`}
+      />
     </section>
   );
 }
@@ -261,6 +267,11 @@ function MutantsReady({ mutants }: { mutants: Mutants }) {
   }
   const count = (kind: Outcome) => mutants.mutants.filter((m) => outcome(m) === kind).length;
   const ran = mutants.mutants.length - count("not_applicable");
+  // Counted from the rows as the sentence says it: a row detected in fewer searches than required
+  // is a miss in the list below and is still detected in at least one search.
+  const detectedOnce = mutants.mutants.filter((m) => m.status === "ran" && m.detected > 0).length;
+  const ranRows = mutants.mutants.filter((m) => m.status === "ran");
+  const sameSearches = ranRows.every((m) => m.searches === mutants.searches_per_mutant);
   const withOther = mutants.mutants.filter((m) => (m.other ?? 0) > 0).length;
   const sorted = [...mutants.mutants].sort(
     (a, b) => OUTCOME_ORDER.indexOf(outcome(a)) - OUTCOME_ORDER.indexOf(outcome(b)),
@@ -269,11 +280,13 @@ function MutantsReady({ mutants }: { mutants: Mutants }) {
     <>
       <p className="teeth__summary">
         <strong>
-          {formatCount(count("detected"))} of {formatCount(ran)}
+          {formatCount(detectedOnce)} of {formatCount(ran)}
         </strong>{" "}
-        injected bugs that ran were detected in at least one search. Each ran{" "}
-        {formatCount(mutants.searches_per_mutant)} independent searches with a budget of{" "}
-        {formatCount(mutants.budget_steps)} steps.
+        injected bugs that ran were detected in at least one search.{" "}
+        {sameSearches
+          ? `Each ran ${formatCount(mutants.searches_per_mutant)} independent searches`
+          : `Each was set to run ${formatCount(mutants.searches_per_mutant)} independent searches, and the rows give the number each ran,`}{" "}
+        with a budget of {formatCount(mutants.budget_steps)} steps.
       </p>
       <ul className="teeth__counts" aria-label="Rows by outcome">
         <li>{plural(count("missed"), "miss", "misses")} (detected in fewer searches than required)</li>
@@ -285,7 +298,7 @@ function MutantsReady({ mutants }: { mutants: Mutants }) {
       <DataTable
         note={decisionNote}
         rowClass={(m) => `teeth__row--${outcome(m)}`}
-        caption={`Injected bugs, measured: ${plural(mutants.mutants.length, "row")}. Order: misses, detected, undetected by decision, not applicable.`}
+        caption={`Injected bugs, measured: ${plural(mutants.mutants.length, "row")} (${formatCount(ran)} ran, ${formatCount(count("not_applicable"))} not applicable). Order: misses, detected, undetected by decision, not applicable.`}
         columns={COLUMNS}
         rows={sorted}
         rowKey={(m) => m.id}
@@ -296,7 +309,7 @@ function MutantsReady({ mutants }: { mutants: Mutants }) {
         applied together. A search counts as detected when an expected invariant fires at a maintenance step.
         Any other violation is counted under other violations and is never added to the detections.
       </p>
-      {mutants.control ? <Control control={mutants.control} /> : null}
+      {mutants.control ? <ControlSection control={mutants.control} /> : null}
     </>
   );
 }
@@ -309,7 +322,7 @@ const STOP_REASONS: Readonly<Record<string, string>> = {
 };
 
 const SOAK_INTRO =
-  "A long random search with no bug injected. Any violation here would be a defect in the engine or in the harness.";
+  "A random search with no bug injected. Any violation here would be a defect in the engine or in the harness.";
 
 function SoakStats({ soak }: { soak: Soak }) {
   const stats: readonly (readonly [string, string])[] = [

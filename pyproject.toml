@@ -26,6 +26,8 @@ dev = [
     "ruff",
     "mypy",
     "import-linter==2.17",
+    "time-machine==3.6.0",
+    "vulture==2.16",
 ]
 
 [build-system]

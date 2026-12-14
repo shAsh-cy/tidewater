@@ -465,7 +465,7 @@ function cost() {
     id,
     label: `${label} ${SAMPLE}`,
     source_url,
-    verified_on: "sample",
+    verified_on: "2026-12-01 (sample date)",
     verify_before_use: verify,
     class_a_per_million: a,
     class_b_per_million: b,
@@ -652,7 +652,7 @@ function benchmarks() {
     schema_version: VERSION,
     kind: "benchmarks",
     generated_at: GENERATED_AT,
-    machine: { cpu: "sample cpu", cores: 6, memory_gb: 11, disk: "sample disk", os: "sample os" },
+    machine: { cpu: "sample cpu", cores: 6, memory_gb: 11, disk: "sample disk", os: "Linux 0.0.0-sample" },
     runs: 5,
     results: [
       {

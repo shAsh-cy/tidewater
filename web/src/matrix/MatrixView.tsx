@@ -68,8 +68,8 @@ function TierNote({ matrix }: { matrix: Matrix }) {
   return (
     <p className="matrix__tiers">
       {only
-        ? `${HOW_TO_OPEN} Every cell ran in the ${only} tier: ${TIER_NOTES[only]}.`
-        : `${HOW_TO_OPEN} Cells ran in two tiers, named in each row that mixes them. Model tier: ${TIER_NOTES.model}. Engine tier: ${TIER_NOTES.engine}.`}
+        ? `${HOW_TO_OPEN} Every cell belongs to the ${only} tier: ${TIER_NOTES[only]}.`
+        : `${HOW_TO_OPEN} Cells belong to two tiers, named in each row that mixes them. Model tier: ${TIER_NOTES.model}. Engine tier: ${TIER_NOTES.engine}.`}
     </p>
   );
 }
@@ -153,7 +153,7 @@ function MatrixTable({ matrix }: { matrix: Matrix }) {
       </p>
       <div className="matrix__table">
         <DataTable
-          caption="Rows are scenarios, columns are engines. Choose a cell to open its playback."
+          caption="Rows are scenarios, columns are engines. Choose a cell to open its detail."
           columns={columns}
           rows={matrix.scenarios}
           rowKey={(row) => row.name}
@@ -224,8 +224,9 @@ export default function MatrixView() {
   return (
     <section className="matrix" aria-labelledby="matrix-title">
       <h2 id="matrix-title">Conformance matrix</h2>
-      <Lede short="Each engine runs each scenario; the harness checks the invariants after every step.">
-        Each engine runs each curated scenario while the harness checks the invariants after every step.
+      <Lede short="One cell per engine and scenario; the harness checks the invariants after every step of a run.">
+        One cell per engine and curated scenario. Where the scenario ran, the harness checked the invariants
+        after every step; a cell that did not run says why.
       </Lede>
       {onlyPlaybacks ? (
         <PlaybackList playbacks={loose} />
