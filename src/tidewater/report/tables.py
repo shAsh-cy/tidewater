@@ -451,9 +451,3 @@ def refresh_docs(evidence_dir: Path, paths: Sequence[Path]) -> list[Path]:
     """Fill the generated regions of ``paths`` from ``evidence_dir``. Returns the files changed."""
     evidence = load_evidence(evidence_dir)
     return [path for path in paths if refresh_markdown(path, evidence)]
-
-
-def is_current(path: Path, evidence: Evidence) -> bool:
-    """True when the file's generated regions already match the evidence."""
-    text = path.read_text(encoding="utf-8")
-    return replace_regions(text, lambda name: render_region(name, evidence)) == text

@@ -172,7 +172,3 @@ class StackConfig:
         self.state_root.mkdir(parents=True, exist_ok=True)
         ports_file.write_text(json.dumps(ports.to_dict(), sort_keys=True), encoding="utf-8")
         return ports
-
-    def forget_ports(self) -> None:
-        """Drop the recorded ports so the next ``up`` picks fresh ones."""
-        (self.state_root / _PORTS_FILE).unlink(missing_ok=True)

@@ -16,7 +16,6 @@ import signal
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from types import TracebackType
 from typing import Any
 from urllib.parse import quote
 
@@ -113,7 +112,7 @@ class Stack:
         self.up()
         return self
 
-    def __exit__(self, kind: type[BaseException] | None, value: BaseException | None, tb: TracebackType | None) -> None:
+    def __exit__(self, *_exc: object) -> None:
         self.down()
 
     @property
@@ -289,7 +288,18 @@ class Stack:
         if name in self._warehouses or bucket_dir.exists():
             raise UsageError(f"warehouse {name!r} already exists")
         bucket_dir.mkdir(parents=True)
-        request = {
+        request = self._warehouse_request(name, bucket)
+        status, body = http_json(ports.lakekeeper, "POST", "/management/v1/warehouse", request)
+        if status != 201 or not isinstance(body, dict):
+            shutil.rmtree(bucket_dir, ignore_errors=True)
+            raise EnvironmentProblemError(f"creating warehouse {name!r} failed with status {status}: {body}")
+        warehouse = Warehouse(name, str(body["warehouse-id"]), bucket, "wh", bucket_dir)
+        self._warehouses[name] = warehouse
+        return warehouse
+
+    def _warehouse_request(self, name: str, bucket: str) -> dict[str, Any]:
+        """The Lakekeeper request that creates warehouse ``name`` on ``bucket`` behind the S3 proxy."""
+        return {
             "warehouse-name": name,
             "project-id": _PROJECT_ID,
             "storage-profile": {
@@ -297,7 +307,7 @@ class Stack:
                 "bucket": bucket,
                 "key-prefix": "wh",
                 "region": self.config.region,
-                "endpoint": f"http://{LOCALHOST}:{ports.s3_proxy['catalog']}",
+                "endpoint": f"http://{LOCALHOST}:{self.ports.s3_proxy['catalog']}",
                 "path-style-access": True,
                 "flavor": "s3-compat",
                 "sts-enabled": False,
@@ -311,13 +321,6 @@ class Stack:
             },
             "delete-profile": {"type": "hard"},
         }
-        status, body = http_json(ports.lakekeeper, "POST", "/management/v1/warehouse", request)
-        if status != 201 or not isinstance(body, dict):
-            shutil.rmtree(bucket_dir, ignore_errors=True)
-            raise EnvironmentProblemError(f"creating warehouse {name!r} failed with status {status}: {body}")
-        warehouse = Warehouse(name, str(body["warehouse-id"]), bucket, "wh", bucket_dir)
-        self._warehouses[name] = warehouse
-        return warehouse
 
     def drop_warehouse(self, name: str) -> None:
         """Delete the Lakekeeper warehouse with everything in it and wipe its bucket directory."""

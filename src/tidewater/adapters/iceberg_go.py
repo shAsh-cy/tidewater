@@ -15,20 +15,13 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from tidewater.adapters.cli_engine import CliEngine
 from tidewater.adapters.config import CatalogConfig
-from tidewater.adapters.options import (
-    ALWAYS_ACCEPTED,
-    EXPIRY_CUTOFF_KEYS,
-    cutoff_conflict,
-    expiry_age_ms,
-    ignored_keys,
-    refused,
-    with_ignored,
-)
-from tidewater.adapters.sandbox import BlackBoxRun, ProcessResult, run_sandboxed
-from tidewater.core.errors import EnvironmentProblemError, UsageError
+from tidewater.adapters.options import EXPIRY_CUTOFF_KEYS, expiry_age_ms
+from tidewater.adapters.sandbox import ProcessResult
+from tidewater.core.errors import EnvironmentProblemError
 from tidewater.core.outcome import Outcome, OutcomeKind
-from tidewater.core.protocols import Clock, MaintenanceRequest, MaintenanceRun
+from tidewater.core.protocols import MaintenanceRequest
 from tidewater.core.types import OpKind
 
 _SUBCOMMANDS: Mapping[OpKind, tuple[str, ...]] = {
@@ -123,7 +116,74 @@ def _classify_compaction(text: str, reason: str) -> Outcome:
     return Outcome(OpKind.COMPACT, OutcomeKind.FAILED, reason=f"unrecognized output; {reason}")
 
 
-class IcebergGoEngine:
+_COMPACT_SWITCHES: tuple[tuple[str, str], ...] = (
+    ("rewrite_all", "--rewrite-all"),
+    ("sort", "--sort"),
+    ("partial_progress", "--partial-progress"),
+)
+
+
+class IcebergGoCli:
+    """What ``CliEngine`` needs to know about the ``iceberg`` command line."""
+
+    name = "iceberg-go"
+    cli_phrase = "the iceberg-go CLI"
+    version_pattern = _VERSION
+    honoured_options = HONOURED_OPTIONS
+
+    def locate(self) -> Path:
+        return locate_iceberg_go()
+
+    def environment(self, config: CatalogConfig, _sandbox: Path) -> dict[str, str]:
+        return {
+            "AWS_ACCESS_KEY_ID": config.s3_access_key_id,
+            "AWS_SECRET_ACCESS_KEY": config.s3_secret_access_key,
+            "AWS_REGION": config.s3_region,
+        }
+
+    def arguments(self, request: MaintenanceRequest, config: CatalogConfig, now_ms: int) -> list[str]:
+        options = request.options
+        if request.op is OpKind.COMPACT:
+            arguments = _compact_arguments(options)
+            if "target_file_size_bytes" in options:
+                arguments += ["--target-file-size", str(int(options["target_file_size_bytes"]))]
+        else:
+            arguments = _delete_arguments(request.op, options, now_ms)
+        head, flags = arguments[: len(_SUBCOMMANDS[request.op])], arguments[len(_SUBCOMMANDS[request.op]) :]
+        return [
+            *head,
+            request.table,
+            *flags,
+            *("--output", "json", "--catalog", "rest"),
+            *("--uri", config.uri, "--warehouse", config.warehouse),
+        ]
+
+    def classify(self, op: OpKind, result: ProcessResult) -> Outcome:
+        return classify(op, result)
+
+
+def _compact_arguments(options: Mapping[str, Any]) -> list[str]:
+    if options.get("dry_run"):
+        return ["compact", "analyze"]
+    flags = [flag for key, flag in _COMPACT_SWITCHES if options.get(key)]
+    return ["compact", "run", *flags]
+
+
+def _delete_arguments(op: OpKind, options: Mapping[str, Any], now_ms: int) -> list[str]:
+    arguments = [*_SUBCOMMANDS[op]]
+    if op is OpKind.EXPIRE:
+        age_ms = expiry_age_ms(options, now_ms)
+        if age_ms is not None:
+            arguments += ["--older-than", whole_seconds(age_ms)]
+        if "retain_last" in options:
+            arguments += ["--retain-last", str(int(options["retain_last"]))]
+    elif "grace_ms" in options:
+        arguments += ["--older-than", whole_seconds(float(options["grace_ms"]))]
+    dry_run = bool(options.get("dry_run")) or options.get("allow_delete") is False
+    return [*arguments, "--dry-run" if dry_run else "--yes"]
+
+
+class IcebergGoEngine(CliEngine):
     """``core.protocols.MaintenanceEngine`` for the iceberg-go CLI against a REST catalog.
 
     Request options used: ``target_file_size_bytes``, ``rewrite_all``, ``sort`` and
@@ -137,118 +197,4 @@ class IcebergGoEngine:
     credentials and the region are passed, in the environment.
     """
 
-    name = "iceberg-go"
-
-    def __init__(
-        self,
-        config: CatalogConfig,
-        sandbox: Path,
-        clock: Clock,
-        *,
-        binary: Path,
-        version: str,
-        timeout_s: float = 600.0,
-    ) -> None:
-        if config.kind != "rest":
-            raise UsageError("the iceberg-go adapter drives a REST catalog")
-        self._config = config
-        self._sandbox = sandbox
-        self._clock = clock
-        self._binary = binary
-        self._timeout_s = timeout_s
-        self.version = version
-
-    @staticmethod
-    def discover(config: CatalogConfig, sandbox: Path, clock: Clock, *, timeout_s: float = 600.0) -> IcebergGoEngine:
-        """Locate the installed ``iceberg`` CLI and record the version it reports."""
-        binary = locate_iceberg_go()
-        return IcebergGoEngine(
-            config, sandbox, clock, binary=binary, version=read_version(binary, sandbox), timeout_s=timeout_s
-        )
-
-    def capabilities(self) -> frozenset[OpKind]:
-        return frozenset(_SUBCOMMANDS)
-
-    def _environment(self) -> dict[str, str]:
-        return {
-            "AWS_ACCESS_KEY_ID": self._config.s3_access_key_id,
-            "AWS_SECRET_ACCESS_KEY": self._config.s3_secret_access_key,
-            "AWS_REGION": self._config.s3_region,
-        }
-
-    def _compact_arguments(self, options: Mapping[str, Any]) -> list[str]:
-        if options.get("dry_run"):
-            return ["compact", "analyze"]
-        flags = [flag for key, flag in _COMPACT_SWITCHES if options.get(key)]
-        return ["compact", "run", *flags]
-
-    def _delete_arguments(self, op: OpKind, options: Mapping[str, Any]) -> list[str]:
-        arguments = [*_SUBCOMMANDS[op]]
-        if op is OpKind.EXPIRE:
-            age_ms = expiry_age_ms(options, self._clock.now_ms())
-            if age_ms is not None:
-                arguments += ["--older-than", whole_seconds(age_ms)]
-            if "retain_last" in options:
-                arguments += ["--retain-last", str(int(options["retain_last"]))]
-        elif "grace_ms" in options:
-            arguments += ["--older-than", whole_seconds(float(options["grace_ms"]))]
-        dry_run = bool(options.get("dry_run")) or options.get("allow_delete") is False
-        return [*arguments, "--dry-run" if dry_run else "--yes"]
-
-    def command(self, request: MaintenanceRequest) -> list[str]:
-        """The full argument list for one request. Secrets travel in the environment only."""
-        options = request.options
-        if request.op is OpKind.COMPACT:
-            arguments = self._compact_arguments(options)
-            if "target_file_size_bytes" in options:
-                arguments += ["--target-file-size", str(int(options["target_file_size_bytes"]))]
-        else:
-            arguments = self._delete_arguments(request.op, options)
-        head, flags = arguments[: len(_SUBCOMMANDS[request.op])], arguments[len(_SUBCOMMANDS[request.op]) :]
-        return [
-            str(self._binary),
-            *head,
-            request.table,
-            *flags,
-            *("--output", "json", "--catalog", "rest"),
-            *("--uri", self._config.uri, "--warehouse", self._config.warehouse),
-        ]
-
-    def _execute(self, request: MaintenanceRequest) -> Outcome:
-        if request.op not in _SUBCOMMANDS:
-            reason = f"the iceberg-go CLI {self.version} has no command for {request.op.value}"
-            return Outcome(request.op, OutcomeKind.UNSUPPORTED, reason=reason)
-        if request.partitions is not None:
-            reason = "the iceberg-go CLI has no option to restrict an operation to named partitions"
-            return Outcome(request.op, OutcomeKind.UNSUPPORTED, reason=reason)
-        conflict = cutoff_conflict(request.options)
-        if conflict is not None:
-            return refused(request.op, conflict)
-        result = run_sandboxed(
-            self.command(request),
-            sandbox=self._sandbox,
-            env=self._environment(),
-            timeout_s=self._timeout_s,
-            secrets=self._config.secrets(),
-        )
-        ignored = ignored_keys(request.options, (*HONOURED_OPTIONS[request.op], *ALWAYS_ACCEPTED))
-        return with_ignored(classify(request.op, result), ignored)
-
-    def start(self, request: MaintenanceRequest) -> MaintenanceRun:
-        return BlackBoxRun(lambda: self._execute(request))
-
-
-_COMPACT_SWITCHES: tuple[tuple[str, str], ...] = (
-    ("rewrite_all", "--rewrite-all"),
-    ("sort", "--sort"),
-    ("partial_progress", "--partial-progress"),
-)
-
-
-def read_version(binary: Path, sandbox: Path) -> str:
-    """The version ``iceberg --version`` reports, for example ``v0.8.0``."""
-    result = run_sandboxed([str(binary), "--version"], sandbox=sandbox, env={}, timeout_s=60)
-    match = _VERSION.search(result.stdout)
-    if result.returncode != 0 or match is None:
-        raise EnvironmentProblemError(f"cannot read the iceberg-go version: exit {result.returncode}; {result.tails()}")
-    return match[1]
+    tool = IcebergGoCli()

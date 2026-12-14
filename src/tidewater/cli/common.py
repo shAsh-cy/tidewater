@@ -14,7 +14,7 @@ from tidewater.core.types import OpKind
 
 
 class Subparsers(Protocol):
-    def add_parser(self, name: str, **kwargs: Any) -> argparse.ArgumentParser: ...
+    def add_parser(self, name: str, **_options: Any) -> argparse.ArgumentParser: ...
 
 
 def add_catalog_argument(parser: argparse.ArgumentParser) -> None:

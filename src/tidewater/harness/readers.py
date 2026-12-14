@@ -13,13 +13,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-import duckdb
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
-from pyiceberg.catalog.noop import NoopCatalog
-from pyiceberg.table import StaticTable
 
+from tidewater.adapters import readers as adapter_readers
 from tidewater.core.errors import (
     EnvironmentProblemError,
     ReaderUnsupportedError,
@@ -42,7 +40,6 @@ FILE_COLUMN = "_file"
 POS_COLUMN = "_pos"
 MIN_READERS = 2
 _MAX_CACHED_FILES = 4096
-_EQUALITY_DELETES_MARKER = "equality deletes"
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,28 +176,13 @@ class PyIcebergReader:
     name = "pyiceberg"
 
     def __init__(self, store: ObjectStore) -> None:
-        self._io = StoreFileIO(store)
-        self._catalog = NoopCatalog("harness-reader")
+        self._reader = adapter_readers.PyIcebergReader.for_io(StoreFileIO(store))
 
     def read(self, state: TableState, snapshot_id: int | None = None) -> pa.Table:
         snapshot = _snapshot(state, snapshot_id)
         if snapshot is None:
             return empty_table()
-        table = StaticTable(
-            identifier=tuple(state.identifier.split(".")),
-            metadata=state.metadata,
-            metadata_location=state.metadata_location,
-            io=self._io,
-            catalog=self._catalog,
-        )
-        try:
-            return table.scan(snapshot_id=snapshot.snapshot_id).to_arrow()
-        except ValueError as err:
-            if _EQUALITY_DELETES_MARKER in str(err):
-                raise ReaderUnsupportedError(f"pyiceberg: {err}") from err
-            raise ReadFailedError(f"pyiceberg: ValueError: {err}") from err
-        except (StoreError, pa.ArrowException, OSError, KeyError, EOFError) as err:
-            raise ReadFailedError(f"pyiceberg: {type(err).__name__}: {err}") from err
+        return self._reader.read(state, snapshot.snapshot_id)
 
 
 class DuckDBReader:
@@ -209,37 +191,16 @@ class DuckDBReader:
     name = "duckdb"
 
     def __init__(self) -> None:
-        self._connection: Any = None
-
-    def _connect(self) -> Any:
-        if self._connection is None:
-            connection = duckdb.connect()
-            try:
-                connection.execute("LOAD iceberg")
-            except duckdb.Error as err:
-                connection.close()
-                raise EnvironmentProblemError(
-                    f"the DuckDB iceberg extension is not installed (run INSTALL iceberg once): {err}"
-                ) from err
-            self._connection = connection
-        return self._connection
+        self._reader = adapter_readers.DuckDBReader.local()
 
     def close(self) -> None:
-        if self._connection is not None:
-            self._connection.close()
-            self._connection = None
+        self._reader.close()
 
     def read(self, state: TableState, snapshot_id: int | None = None) -> pa.Table:
         snapshot = _snapshot(state, snapshot_id)
         if snapshot is None:
             return empty_table()
-        columns = ", ".join(COLUMNS)
-        # The snapshot id is an int taken from table metadata; table function arguments cannot be bound.
-        query = f"SELECT {columns} FROM iceberg_scan($1, snapshot_from_id = {int(snapshot.snapshot_id)})"  # noqa: S608
-        try:
-            return self._connect().sql(query, params=[state.metadata_location]).to_arrow_table()
-        except duckdb.Error as err:
-            raise ReadFailedError(f"duckdb: {type(err).__name__}: {err}") from err
+        return self._reader.read(state, snapshot.snapshot_id)
 
 
 @dataclass(frozen=True, slots=True)

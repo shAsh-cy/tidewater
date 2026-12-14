@@ -1,15 +1,18 @@
 """Stock PyIceberg as a black-box maintenance engine.
 
-PyIceberg runs in its own virtual environment (``ensure_environment`` creates it), driven
-by ``pyiceberg_driver.py`` over stdin and stdout. What it can and cannot do, and how each
-operation is mapped, is recorded in docs/adr/0043.
+PyIceberg runs in its own virtual environment (``tools/pyiceberg_environment.py`` creates
+it with ``ensure_environment``), driven by ``pyiceberg_driver.py`` over stdin and stdout.
+What it can and cannot do, and how each operation is mapped, is recorded in docs/adr/0043;
+the life of the driver process in docs/adr/0111.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import shutil
 import sys
+import threading
 from collections.abc import Mapping
 from importlib import resources
 from pathlib import Path
@@ -17,7 +20,8 @@ from typing import Any
 
 from tidewater.adapters.config import CatalogConfig
 from tidewater.adapters.options import cutoff_conflict, ignored_keys, refused, with_ignored
-from tidewater.adapters.sandbox import BlackBoxRun, ProcessResult, run_sandboxed
+from tidewater.adapters.pyiceberg_driver import STATUS_CRASHED
+from tidewater.adapters.sandbox import BlackBoxRun, ProcessResult, SandboxedSession, run_sandboxed
 from tidewater.core.errors import EnvironmentProblemError
 from tidewater.core.outcome import Outcome, OutcomeKind
 from tidewater.core.protocols import (
@@ -30,6 +34,7 @@ from tidewater.core.protocols import (
 from tidewater.core.types import OpKind
 
 PYICEBERG_REQUIREMENT = "pyiceberg[pyarrow,pyiceberg-core]==0.12.0"
+SETUP_HINT = "create it with: uv run python tools/pyiceberg_environment.py"
 _SUPPORTED: frozenset[OpKind] = frozenset({OpKind.COMPACT, OpKind.EXPIRE})
 _UNSUPPORTED_REASONS: Mapping[OpKind, str] = {
     OpKind.ORPHANS: "PyIceberg 0.12.0 has no orphan file cleanup API",
@@ -141,6 +146,12 @@ class PyIcebergEngine:
     to turn an age into one. A request with ``dry_run`` set is refused as well, because
     the recipes cannot preview. Any other key the recipes do not read is named in the
     outcome reason as ignored (``HONOURED_OPTIONS``).
+
+    One driver process serves the requests of one engine object one after the other
+    (docs/adr/0111). It is started at the first request, started again after a timeout or
+    after it died, and killed by ``close`` or when the engine object is no longer referenced.
+    A request that arrives while every driver is busy gets a driver of its own, so two runs
+    of one engine object still run side by side, as they did with a process per request.
     """
 
     name = "pyiceberg"
@@ -152,36 +163,76 @@ class PyIcebergEngine:
         self._sandbox = sandbox
         self._python = python
         self._timeout_s = timeout_s
+        self._idle: list[SandboxedSession] = []
+        self._lock = threading.Lock()
         self.version = version
 
     @staticmethod
     def discover(
         config: CatalogConfig, sandbox: Path, *, environment: Path | None = None, timeout_s: float = 600.0
     ) -> PyIcebergEngine:
-        """Use the existing environment and record the PyIceberg version it reports."""
+        """Use the existing environment and record the PyIceberg version it reports.
+
+        The version is asked of the driver once per sandbox and interpreter and kept in
+        ``sandbox/pyiceberg-version.json``; an engine object built on a sandbox that has the
+        answer starts no process until its first request.
+        """
         python = environment_python(environment or default_environment_dir())
         if not python.is_file():
-            raise EnvironmentProblemError(f"the PyIceberg environment is missing ({python}); run ensure_environment")
-        engine = PyIcebergEngine(config, sandbox, python=python, version="unknown", timeout_s=timeout_s)
-        result = engine._drive({"op": "version"})
-        report = _parse_report(result)
-        if report is None or "version" not in report:
-            raise EnvironmentProblemError(f"cannot read the PyIceberg version: {result.tails()}")
-        engine.version = str(report["version"])
+            raise EnvironmentProblemError(f"the PyIceberg environment is missing ({python}); {SETUP_HINT}")
+        known = _recorded_version(sandbox, python)
+        engine = PyIcebergEngine(config, sandbox, python=python, version=known or "unknown", timeout_s=timeout_s)
+        if known is None:
+            engine.warm_up()
+            _record_version(sandbox, python, engine.version)
         return engine
 
     def capabilities(self) -> frozenset[OpKind]:
         return _SUPPORTED
 
-    def _drive(self, request: Mapping[str, Any]) -> ProcessResult:
-        return run_sandboxed(
-            [str(self._python), "-I", str(driver_path())],
-            sandbox=self._sandbox,
-            env={},
-            timeout_s=self._timeout_s,
-            stdin=json.dumps(request),
-            secrets=self._config.secrets(),
+    def warm_up(self) -> float:
+        """Start the driver unless it runs, and wait until it has loaded PyIceberg.
+
+        Returns the milliseconds this took, which is the launch time a comparison reports
+        apart from the time of an operation. Its answer carries the version, kept as
+        ``version``. Raises ``EnvironmentProblemError`` when the driver does not answer.
+        """
+        result = self._drive({"op": "version"})
+        report = _parse_report(result)
+        if report is None or "version" not in report:
+            raise EnvironmentProblemError(f"cannot read the PyIceberg version: {result.tails()}")
+        self.version = str(report["version"])
+        return result.duration_ms
+
+    def close(self) -> None:
+        """Stop every driver that is not answering a request. The next request starts one again."""
+        with self._lock:
+            idle, self._idle = self._idle, []
+        for session in idle:
+            session.close()
+
+    def _free_session(self) -> SandboxedSession:
+        """A running driver no request is using, or a new one."""
+        with self._lock:
+            while self._idle:
+                session = self._idle.pop()
+                if session.alive:
+                    return session
+        return SandboxedSession(
+            [str(self._python), "-I", str(driver_path())], sandbox=self._sandbox, env={}, secrets=self._config.secrets()
         )
+
+    def _drive(self, request: Mapping[str, Any]) -> ProcessResult:
+        """One request through a driver, as the result of a process that ran only it."""
+        session = self._free_session()
+        result = session.exchange(json.dumps(request), self._timeout_s)
+        if session.alive:
+            with self._lock:
+                self._idle.append(session)
+        report = _parse_report(result)
+        if report is not None and report["status"] == STATUS_CRASHED:
+            return dataclasses.replace(result, returncode=1, stdout="")
+        return result
 
     def _execute(self, request: MaintenanceRequest) -> Outcome:
         if request.op not in _SUPPORTED:
@@ -211,3 +262,24 @@ class PyIcebergEngine:
 
     def start(self, request: MaintenanceRequest) -> MaintenanceRun:
         return BlackBoxRun(lambda: self._execute(request))
+
+
+def _version_file(sandbox: Path) -> Path:
+    return sandbox / "pyiceberg-version.json"
+
+
+def _recorded_version(sandbox: Path, python: Path) -> str | None:
+    """The version an earlier engine object read in this sandbox from the same interpreter."""
+    try:
+        recorded = json.loads(_version_file(sandbox).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(recorded, dict) or recorded.get("python") != str(python):
+        return None
+    version = recorded.get("version")
+    return version if isinstance(version, str) else None
+
+
+def _record_version(sandbox: Path, python: Path, version: str) -> None:
+    sandbox.mkdir(parents=True, exist_ok=True)
+    _version_file(sandbox).write_text(json.dumps({"python": str(python), "version": version}), encoding="utf-8")

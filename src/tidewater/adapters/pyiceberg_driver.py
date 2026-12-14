@@ -1,10 +1,17 @@
 """Driver executed by the dedicated PyIceberg environment. Not imported by Tidewater.
 
-It runs one maintenance operation with stock PyIceberg and prints one JSON object on
-stdout: ``{"status": ..., "detail": ..., "snapshot_ids": [...], "version": ...}``. It uses
-only the standard library and PyIceberg, so it runs in an environment where Tidewater is
-not installed. Input arrives as one JSON object on stdin, so no secret is on the command
-line: ``{"op": ..., "table": ..., "catalog_name": ..., "properties": {...}, "options": {...}}``.
+It serves requests until its stdin ends: one JSON object per line in, one JSON object per
+line out. A request is ``{"op": ..., "table": ..., "catalog_name": ..., "properties": {...},
+"options": {...}}``, so no secret is on the command line. An answer is ``{"status": ...,
+"detail": ..., "snapshot_ids": [...], "version": ...}``. It uses only the standard library
+and PyIceberg, so it runs in an environment where Tidewater is not installed. One process
+serves every request of one engine object (docs/adr/0111): starting Python and importing
+PyIceberg costs seconds, and a request is a fresh ``load_catalog`` and ``load_table``
+either way.
+
+An error PyIceberg raises that no recipe handles ends that request, not the driver: the
+traceback goes to stderr and the answer is ``{"status": "crashed"}``, which the adapter
+reports exactly as it reported a driver that exited with status 1.
 
 PyIceberg has no compaction API. ``compact`` is the recipe users are pointed to:
 ``table.overwrite(table.scan().to_arrow())``. ``expire`` is
@@ -16,8 +23,11 @@ from __future__ import annotations
 
 import json
 import sys
+import traceback
 from datetime import UTC, datetime
 from typing import Any
+
+STATUS_CRASHED = "crashed"
 
 
 def _report(status: str, detail: str = "", snapshot_ids: list[int] | None = None) -> dict[str, Any]:
@@ -67,6 +77,8 @@ def run(request: dict[str, Any]) -> dict[str, Any]:
 
     op = request["op"]
     if op == "version":
+        import pyiceberg.io.pyarrow  # noqa: F401, PLC0415 (loaded now so the first operation is not charged for it)
+
         return _report("ok")
     table = load_catalog(request["catalog_name"], **request["properties"]).load_table(request["table"])
     try:
@@ -82,9 +94,23 @@ def run(request: dict[str, Any]) -> dict[str, Any]:
     return _report("unsupported", f"PyIceberg has no API for {op}")
 
 
+def answer(line: str) -> dict[str, Any]:
+    """The answer to one request line. An unhandled error is that request's failure."""
+    try:
+        return run(json.loads(line))
+    except Exception:  # noqa: BLE001 - whatever PyIceberg raised ends this request, not the driver
+        traceback.print_exc()
+        return {"status": STATUS_CRASHED}
+
+
 def main() -> int:
-    result = run(json.loads(sys.stdin.read()))
-    sys.stdout.write(json.dumps(result) + "\n")
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        result = answer(line)
+        sys.stderr.flush()
+        sys.stdout.write(json.dumps(result) + "\n")
+        sys.stdout.flush()
     return 0
 
 

@@ -344,7 +344,7 @@ class EngineWorld(World):
         self._owned_duckdb = None
         stack_duckdb = StackDuckDBReader.for_config(reader_config)
         panel: list[Reader] = [
-            GuardedReader(StackPyIcebergReader(reader_config)),
+            GuardedReader(StackPyIcebergReader.for_config(reader_config)),
             GuardedReader(stack_duckdb),
             ReferenceReader(self.store, self._manifests),
             *extra_readers,

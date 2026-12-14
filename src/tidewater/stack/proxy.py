@@ -56,7 +56,7 @@ _BUCKET_SUBRESOURCES: frozenset[str] = frozenset(
         "website",
     }
 )
-_STAGES: dict[StoreOp, Stage] = {
+_STAGES: Mapping[StoreOp, Stage] = {
     StoreOp.PUT: Stage.WRITE,
     StoreOp.COPY: Stage.WRITE,
     StoreOp.MULTIPART: Stage.WRITE,
@@ -124,7 +124,7 @@ def _classify_delete(bucket: str, key: str, query: Query, headers: Mapping[str, 
     return StoreOp.DELETE, "AbortMultipartUpload" if "uploadId" in query else "DeleteObject"
 
 
-_CLASSIFIERS: dict[str, Callable[[str, str, Query, Mapping[str, str]], Classified]] = {
+_CLASSIFIERS: Mapping[str, Callable[[str, str, Query, Mapping[str, str]], Classified]] = {
     "GET": _classify_get,
     "HEAD": _classify_head,
     "PUT": _classify_put,

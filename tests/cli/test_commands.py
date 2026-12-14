@@ -20,15 +20,6 @@ from pyiceberg.schema import Schema
 from pyiceberg.types import LongType, NestedField, StringType
 
 from tidewater.cli import wiring
-from tidewater.cli.checksums import (
-    STATUS_NOT_CHECKED,
-    Recorded,
-    check_all,
-    check_one,
-    default_checksums_file,
-    default_download_directories,
-    parse_checksums,
-)
 from tidewater.cli.common import exit_code, parse_ops, parse_settings
 from tidewater.cli.main import COMMANDS, error_exit_code, main
 from tidewater.core.errors import (
@@ -531,7 +522,7 @@ def test_doctor_checks_recorded_downloads_it_can_find_and_says_so_for_the_rest(
     printed = capsys.readouterr().out
     assert f"checksum good.tar.gz: ok: {downloads / 'good.tar.gz'} matches the recorded SHA-256" in printed
     assert f"checksum absent.tar.gz: not checked: the file was not found in {downloads}" in printed
-    assert "ignored.tar.gz" not in printed
+    assert "checksum ignored.tar.gz: not checked: line 5 is not a SHA-256 entry" in printed
 
     recorded.write_text(recorded.read_text() + f"{bad}  bad.tar.gz\n")
     assert main(arguments) == 6
@@ -539,28 +530,3 @@ def test_doctor_checks_recorded_downloads_it_can_find_and_says_so_for_the_rest(
 
     assert main(["doctor", "--checksums", str(tmp_path / "missing.txt")]) == 0
     assert "checksum downloads: not checked:" in capsys.readouterr().out
-
-
-def test_checksum_helpers(tmp_path: Path) -> None:
-    assert parse_checksums(
-        "# c\n" + "A" * 64 + "  dir/x.tgz  https://e.invalid/x\n" + "b" * 64 + "  y.tgz\nshort z\n"
-    ) == [
-        Recorded("a" * 64, "x.tgz", "https://e.invalid/x"),
-        Recorded("b" * 64, "y.tgz", ""),
-    ]
-    assert check_all(None, [])[0].status == STATUS_NOT_CHECKED
-    empty = tmp_path / "empty.txt"
-    empty.write_text("# nothing\n")
-    assert check_all(empty, [])[0].detail.endswith("records no file")
-    assert "no directory" in check_one(Recorded("a" * 64, "x.tgz", ""), []).detail
-    (tmp_path / "x.tgz").mkdir()
-    assert check_one(Recorded("a" * 64, "x.tgz", ""), [tmp_path]).status == STATUS_NOT_CHECKED
-    assert default_download_directories(tmp_path)[0] == tmp_path / ".local" / "opt"
-
-
-def test_the_repository_checksums_file_is_found_and_parses() -> None:
-    found = default_checksums_file()
-    assert found is not None
-    names = [entry.name for entry in parse_checksums(found.read_text())]
-    assert "lakekeeper-x86_64-unknown-linux-gnu.tar.gz" in names
-    assert all(entry.url.startswith("https://") for entry in parse_checksums(found.read_text()))

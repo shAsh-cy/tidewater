@@ -8,17 +8,12 @@ from importlib import metadata
 from pathlib import Path
 
 import tidewater
-from tidewater.cli.checksums import (
-    STATUS_MISMATCH,
-    check_all,
-    default_checksums_file,
-    default_download_directories,
-)
 from tidewater.cli.common import Subparsers
 from tidewater.cli.wiring import audit_directory
 from tidewater.core.outcome import EXIT_ENVIRONMENT, EXIT_OK
 from tidewater.engine.audit import head, tables_in, verify
 from tidewater.iceberg import compat
+from tidewater.stack.checksums import Status, check_all, default_checksums_file, default_download_directories
 
 _PACKAGES = ("pyiceberg", "duckdb", "pyarrow")
 
@@ -68,7 +63,7 @@ def run(args: argparse.Namespace) -> int:
     directories = args.downloads if args.downloads is not None else default_download_directories()
     for checked in check_all(checksums_file, directories):
         print(checked.line())
-        failed += 1 if checked.status == STATUS_MISMATCH else 0
+        failed += 1 if checked.status is Status.MISMATCH else 0
     if args.verify_audit:
         directory = args.audit_dir if args.audit_dir is not None else audit_directory()
         problems = audit_problems(directory)

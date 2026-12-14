@@ -3,6 +3,8 @@ from __future__ import annotations
 import io
 import json
 import sys
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -13,6 +15,7 @@ from tests.adapters.conftest import Local, rows
 from tidewater.adapters import iceberg_go, pyiceberg_driver
 from tidewater.adapters import pyiceberg_engine as pe
 from tidewater.adapters import zamboni as zb
+from tidewater.adapters.cli_engine import Installed, read_version
 from tidewater.adapters.config import CatalogConfig
 from tidewater.adapters.options import ignored_keys, with_ignored
 from tidewater.adapters.sandbox import ProcessResult
@@ -22,6 +25,7 @@ from tidewater.core.fakes import ManualClock
 from tidewater.core.outcome import Outcome, OutcomeKind
 from tidewater.core.protocols import DeleteMode, MaintenanceEngine, MaintenanceRequest
 from tidewater.core.types import OpKind, Phase
+from tidewater.engine.config import DAY_MS
 
 REST = CatalogConfig(
     kind="rest",
@@ -31,7 +35,6 @@ REST = CatalogConfig(
     s3_access_key_id="AKIDEXAMPLE",
     s3_secret_access_key="s3cr3t-value",
 )
-DAY_MS = 86_400_000
 
 
 def finished(code: int | None, stdout: str = "", stderr: str = "", *, timed_out: bool = False) -> ProcessResult:
@@ -159,7 +162,11 @@ def test_whole_days_round_up() -> None:
 
 def zamboni(tmp_path: Path, binary: Path | None = None) -> zb.ZamboniEngine:
     return zb.ZamboniEngine(
-        REST, tmp_path / "sandbox", ManualClock(), binary=binary or Path("/opt/zamboni"), version="0.8.1", timeout_s=30
+        REST,
+        tmp_path / "sandbox",
+        ManualClock(),
+        installed=Installed(binary or Path("/opt/zamboni"), "0.8.1"),
+        timeout_s=30,
     )
 
 
@@ -203,8 +210,7 @@ def test_zamboni_needs_a_rest_catalog(tmp_path: Path) -> None:
             CatalogConfig(kind="sql", uri="sqlite://", warehouse="w"),
             tmp_path,
             ManualClock(),
-            binary=Path("/x"),
-            version="0",
+            installed=Installed(Path("/x"), "0"),
         )
 
 
@@ -280,7 +286,9 @@ def test_a_cutoff_given_twice_is_refused_without_running(tmp_path: Path) -> None
     """Quality review H1: an age and a timestamp in one request have no single meaning."""
     options = {"older_than_age_ms": 0, "older_than_ms": 5}
     request = MaintenanceRequest("ns.t", OpKind.EXPIRE, options=options)
-    go = iceberg_go.IcebergGoEngine(REST, tmp_path / "go", ManualClock(), binary=tmp_path / "absent", version="v0")
+    go = iceberg_go.IcebergGoEngine(
+        REST, tmp_path / "go", ManualClock(), installed=Installed(tmp_path / "absent", "v0")
+    )
     py = pe.PyIcebergEngine(REST, tmp_path / "py", python=tmp_path / "absent", version="0")
     for engine in (zamboni(tmp_path, tmp_path / "absent"), go, py):
         run = engine.start(request)
@@ -301,7 +309,7 @@ def test_zamboni_discovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert zb.locate_zamboni(home=tmp_path, search_path="") == in_venv
     on_path = fake_zamboni(tmp_path / "bin")
     assert zb.locate_zamboni(home=tmp_path, search_path=str(tmp_path / "bin")) == on_path
-    assert zb.read_version(on_path, tmp_path / "sandbox") == "9.9.9"
+    assert read_version(zb.ZamboniCli(), on_path, tmp_path / "sandbox") == "9.9.9"
 
     monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:/usr/bin:/bin")
     engine = zb.ZamboniEngine.discover(REST, tmp_path / "sandbox", ManualClock())
@@ -309,7 +317,7 @@ def test_zamboni_discovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
 
     broken = fake_zamboni(tmp_path / "broken", "#!/bin/sh\nexit 1\n")
     with pytest.raises(EnvironmentProblemError, match="cannot read the zamboni version"):
-        zb.read_version(broken, tmp_path / "sandbox")
+        read_version(zb.ZamboniCli(), broken, tmp_path / "sandbox")
 
 
 # PyIceberg engine
@@ -346,14 +354,26 @@ def test_pyiceberg_committed_outcome_carries_snapshot_ids() -> None:
     assert pe.classify(OpKind.EXPIRE, finished(0, report)).snapshot_ids == ()
 
 
-def pyiceberg_engine(local: Local, tmp_path: Path) -> pe.PyIcebergEngine:
-    """The engine on the project interpreter, which has the same PyIceberg pin."""
+def counting_environment(tmp_path: Path) -> Path:
+    """An environment on the project interpreter (same PyIceberg pin) that logs each launch."""
     environment = tmp_path / "env"
-    (environment / "bin").mkdir(parents=True)
+    (environment / "bin").mkdir(parents=True, exist_ok=True)
     wrapper = environment / "bin" / "python"
-    wrapper.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+    wrapper.write_text(f'#!/bin/sh\necho launch >> "{tmp_path / "launches.log"}"\nexec "{sys.executable}" "$@"\n')
     wrapper.chmod(0o755)
-    return pe.PyIcebergEngine.discover(local.config, tmp_path / "sandbox", environment=environment, timeout_s=120)
+    return environment
+
+
+def launches(tmp_path: Path) -> int:
+    """How many driver processes were started through ``counting_environment``."""
+    log = tmp_path / "launches.log"
+    return len(log.read_text().splitlines()) if log.exists() else 0
+
+
+def pyiceberg_engine(local: Local, tmp_path: Path) -> pe.PyIcebergEngine:
+    return pe.PyIcebergEngine.discover(
+        local.config, tmp_path / "sandbox", environment=counting_environment(tmp_path), timeout_s=120
+    )
 
 
 def run_once(engine: MaintenanceEngine, request: MaintenanceRequest) -> tuple[OutcomeKind, str, tuple[int, ...]]:
@@ -402,6 +422,8 @@ def test_pyiceberg_engine_end_to_end_on_a_local_catalog(local: Local, tmp_path: 
     kind, reason, _ = run_once(engine, MaintenanceRequest(identifier, OpKind.EXPIRE))
     assert kind is OutcomeKind.FAILED
     assert "older_than_ms" in reason
+    assert launches(tmp_path) == 1, "one driver process serves discovery and every request (docs/adr/0111)"
+    engine.close()
 
 
 def test_pyiceberg_engine_unsupported_and_failed_requests(local: Local, tmp_path: Path) -> None:
@@ -418,7 +440,95 @@ def test_pyiceberg_engine_unsupported_and_failed_requests(local: Local, tmp_path
     assert kind is OutcomeKind.NOTHING_TO_DO, reason
     kind, reason, _ = run_once(engine, MaintenanceRequest("ns.missing", OpKind.COMPACT))
     assert kind is OutcomeKind.FAILED
+    assert reason.startswith("exit 1; stdout: '' stderr: ")
     assert "NoSuchTableError" in reason
+    kind, reason, _ = run_once(engine, MaintenanceRequest(identifier, OpKind.COMPACT))
+    assert kind is OutcomeKind.NOTHING_TO_DO, reason
+    assert "NoSuchTableError" not in reason, "a request reports only what the driver wrote during it"
+    assert launches(tmp_path) == 1, "an error PyIceberg raised ends the request, not the driver"
+    engine.close()
+
+
+def test_the_version_is_read_once_per_sandbox_and_the_driver_starts_at_the_first_request(
+    local: Local, tmp_path: Path
+) -> None:
+    identifier = local.create("empty")
+    first = pyiceberg_engine(local, tmp_path)
+    assert (first.version, launches(tmp_path)) == ("0.12.0", 1)
+    first.close()
+
+    second = pyiceberg_engine(local, tmp_path)
+    assert (second.version, launches(tmp_path)) == ("0.12.0", 1), "the sandbox already holds the answer"
+    assert run_once(second, MaintenanceRequest(identifier, OpKind.ORPHANS))[0] is OutcomeKind.UNSUPPORTED
+    assert launches(tmp_path) == 1, "a request that is refused without the driver starts none"
+    assert run_once(second, MaintenanceRequest(identifier, OpKind.COMPACT))[0] is OutcomeKind.NOTHING_TO_DO
+    assert run_once(second, MaintenanceRequest(identifier, OpKind.COMPACT))[0] is OutcomeKind.NOTHING_TO_DO
+    assert launches(tmp_path) == 2
+    assert second.warm_up() > 0
+    assert launches(tmp_path) == 2, "warming up a running driver starts nothing"
+    second.close()
+    assert run_once(second, MaintenanceRequest(identifier, OpKind.COMPACT))[0] is OutcomeKind.NOTHING_TO_DO
+    assert launches(tmp_path) == 3, "a closed engine starts its driver again when asked"
+    second.close()
+
+    other = tmp_path / "other-env"
+    (other / "bin").mkdir(parents=True)
+    (other / "bin" / "python").write_text("#!/bin/sh\nexit 3\n")
+    (other / "bin" / "python").chmod(0o755)
+    with pytest.raises(EnvironmentProblemError, match="cannot read the PyIceberg version"):
+        pe.PyIcebergEngine.discover(local.config, tmp_path / "sandbox", environment=other)
+
+
+FAKE_SLOW_DRIVER = """#!/bin/sh
+echo launch >> "{log}"
+while read line; do sleep 3; echo '{{"status": "nothing-to-do", "detail": "slow"}}'; done
+"""
+
+
+def test_requests_at_the_same_time_run_side_by_side_and_later_ones_reuse_the_drivers(
+    local: Local, tmp_path: Path
+) -> None:
+    python = tmp_path / "python"
+    python.write_text(FAKE_SLOW_DRIVER.format(log=tmp_path / "launches.log"))
+    python.chmod(0o755)
+    engine = pe.PyIcebergEngine(local.config, tmp_path / "sandbox", python=python, version="0", timeout_s=60)
+    request = MaintenanceRequest("ns.t", OpKind.COMPACT)
+    kinds: list[OutcomeKind] = []
+    threads = [threading.Thread(target=lambda: kinds.append(run_once(engine, request)[0])) for _ in range(2)]
+    first, second = threads
+    first.start()
+    while launches(tmp_path) < 1:
+        time.sleep(0.01)
+    second.start()
+    for thread in threads:
+        thread.join(timeout=120)
+    assert kinds == [OutcomeKind.NOTHING_TO_DO, OutcomeKind.NOTHING_TO_DO]
+    assert launches(tmp_path) == 2, "the second request did not wait for the first"
+    assert run_once(engine, request)[0] is OutcomeKind.NOTHING_TO_DO
+    assert launches(tmp_path) == 2, "a later request reuses a driver that is free"
+    engine.close()
+
+
+FAKE_HANGING_PYTHON = """#!/bin/sh
+echo launch >> "{log}"
+sleep 300
+"""
+
+
+def test_a_driver_that_does_not_answer_is_killed_and_the_next_request_starts_another(
+    local: Local, tmp_path: Path
+) -> None:
+    python = tmp_path / "python"
+    python.write_text(FAKE_HANGING_PYTHON.format(log=tmp_path / "launches.log"))
+    python.chmod(0o755)
+    engine = pe.PyIcebergEngine(local.config, tmp_path / "sandbox", python=python, version="0", timeout_s=3)
+    for expected in (1, 2):
+        kind, reason, _ = run_once(engine, MaintenanceRequest("ns.t", OpKind.COMPACT))
+        assert kind is OutcomeKind.FAILED
+        assert reason.startswith("timed out")
+        assert launches(tmp_path) == expected
+    with pytest.raises(EnvironmentProblemError, match="cannot read the PyIceberg version"):
+        engine.warm_up()
 
 
 def driver_request(local: Local, op: str, table: str, **options: object) -> dict[str, object]:
@@ -465,12 +575,15 @@ def test_driver_maps_engine_errors(local: Local, monkeypatch: pytest.MonkeyPatch
     assert pyiceberg_driver.run(driver_request(local, "compact", identifier))["status"] == "failed"
 
 
-def test_driver_main_reads_stdin_and_prints_one_json_line(
+def test_driver_main_answers_one_json_line_per_request_line(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(sys, "stdin", io.StringIO('{"op": "version"}'))
+    monkeypatch.setattr(sys, "stdin", io.StringIO('{"op": "version"}\n\nnot json\n{"op": "version"}'))
     assert pyiceberg_driver.main() == 0
-    assert json.loads(capsys.readouterr().out)["status"] == "ok"
+    captured = capsys.readouterr()
+    answers = [json.loads(line) for line in captured.out.splitlines()]
+    assert [answer["status"] for answer in answers] == ["ok", "crashed", "ok"]
+    assert "JSONDecodeError" in captured.err
 
 
 def test_discover_needs_the_environment(local: Local, tmp_path: Path) -> None:

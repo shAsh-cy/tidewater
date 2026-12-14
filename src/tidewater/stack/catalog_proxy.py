@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -48,7 +49,7 @@ def commit_target(request: ProxiedRequest) -> str | None:
     return "" if _TRANSACTION_COMMIT.search(request.path) else None
 
 
-_STATUS_ERROR_TYPES = {
+_STATUS_ERROR_TYPES: Mapping[int, str] = {
     500: "InternalServerError",
     502: "BadGatewayException",
     503: "ServiceUnavailableException",
@@ -193,13 +194,6 @@ class CatalogProxy:
         with self._lock:
             self._faults.append(fault)
         return fault
-
-    def clear_faults(self) -> None:
-        with self._lock:
-            faults = list(self._faults)
-            self._faults.clear()
-        for fault in faults:
-            fault.cancel()
 
     def decide(self, request: ProxiedRequest) -> Decision:
         target = commit_target(request)

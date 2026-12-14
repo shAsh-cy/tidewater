@@ -1,27 +1,12 @@
-"""Connection settings shared by every adapter. Secrets never leave this object unredacted."""
+"""Connection settings shared by every adapter. The secret fields stay out of ``repr``."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Literal
-from urllib.parse import urlsplit, urlunsplit
 
 from tidewater.core.errors import UsageError
 from tidewater.stack.stack import Endpoints
-
-REDACTED = "***"
-
-
-def _without_password(uri: str) -> str:
-    """Remove a password embedded in a URI (``scheme://user:password@host``)."""
-    parts = urlsplit(uri)
-    if parts.password is None:
-        return uri
-    host = parts.hostname or ""
-    port = f":{parts.port}" if parts.port is not None else ""
-    return urlunsplit(
-        (parts.scheme, f"{parts.username}:{REDACTED}@{host}{port}", parts.path, parts.query, parts.fragment)
-    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,17 +69,3 @@ class CatalogConfig:
     def secrets(self) -> tuple[str, ...]:
         """Values that must never appear in logs, plans, reports or captured output."""
         return tuple(value for value in (self.s3_secret_access_key, self.s3_access_key_id) if value)
-
-    def redacted(self) -> dict[str, object]:
-        """The settings in a form that is safe to log."""
-        return {
-            "kind": self.kind,
-            "uri": _without_password(self.uri),
-            "warehouse": self.warehouse,
-            "s3_endpoint": self.s3_endpoint,
-            "s3_access_key_id": REDACTED if self.s3_access_key_id else "",
-            "s3_secret_access_key": REDACTED if self.s3_secret_access_key else "",
-            "s3_region": self.s3_region,
-            "s3_path_style": self.s3_path_style,
-            "catalog_name": self.catalog_name,
-        }

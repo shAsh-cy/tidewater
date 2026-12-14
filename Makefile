@@ -22,6 +22,7 @@ hooks:
 	git config core.hooksPath tools/git-hooks
 
 types:
+	$(UV) run python tools/gen_report_types.py
 	cd web && $(NPM) run gen
 
 fmt:
@@ -36,6 +37,7 @@ lint:
 	$(UV) run python tools/check_text.py
 	$(UV) run python tools/check_private_imports.py
 	$(UV) run python tools/check_determinism.py
+	$(UV) run python tools/gen_report_types.py --check
 	cd web && $(NPM) run gen && $(NPM) run lint
 
 typecheck:

@@ -180,7 +180,7 @@ def test_duckdb_concurrent_snapshots_are_noted() -> None:
 def test_pyiceberg_append_delete_and_upsert(local: Local) -> None:
     identifier = local.create("t")
     writer = PyIcebergWriter.for_config(local.config)
-    reader = PyIcebergReader(local.config)
+    reader = PyIcebergReader.for_config(local.config)
 
     appended = writer.append(identifier, rows(0, 10))
     assert appended.committed
@@ -262,7 +262,7 @@ def test_pyiceberg_writer_failures(error: Exception, lands: bool, committed: boo
 
 
 def test_readers_satisfy_the_protocol(local: Local) -> None:
-    readers: list[Reader] = [PyIcebergReader(local.config), DuckDBReader.for_config(local.config)]
+    readers: list[Reader] = [PyIcebergReader.for_config(local.config), DuckDBReader.for_config(local.config)]
     assert [r.name for r in readers] == ["pyiceberg", "duckdb"]
 
 
@@ -275,7 +275,7 @@ def test_both_readers_agree_and_time_travel(local: Local) -> None:
     writer.append(identifier, rows(100, 103, tag="z"))
     state = local.state(identifier)
 
-    pyiceberg_reader = PyIcebergReader(local.config)
+    pyiceberg_reader = PyIcebergReader.for_config(local.config)
     duckdb_reader = DuckDBReader.for_config(local.config)
     try:
         current = sorted_rows(pyiceberg_reader.read(state))
@@ -316,7 +316,7 @@ def test_unsupported_reason(error: BaseException, expected: str | None) -> None:
 def test_pyiceberg_reader_maps_unsupported_states(local: Local, monkeypatch: pytest.MonkeyPatch) -> None:
     identifier = local.create("t", rows(0, 3))
     state = local.state(identifier)
-    reader = PyIcebergReader(local.config)
+    reader = PyIcebergReader.for_config(local.config)
 
     def refuse(location: str, properties: dict[str, str]) -> StaticTable:
         del location, properties
@@ -330,7 +330,7 @@ def test_pyiceberg_reader_maps_unsupported_states(local: Local, monkeypatch: pyt
 def test_pyiceberg_reader_reports_other_errors_as_failed_reads(local: Local) -> None:
     identifier = local.create("t", rows(0, 3))
     with pytest.raises(ReadFailedError, match="pyiceberg: ValueError: Snapshot not found") as caught:
-        PyIcebergReader(local.config).read(local.state(identifier), snapshot_id=12345)
+        PyIcebergReader.for_config(local.config).read(local.state(identifier), snapshot_id=12345)
     assert isinstance(caught.value.__cause__, ValueError)
 
 
@@ -341,7 +341,7 @@ def test_a_missing_data_file_is_a_failed_read_not_a_raw_error(local: Local) -> N
     for file in local.catalog.load_table(identifier).inspect.files().column("file_path").to_pylist():
         Path(file.removeprefix("file://")).unlink()
     with pytest.raises(ReadFailedError, match="pyiceberg: "):
-        PyIcebergReader(local.config).read(state)
+        PyIcebergReader.for_config(local.config).read(state)
 
 
 class RefusingDuck:

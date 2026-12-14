@@ -14,23 +14,16 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from tidewater.adapters.cli_engine import CliEngine
 from tidewater.adapters.config import CatalogConfig
-from tidewater.adapters.options import (
-    ALWAYS_ACCEPTED,
-    EXPIRY_CUTOFF_KEYS,
-    cutoff_conflict,
-    expiry_age_ms,
-    ignored_keys,
-    refused,
-    with_ignored,
-)
-from tidewater.adapters.sandbox import BlackBoxRun, ProcessResult, run_sandboxed
-from tidewater.core.errors import EnvironmentProblemError, UsageError
+from tidewater.adapters.options import EXPIRY_CUTOFF_KEYS, expiry_age_ms
+from tidewater.adapters.sandbox import ProcessResult
+from tidewater.core.errors import EnvironmentProblemError
 from tidewater.core.outcome import Outcome, OutcomeKind
-from tidewater.core.protocols import Clock, MaintenanceRequest, MaintenanceRun
+from tidewater.core.protocols import MaintenanceRequest
 from tidewater.core.types import OpKind
+from tidewater.engine.config import DAY_MS
 
-_DAY_MS = 86_400_000
 _SUBCOMMANDS: Mapping[OpKind, str] = {
     OpKind.COMPACT: "compact",
     OpKind.EXPIRE: "expire",
@@ -84,7 +77,7 @@ def locate_zamboni(*, home: Path | None = None, search_path: str | None = None) 
 
 def whole_days(duration_ms: float) -> int:
     """Zamboni takes ages in whole days. Round up, so it never acts on younger files than asked."""
-    return max(0, math.ceil(duration_ms / _DAY_MS))
+    return max(0, math.ceil(duration_ms / DAY_MS))
 
 
 def _last_error_name(stderr: str) -> str:
@@ -140,121 +133,75 @@ def _classify_success(op: OpKind, result: ProcessResult, reason: str) -> Outcome
     return Outcome(op, OutcomeKind.FAILED, reason=f"unrecognized output; {reason}")
 
 
-class ZamboniEngine:
+class ZamboniCli:
+    """What ``CliEngine`` needs to know about the ``zamboni`` command line."""
+
+    name = "zamboni"
+    cli_phrase = "zamboni's CLI"
+    version_pattern = _VERSION
+    honoured_options = HONOURED_OPTIONS
+
+    def locate(self) -> Path:
+        return locate_zamboni()
+
+    def environment(self, config: CatalogConfig, sandbox: Path) -> dict[str, str]:
+        return {
+            "ZAMBONI_S3_ACCESS_KEY_ID": config.s3_access_key_id,
+            "ZAMBONI_S3_SECRET_ACCESS_KEY": config.s3_secret_access_key,
+            "ZAMBONI_ROOT": str(sandbox / "zamboni-root"),
+            "ZAMBONI_CACHE_DIR": str(sandbox / "zamboni-cache"),
+        }
+
+    def arguments(self, request: MaintenanceRequest, config: CatalogConfig, now_ms: int) -> list[str]:
+        options = request.options
+        deletes = request.op in (OpKind.EXPIRE, OpKind.ORPHANS)
+        dry_run = bool(options.get("dry_run")) or (deletes and options.get("allow_delete") is False)
+        arguments = [
+            _SUBCOMMANDS[request.op],
+            request.table,
+            *("--uri", config.uri, "--warehouse", config.warehouse),
+            *("--s3-endpoint", config.s3_endpoint, "--s3-region", config.s3_region),
+            "--s3-path-style-access" if config.s3_path_style else "--no-s3-path-style-access",
+            *_option_flags(request.op, options, now_ms),
+        ]
+        return arguments if dry_run else [*arguments, "--yes"]
+
+    def classify(self, op: OpKind, result: ProcessResult) -> Outcome:
+        return classify(op, result)
+
+
+def _option_flags(op: OpKind, options: Mapping[str, Any], now_ms: int) -> list[str]:
+    flags: list[str] = []
+    if op is OpKind.COMPACT:
+        flags += ["--skip-partitions-newer-than-windows", str(options.get("skip_partitions_newer_than_windows", 0))]
+        for key, flag in (
+            ("target_file_size_bytes", "--target-file-size-bytes"),
+            ("min_input_files", "--min-input-files"),
+        ):
+            if key in options:
+                flags += [flag, str(int(options[key]))]
+    if op is OpKind.EXPIRE:
+        age_ms = expiry_age_ms(options, now_ms)
+        if age_ms is not None:
+            flags += ["--max-snapshot-age-days", str(whole_days(age_ms))]
+        if "retain_last" in options:
+            flags += ["--min-snapshots-to-keep", str(int(options["retain_last"]))]
+    if op is OpKind.ORPHANS and "grace_ms" in options:
+        flags += ["--older-than-days", str(whole_days(float(options["grace_ms"])))]
+    return flags
+
+
+class ZamboniEngine(CliEngine):
     """``core.protocols.MaintenanceEngine`` for Zamboni against a REST catalog.
 
     Request options used: ``target_file_size_bytes`` and ``min_input_files`` (compact),
     the expiry cutoff as ``older_than_age_ms`` or ``older_than_timestamp_ms`` (the
     deprecated ``older_than_ms`` is read as a timestamp) and ``retain_last`` (expire),
-    ``grace_ms``
-    (orphans), ``allow_delete`` (expire and orphans run as a dry run when it is false) and
-    ``dry_run``. Any other key is ignored and named in the outcome reason
-    (``HONOURED_OPTIONS``). Compaction always passes ``--skip-partitions-newer-than-windows 0`` unless
-    the option ``skip_partitions_newer_than_windows`` says otherwise, because the harness
-    asks for the table to be compacted now, including today's partition.
+    ``grace_ms`` (orphans), ``allow_delete`` (expire and orphans run as a dry run when it is
+    false) and ``dry_run``. Any other key is ignored and named in the outcome reason
+    (``HONOURED_OPTIONS``). Compaction always passes ``--skip-partitions-newer-than-windows 0``
+    unless the option ``skip_partitions_newer_than_windows`` says otherwise, because the
+    harness asks for the table to be compacted now, including today's partition.
     """
 
-    name = "zamboni"
-
-    def __init__(
-        self,
-        config: CatalogConfig,
-        sandbox: Path,
-        clock: Clock,
-        *,
-        binary: Path,
-        version: str,
-        timeout_s: float = 600.0,
-    ) -> None:
-        if config.kind != "rest":
-            raise UsageError("the zamboni adapter drives a REST catalog")
-        self._config = config
-        self._sandbox = sandbox
-        self._clock = clock
-        self._binary = binary
-        self._timeout_s = timeout_s
-        self.version = version
-
-    @staticmethod
-    def discover(config: CatalogConfig, sandbox: Path, clock: Clock, *, timeout_s: float = 600.0) -> ZamboniEngine:
-        """Locate the installed ``zamboni`` and record the version it reports."""
-        binary = locate_zamboni()
-        return ZamboniEngine(
-            config, sandbox, clock, binary=binary, version=read_version(binary, sandbox), timeout_s=timeout_s
-        )
-
-    def capabilities(self) -> frozenset[OpKind]:
-        return frozenset(_SUBCOMMANDS)
-
-    def _environment(self) -> dict[str, str]:
-        return {
-            "ZAMBONI_S3_ACCESS_KEY_ID": self._config.s3_access_key_id,
-            "ZAMBONI_S3_SECRET_ACCESS_KEY": self._config.s3_secret_access_key,
-            "ZAMBONI_ROOT": str(self._sandbox / "zamboni-root"),
-            "ZAMBONI_CACHE_DIR": str(self._sandbox / "zamboni-cache"),
-        }
-
-    def _option_flags(self, op: OpKind, options: Mapping[str, Any]) -> list[str]:
-        flags: list[str] = []
-        if op is OpKind.COMPACT:
-            flags += ["--skip-partitions-newer-than-windows", str(options.get("skip_partitions_newer_than_windows", 0))]
-            for key, flag in (
-                ("target_file_size_bytes", "--target-file-size-bytes"),
-                ("min_input_files", "--min-input-files"),
-            ):
-                if key in options:
-                    flags += [flag, str(int(options[key]))]
-        if op is OpKind.EXPIRE:
-            age_ms = expiry_age_ms(options, self._clock.now_ms())
-            if age_ms is not None:
-                flags += ["--max-snapshot-age-days", str(whole_days(age_ms))]
-            if "retain_last" in options:
-                flags += ["--min-snapshots-to-keep", str(int(options["retain_last"]))]
-        if op is OpKind.ORPHANS and "grace_ms" in options:
-            flags += ["--older-than-days", str(whole_days(float(options["grace_ms"])))]
-        return flags
-
-    def command(self, request: MaintenanceRequest) -> list[str]:
-        """The full argument list for one request. Secrets travel in the environment only."""
-        options = request.options
-        deletes = request.op in (OpKind.EXPIRE, OpKind.ORPHANS)
-        dry_run = bool(options.get("dry_run")) or (deletes and options.get("allow_delete") is False)
-        argv = [
-            str(self._binary),
-            _SUBCOMMANDS[request.op],
-            request.table,
-            *("--uri", self._config.uri, "--warehouse", self._config.warehouse),
-            *("--s3-endpoint", self._config.s3_endpoint, "--s3-region", self._config.s3_region),
-            "--s3-path-style-access" if self._config.s3_path_style else "--no-s3-path-style-access",
-            *self._option_flags(request.op, options),
-        ]
-        return argv if dry_run else [*argv, "--yes"]
-
-    def _execute(self, request: MaintenanceRequest) -> Outcome:
-        if request.partitions is not None:
-            reason = "zamboni's CLI has no option to restrict an operation to named partitions"
-            return Outcome(request.op, OutcomeKind.UNSUPPORTED, reason=reason)
-        conflict = cutoff_conflict(request.options)
-        if conflict is not None:
-            return refused(request.op, conflict)
-        result = run_sandboxed(
-            self.command(request),
-            sandbox=self._sandbox,
-            env=self._environment(),
-            timeout_s=self._timeout_s,
-            secrets=self._config.secrets(),
-        )
-        ignored = ignored_keys(request.options, (*HONOURED_OPTIONS[request.op], *ALWAYS_ACCEPTED))
-        return with_ignored(classify(request.op, result), ignored)
-
-    def start(self, request: MaintenanceRequest) -> MaintenanceRun:
-        return BlackBoxRun(lambda: self._execute(request))
-
-
-def read_version(binary: Path, sandbox: Path) -> str:
-    """The version ``zamboni --version`` reports."""
-    result = run_sandboxed([str(binary), "--version"], sandbox=sandbox, env={}, timeout_s=60)
-    match = _VERSION.search(result.stdout)
-    if result.returncode != 0 or match is None:
-        raise EnvironmentProblemError(f"cannot read the zamboni version: exit {result.returncode}; {result.tails()}")
-    return match[1]
+    tool = ZamboniCli()

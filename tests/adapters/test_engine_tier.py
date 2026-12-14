@@ -4,7 +4,7 @@ import itertools
 import re
 import threading
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pyarrow as pa
@@ -25,7 +25,7 @@ from tidewater.core.outcome import Outcome, OutcomeKind
 from tidewater.core.protocols import DeleteMode, MaintenanceEngine, MaintenanceRequest, TableState
 from tidewater.core.types import OpKind, Phase
 from tidewater.meter.prices import load_price_table
-from tidewater.stack.catalog_proxy import FaultKind
+from tidewater.stack.catalog_proxy import Fault, FaultKind
 from tidewater.stack.proxy import under
 from tidewater.store.clock import SystemClock
 
@@ -51,6 +51,13 @@ class Scenario:
     catalog: Catalog
     duckdb_writer: DuckDBWriter
     duckdb_reader: DuckDBReader
+    faults: list[Fault] = field(default_factory=list)
+
+    def reject_commits(self, table: str) -> Fault:
+        """Arm a definite conflict for the engine's commits to ``table``; cancelled with the scenario."""
+        fault = self.live.stack.catalog_proxy.arm("engine", FaultKind.DEFINITE_CONFLICT, table=table, count=100)
+        self.faults.append(fault)
+        return fault
 
     def create(self, table: str, format_version: int) -> None:
         session = open_session(self.writer_config, attach=True)
@@ -70,7 +77,7 @@ class Scenario:
     def read(self, table: str, snapshot_id: int | None = None) -> list[dict[str, object]]:
         """Rows as both readers return them; the readers must agree."""
         state = self.state(table)
-        first = sorted_rows(PyIcebergReader(self.reader_config).read(state, snapshot_id))
+        first = sorted_rows(PyIcebergReader.for_config(self.reader_config).read(state, snapshot_id))
         second = sorted_rows(self.duckdb_reader.read(state, snapshot_id))
         assert first == second
         return first
@@ -121,7 +128,8 @@ def scenario(live: Live) -> Iterator[Scenario]:
     finally:
         instance.duckdb_writer.close()
         instance.duckdb_reader.close()
-        live.stack.catalog_proxy.clear_faults()
+        for fault in instance.faults:
+            fault.cancel()
         live.stack.drop_warehouse(name)
 
 
@@ -299,7 +307,7 @@ def test_definite_commit_failure_is_reported_as_a_conflict_by_zamboni(scenario: 
     scenario.create("ns.t", 2)
     expected = scenario.fragment("ns.t")
     engine = zamboni(scenario, tmp_path / "sandbox")
-    fault = scenario.live.stack.catalog_proxy.arm("engine", FaultKind.DEFINITE_CONFLICT, table="ns.t", count=100)
+    fault = scenario.reject_commits("ns.t")
     outcome = run(engine, "ns.t", OpKind.COMPACT, min_input_files=2)
     assert fault.fired >= 1
     assert outcome.kind is OutcomeKind.CONFLICT, outcome.reason
@@ -402,13 +410,13 @@ def test_iceberg_go_compacts_a_v3_table_and_reports_a_rejected_commit_as_conflic
     expected = scenario.read("ns.t3")
     engine = iceberg_go(scenario, tmp_path / "sandbox")
 
-    fault = scenario.live.stack.catalog_proxy.arm("engine", FaultKind.DEFINITE_CONFLICT, table="ns.t3", count=100)
+    fault = scenario.reject_commits("ns.t3")
     rejected = run(engine, "ns.t3", OpKind.COMPACT, rewrite_all=True)
     assert fault.fired >= 1
     assert rejected.kind is OutcomeKind.CONFLICT, rejected.reason
     assert "CommitFailedException" in rejected.reason
     assert scenario.read("ns.t3") == expected
-    scenario.live.stack.catalog_proxy.clear_faults()
+    fault.cancel()
 
     compacted = run(engine, "ns.t3", OpKind.COMPACT, rewrite_all=True)
     assert compacted.kind is OutcomeKind.COMMITTED, compacted.reason

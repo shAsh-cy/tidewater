@@ -133,8 +133,7 @@ def test_ports_are_recorded_and_reused(root: Path) -> None:
     assert set(first.catalog_proxy) == set(CATALOG_CLIENTS)
     assert config.resolve_ports() == first
     assert StackPorts.from_dict(first.to_dict()) == first
-    config.forget_ports()
-    assert not (root / "ports.json").exists()
+    (root / "ports.json").unlink()
     explicit = StackConfig(state_root=root, ports=first)
     assert explicit.resolve_ports() is first
     assert not (root / "ports.json").exists()

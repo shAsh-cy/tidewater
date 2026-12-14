@@ -96,7 +96,8 @@ def keyed_rows(start: int, stop: int, tag: str) -> pa.Table:
     return pa.table({"k": keys, "s": pa.array([tag] * len(keys), type=pa.string())})
 
 
-def _require(condition: bool, message: str) -> None:
+def _require(condition: object, message: str) -> None:
+    """Raise ``SmokeCheckError(message)`` unless ``condition`` is truthy."""
     if not condition:
         raise SmokeCheckError(message)
 
@@ -203,7 +204,7 @@ class _Scenario:
         self.duckdb_writer = DuckDBWriter.for_config(self.writer_config)
         self.other_writer = PyIcebergWriter.for_config(self.engine_config)
         self.duckdb_reader = DuckDBReader.for_config(self.reader_config)
-        self.pyiceberg_reader = PyIcebergReader(self.reader_config)
+        self.pyiceberg_reader = PyIcebergReader.for_config(self.reader_config)
 
     def close(self) -> None:
         self.duckdb_writer.close()

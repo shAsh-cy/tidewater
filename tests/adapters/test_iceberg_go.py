@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from tidewater.adapters import iceberg_go as ig
+from tidewater.adapters.cli_engine import Installed, read_version
 from tidewater.adapters.config import CatalogConfig
 from tidewater.adapters.sandbox import ProcessResult
 from tidewater.core.errors import EnvironmentProblemError, UsageError
@@ -87,7 +88,11 @@ def test_reason_quotes_the_cli_and_groups_are_counted() -> None:
 
 def engine(tmp_path: Path, binary: Path | None = None) -> ig.IcebergGoEngine:
     return ig.IcebergGoEngine(
-        REST, tmp_path / "sandbox", ManualClock(), binary=binary or Path("/opt/iceberg"), version="v0.8.0", timeout_s=30
+        REST,
+        tmp_path / "sandbox",
+        ManualClock(),
+        installed=Installed(binary or Path("/opt/iceberg"), "v0.8.0"),
+        timeout_s=30,
     )
 
 
@@ -133,7 +138,7 @@ def test_commands(tmp_path: Path) -> None:
 def test_needs_a_rest_catalog(tmp_path: Path) -> None:
     sql = CatalogConfig(kind="sql", uri="sqlite:///x.db", warehouse="file:///tmp/x")
     with pytest.raises(UsageError, match="REST catalog"):
-        ig.IcebergGoEngine(sql, tmp_path, ManualClock(), binary=Path("/opt/iceberg"), version="v0.8.0")
+        ig.IcebergGoEngine(sql, tmp_path, ManualClock(), installed=Installed(Path("/opt/iceberg"), "v0.8.0"))
 
 
 FAKE = """#!/bin/sh
@@ -211,4 +216,4 @@ def test_discovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert found.version == "v9.9.9"
     broken = fake_cli(tmp_path / "broken", "#!/bin/sh\nexit 1\n")
     with pytest.raises(EnvironmentProblemError, match="cannot read the iceberg-go version"):
-        ig.read_version(broken, tmp_path / "sandbox")
+        read_version(ig.IcebergGoCli(), broken, tmp_path / "sandbox")

@@ -8,6 +8,7 @@ parameters, so those statements are built as text. Every identifier goes through
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from typing import Any, Protocol
 
 import duckdb
@@ -27,9 +28,9 @@ class DuckConnection(Protocol):
 
     def sql(self, query: str) -> Any: ...
 
-    def register(self, view_name: str, python_object: object) -> Any: ...
+    def register(self, _name: str, _value: object, /) -> Any: ...
 
-    def unregister(self, view_name: str) -> Any: ...
+    def unregister(self, _name: str, /) -> Any: ...
 
     def close(self) -> None: ...
 
@@ -75,6 +76,29 @@ def _attach_statement(config: CatalogConfig, alias: str) -> str:
     )
 
 
+def _connect(extensions: Sequence[str], *, install: bool = False) -> duckdb.DuckDBPyConnection:
+    """An in-memory connection with ``extensions`` loaded, and downloaded first with ``install``."""
+    connection = duckdb.connect()
+    try:
+        for extension in extensions:
+            if install:
+                connection.execute(f"INSTALL {extension}")
+            connection.execute(f"LOAD {extension}")
+    except duckdb.Error as exc:
+        connection.close()
+        hint = "; ".join(f"INSTALL {extension}" for extension in extensions)
+        raise EnvironmentProblemError(
+            f"DuckDB extensions are not available (run {hint}; once in DuckDB): {exc}"
+        ) from exc
+    return connection
+
+
+def open_local_session() -> DuckConnection:
+    """An in-memory DuckDB connection that reads Iceberg tables from local files only."""
+    session: DuckConnection = _connect(("iceberg",))
+    return session
+
+
 def open_session(config: CatalogConfig, *, attach: bool, install_extensions: bool = False) -> DuckConnection:
     """Open an in-memory DuckDB connection ready to read or write Iceberg tables.
 
@@ -84,16 +108,7 @@ def open_session(config: CatalogConfig, *, attach: bool, install_extensions: boo
     """
     if attach and config.kind != "rest":
         raise UsageError("DuckDB can attach only a REST catalog")
-    connection = duckdb.connect()
-    try:
-        for extension in _EXTENSIONS:
-            if install_extensions:
-                connection.execute(f"INSTALL {extension}")
-            connection.execute(f"LOAD {extension}")
-    except duckdb.Error as exc:
-        connection.close()
-        hint = "run INSTALL httpfs; INSTALL iceberg; once in DuckDB"
-        raise EnvironmentProblemError(f"DuckDB extensions are not available ({hint}): {exc}") from exc
+    connection = _connect(_EXTENSIONS, install=install_extensions)
     if config.uses_s3:
         connection.execute(_secret_statement(config))
     if attach:

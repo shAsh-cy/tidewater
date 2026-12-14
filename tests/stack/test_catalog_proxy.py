@@ -114,9 +114,9 @@ def test_transaction_commit_is_hit_by_an_untargeted_fault(proxy: CatalogProxy) -
     assert call(proxy.ports["engine"], "POST", "/catalog/v1/wh/transactions/commit", b"{}").status == 409
 
 
-def test_clear_faults_disarms(proxy: CatalogProxy) -> None:
+def test_a_cancelled_fault_is_disarmed(proxy: CatalogProxy) -> None:
     fault = proxy.arm("engine", FaultKind.DEFINITE_CONFLICT)
-    proxy.clear_faults()
+    fault.cancel()
     assert call(proxy.ports["engine"], "POST", COMMIT, b"{}").status == 200
     assert fault.fired == 0
 
