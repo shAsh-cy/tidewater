@@ -34,6 +34,7 @@ lint:
 	$(UV) run ruff check .
 	$(UV) run lint-imports
 	$(UV) run python tools/check_text.py
+	$(UV) run python tools/check_private_imports.py
 	cd web && $(NPM) run gen && $(NPM) run lint
 
 typecheck:

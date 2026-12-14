@@ -93,7 +93,8 @@ skip_covered = true
 exclude_also = ["if TYPE_CHECKING:", "\\.\\.\\.$", "raise NotImplementedError"]
 
 [tool.importlinter]
-root_package = "tidewater"
+root_packages = ["tidewater", "bench"]
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Layered dependency direction"
@@ -127,3 +128,21 @@ name = "nothing below depends on harness, adapters or stack"
 type = "forbidden"
 source_modules = ["tidewater.core", "tidewater.store", "tidewater.iceberg", "tidewater.engine", "tidewater.meter", "tidewater.report"]
 forbidden_modules = ["tidewater.harness", "tidewater.adapters", "tidewater.stack"]
+
+[[tool.importlinter.contracts]]
+name = "the engine and everything below it do not import report"
+type = "forbidden"
+source_modules = ["tidewater.core", "tidewater.store", "tidewater.iceberg", "tidewater.engine", "tidewater.meter"]
+forbidden_modules = ["tidewater.report"]
+
+[[tool.importlinter.contracts]]
+name = "core does no I/O"
+type = "forbidden"
+source_modules = ["tidewater.core"]
+forbidden_modules = ["os", "pathlib", "subprocess", "socket", "http", "urllib", "sqlite3", "shutil", "tempfile", "boto3", "botocore", "duckdb", "requests", "sqlalchemy"]
+
+[[tool.importlinter.contracts]]
+name = "the package does not import the benchmarks"
+type = "forbidden"
+source_modules = ["tidewater"]
+forbidden_modules = ["bench"]
