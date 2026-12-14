@@ -4,6 +4,10 @@ Reachability compares normalized strings, and a store turns a string into an obj
 own rule. A delete is only safe when the two agree: whenever the guard accepts two
 spellings, they compare equal exactly when the store maps them to the same object
 (security review H3, quality review M7).
+
+A spelling the guard refuses is filtered out with ``assume``, not skipped with a return: a
+guard that refused everything would then fail the filter health check of Hypothesis instead
+of passing every test without one assertion.
 """
 
 from __future__ import annotations
@@ -12,7 +16,7 @@ import os
 from pathlib import Path
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
 from tidewater.core.errors import PathSafetyError, PermanentStoreError
@@ -45,8 +49,7 @@ def test_guard_and_local_store_agree_on_which_spellings_are_one_file(first: _Spe
     guard = PathGuard("file:///w/t")
     one, two = (f"{root}/{tail}" for root, tail in (first, second))
     checked_one, checked_two = accepted(guard, one), accepted(guard, two)
-    if checked_one is None or checked_two is None:
-        return
+    assume(checked_one is not None and checked_two is not None)
     # What the guard accepts, the store takes as an object, without rewriting it.
     file_one, file_two = object_fs_path(one), object_fs_path(two)
     assert os.path.normpath(file_one) == file_one
@@ -61,8 +64,7 @@ def test_guard_and_virtual_clock_store_agree_on_which_spellings_are_one_object(
     guard = PathGuard("file:///w/t")
     one, two = (f"{root}/{tail}" for root, tail in (first, second))
     checked_one, checked_two = accepted(guard, one), accepted(guard, two)
-    if checked_one is None or checked_two is None:
-        return
+    assume(checked_one is not None and checked_two is not None)
     assert (checked_one == checked_two) == (same_object_key(one) == same_object_key(two))
     assert (checked_one == checked_two) == (local_fs_path(one) == local_fs_path(two))
 
@@ -73,12 +75,10 @@ def test_guard_and_s3_store_agree_on_which_spellings_are_one_key(first: _Spellin
     guard = PathGuard("s3://b/w/t")
     one, two = (f"{root}/{tail}" for root, tail in (first, second))
     checked_one, checked_two = accepted(guard, one), accepted(guard, two)
-    if checked_one is None or checked_two is None:
-        return
-    try:
-        key_one, key_two = split_s3_location(one)[1:], split_s3_location(two)[1:]
-    except PermanentStoreError:
-        return  # the store refuses the spelling (an uppercase scheme): nothing is mapped
+    assume(checked_one is not None and checked_two is not None)
+    # The store refuses an uppercase scheme: nothing is mapped, so there is nothing to compare.
+    assume(not one.startswith("S3:") and not two.startswith("S3:"))
+    key_one, key_two = split_s3_location(one)[1:], split_s3_location(two)[1:]
     assert (checked_one == checked_two) == (key_one == key_two)
     assert same_object_key(one) == checked_one
 
@@ -86,10 +86,10 @@ def test_guard_and_s3_store_agree_on_which_spellings_are_one_key(first: _Spellin
 @given(tail=_TAILS)
 @settings(max_examples=200, deadline=None)
 def test_what_the_guard_accepts_never_ends_in_a_slash_or_holds_a_relative_segment(tail: str) -> None:
-    for table in ("file:///w/t", "s3://b/w/t"):
-        checked = accepted(PathGuard(table), f"{table}/{tail}")
-        if checked is None:
-            continue
+    spellings = [accepted(PathGuard(table), f"{table}/{tail}") for table in ("file:///w/t", "s3://b/w/t")]
+    kept = [checked for checked in spellings if checked is not None]
+    assume(kept)
+    for checked in kept:
         segments = parse_location(checked).path.split("/")
         assert segments[-1] != ""
         assert ".." not in segments

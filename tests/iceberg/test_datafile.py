@@ -10,6 +10,7 @@ from tidewater.iceberg.datafile import (
     POSITION_DELETE_PATH_ID,
     POSITION_DELETE_POS_ID,
     UNASSIGNED_SEQUENCE,
+    EqualityDelete,
     write_data_file,
     write_equality_delete_file,
     write_position_delete_file,
@@ -26,9 +27,7 @@ def test_data_file_is_zstd_parquet_with_field_ids_and_metrics() -> None:
     store = InMemoryStore()
     target = day_target(DAY1)
     batches = arrow_rows(rows_on(DAY1, [2, 1, 3])).to_batches() + arrow_rows(rows_on(DAY1, [9])).to_batches()
-    ref = write_data_file(
-        store, "mem://t/data/a.parquet", SCHEMA, target.spec_id, target.partition, target.partition_path, batches
-    )
+    ref = write_data_file(store, "mem://t/data/a.parquet", SCHEMA, batches, target)
     assert ref.content is FileContent.DATA
     assert (ref.spec_id, ref.partition, ref.partition_path) == (0, target.partition, "ts_day=2026-12-01")
     assert ref.record_count == 4
@@ -53,9 +52,6 @@ def test_data_file_options_are_recorded() -> None:
         store,
         "mem://t/data/a.parquet",
         SCHEMA,
-        0,
-        (),
-        "",
         [arrow_rows(rows_on(DAY1, [1]))],
         compression="snappy",
         properties={"write.metadata.metrics.default": "counts"},
@@ -72,7 +68,7 @@ def test_data_file_options_are_recorded() -> None:
 
 def test_empty_data_file_has_zero_records() -> None:
     store = InMemoryStore()
-    ref = write_data_file(store, "mem://t/data/empty.parquet", SCHEMA, 0, (), "", [])
+    ref = write_data_file(store, "mem://t/data/empty.parquet", SCHEMA, [])
     assert ref.record_count == 0
     assert parquet(store, ref.path).read().num_rows == 0
 
@@ -81,7 +77,7 @@ def test_failed_write_stores_nothing() -> None:
     store = InMemoryStore()
     wrong = pa.table({"unrelated": [1]})
     with pytest.raises((ValueError, KeyError)):
-        write_data_file(store, "mem://t/data/bad.parquet", SCHEMA, 0, (), "", [wrong])
+        write_data_file(store, "mem://t/data/bad.parquet", SCHEMA, [wrong])
     assert not store.exists("mem://t/data/bad.parquet")
 
 
@@ -146,7 +142,9 @@ def test_position_delete_file_needs_positions() -> None:
 def test_equality_delete_file_holds_only_the_delete_columns_with_field_ids() -> None:
     store = InMemoryStore()
     rows = pa.table({"v": pa.array(["x", None], pa.large_string()), "k": pa.array([4, 5], pa.int64()), "noise": [0, 0]})
-    ref = write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, [1, 3], rows, day_target(DAY1))
+    ref = write_equality_delete_file(
+        store, "mem://t/data/eq.parquet", SCHEMA, EqualityDelete([1, 3], rows), day_target(DAY1)
+    )
     assert ref.content is FileContent.EQUALITY_DELETES
     assert ref.equality_ids == (1, 3)
     assert ref.record_count == 2
@@ -161,8 +159,8 @@ def test_equality_delete_file_holds_only_the_delete_columns_with_field_ids() -> 
 def test_equality_delete_file_rejects_unknown_columns() -> None:
     store = InMemoryStore()
     with pytest.raises(UsageError):
-        write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, [], pa.table({"k": [1]}))
+        write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, EqualityDelete([], pa.table({"k": [1]})))
     with pytest.raises(UsageError):
-        write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, [42], pa.table({"k": [1]}))
+        write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, EqualityDelete([42], pa.table({"k": [1]})))
     with pytest.raises(UsageError):
-        write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, [3], pa.table({"k": [1]}))
+        write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, EqualityDelete([3], pa.table({"k": [1]})))

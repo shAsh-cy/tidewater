@@ -14,7 +14,13 @@ import pyarrow as pa
 import pytest
 
 from tests.harness.conftest import Runner, WorldMaker
-from tests.harness.engines import PHANTOM_SNAPSHOT, FullRewriteEngine, correct_engine, flawed
+from tests.harness.engines import (
+    PHANTOM_SNAPSHOT,
+    FullRewriteEngine,
+    correct_engine,
+    flawed,
+    most_favourable_kind,
+)
 from tidewater.core.errors import AmbiguousCommitError, CommitConflictError, TransientStoreError, UsageError
 from tidewater.core.outcome import GroupOutcome, Outcome, OutcomeKind
 from tidewater.core.protocols import MaintenanceEngine, MaintenanceRequest, MaintenanceRun, TableState
@@ -507,3 +513,13 @@ class TestSubjects:
 
     def test_every_scenario_declares_a_subject(self) -> None:
         assert all(scenario.subject and scenario.needs for scenario in SCENARIOS)
+
+
+def test_the_flawed_engines_report_a_partly_failed_run_as_committed() -> None:
+    """The summary the reference engine had before ADR 0079, kept by the engines of this tier."""
+    kind = OutcomeKind
+    assert most_favourable_kind([kind.SAFETY_ABORT, kind.FAILED, kind.COMMITTED]) is kind.COMMITTED
+    assert most_favourable_kind([kind.NOTHING_TO_DO, kind.VALIDATION, kind.CONFLICT]) is kind.VALIDATION
+    assert most_favourable_kind([kind.CONFLICT, kind.SAFETY_ABORT]) is kind.CONFLICT
+    assert most_favourable_kind([]) is kind.NOTHING_TO_DO
+    assert most_favourable_kind([kind.NOTHING_TO_DO]) is kind.NOTHING_TO_DO

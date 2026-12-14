@@ -71,9 +71,7 @@ class Warehouse:
     def write(self, keys: range) -> FileRef:
         self.counter += 1
         rows = pa.table({"k": pa.array(list(keys), pa.int64()), "v": pa.array([f"v{k}" for k in keys])})
-        return write_data_file(
-            self.store, f"{self.location}/data/data-{self.counter:04d}.parquet", SCHEMA, 0, (), "", [rows]
-        )
+        return write_data_file(self.store, f"{self.location}/data/data-{self.counter:04d}.parquet", SCHEMA, [rows])
 
     def commit(self, change: SnapshotChange) -> None:
         self.clock.advance(1000)

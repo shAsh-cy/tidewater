@@ -234,9 +234,7 @@ def test_v1_table_reads_with_sequence_number_zero(env: Env) -> None:
 def test_v3_table_with_a_deletion_vector_reads(env: Env) -> None:
     location = f"file://{env.root}/warehouse/db/v3"
     state = empty_v3_state(location)
-    data = write_data_file(
-        env.store, f"{location}/data/a.parquet", SCHEMA, 0, (), "", [arrow_rows(rows_on(DAY1, range(8)))]
-    )
+    data = write_data_file(env.store, f"{location}/data/a.parquet", SCHEMA, [arrow_rows(rows_on(DAY1, range(8)))])
     puffin = f"{location}/data/dv.puffin"
     placed = write_puffin(env.store, puffin, {data.path: [0, 7, 3]})
     state = add_v3_snapshot(env, state, [data], [deletion_vector_ref(env, puffin, data, placed[data.path], 3)])

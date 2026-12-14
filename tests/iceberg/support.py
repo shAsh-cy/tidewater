@@ -27,6 +27,7 @@ from tidewater.iceberg.catalog import PyIcebergCatalog
 from tidewater.iceberg.committer import CommitSettings, Committer, RetryPolicy
 from tidewater.iceberg.datafile import (
     UNPARTITIONED,
+    EqualityDelete,
     PartitionTarget,
     write_data_file,
     write_equality_delete_file,
@@ -100,7 +101,11 @@ class Env:
         self.store: ObjectStore = CountingStore(self.virtual, self.meter)
         self.root.mkdir(parents=True, exist_ok=True)
         self.raw_catalog: SqlCatalog = compat.sql_catalog(
-            "test", f"sqlite:///{self.root}/catalog.db", f"file://{self.root}/warehouse", self.store, self.clock
+            "test",
+            f"sqlite:///{self.root}/catalog.db",
+            f"file://{self.root}/warehouse",
+            self.store,
+            compat.Stamps(self.clock),
         )
         self.raw_catalog.create_namespace("db")
         self.catalog = PyIcebergCatalog(self.raw_catalog, self.store)
@@ -145,10 +150,8 @@ class Env:
             self.store,
             self.new_path(identifier, "data", target),
             SCHEMA,
-            target.spec_id,
-            target.partition,
-            target.partition_path,
             [arrow_rows(rows)],
+            target,
         )
 
     def position_delete_file(
@@ -167,7 +170,7 @@ class Env:
     ) -> FileRef:
         path = self.new_path(identifier, "eqdel", target)
         rows = pa.table({"k": pa.array(list(keys), pa.int64())})
-        return write_equality_delete_file(self.store, path, SCHEMA, [1], rows, target)
+        return write_equality_delete_file(self.store, path, SCHEMA, EqualityDelete([1], rows), target)
 
     def commit(self, identifier: str, change: SnapshotChange, committer: Committer | None = None) -> CommitResult:
         self.clock.advance(1000)

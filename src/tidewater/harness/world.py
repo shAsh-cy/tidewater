@@ -226,8 +226,7 @@ def open_catalog(root: Path, store: ObjectStore, clock: Clock, ids: IdSource) ->
         f"sqlite:///{root}/catalog.db",
         f"file://{root}/warehouse",
         store,
-        clock,
-        ids,
+        compat.Stamps(clock, ids),
         init_catalog_tables="false",
     )
     sqlalchemy.event.listen(catalog.engine, "connect", _relax_sqlite)

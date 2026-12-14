@@ -59,7 +59,7 @@ class MemoryCatalog:
     def add_snapshot(self, env: Env, rows: Sequence[Row], name: str) -> FileRef:
         """Write one data file and a v3 snapshot that holds exactly that file."""
         location = self.state.metadata.location
-        ref = write_data_file(self.store, f"{location}/data/{name}.parquet", SCHEMA, 0, (), "", [arrow_rows(rows)])
+        ref = write_data_file(self.store, f"{location}/data/{name}.parquet", SCHEMA, [arrow_rows(rows)])
         commit = V3Commit(
             env.writer_ids.snapshot_id(),
             env.clock.now_ms(),

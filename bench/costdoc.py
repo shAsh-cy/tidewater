@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from bench.stats import median_abs
@@ -40,29 +41,33 @@ def combined_payback(actions: Sequence[Action], price_table_id: str) -> float | 
     return cost / saving if saving > 0 else None
 
 
-def operation_entry(  # noqa: PLR0913 - one argument per field of the published entry
-    entry_id: str,
-    label: str,
-    op: str,
-    scenario: str,
-    tier: str,
-    *,
-    predicted: Requests,
-    measured: Requests,
-    minimum: Requests | None,
-    payback_reads: float | None,
-) -> dict[str, Any]:
-    return {
-        "id": entry_id,
-        "label": label,
-        "op": op,
-        "scenario": scenario,
-        "tier": tier,
-        "predicted": predicted.to_dict(),
-        "measured": measured.to_dict(),
-        "minimum": minimum.to_dict() if minimum is not None else None,
-        "payback_reads": payback_reads,
-    }
+@dataclass(frozen=True, slots=True)
+class OperationEntry:
+    """One operation of the cost document: what it is, and its requests as predicted, as
+    measured and at the computed minimum."""
+
+    id: str
+    label: str
+    op: str
+    scenario: str
+    tier: str
+    predicted: Requests
+    measured: Requests
+    minimum: Requests | None
+    payback_reads: float | None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "label": self.label,
+            "op": self.op,
+            "scenario": self.scenario,
+            "tier": self.tier,
+            "predicted": self.predicted.to_dict(),
+            "measured": self.measured.to_dict(),
+            "minimum": self.minimum.to_dict() if self.minimum is not None else None,
+            "payback_reads": self.payback_reads,
+        }
 
 
 def prediction_errors(operations: Sequence[Mapping[str, Any]]) -> dict[str, float]:

@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 import time_machine
 
+from tests.harness.conftest import run_seed
 from tidewater.harness import documents
 from tidewater.harness.check import CheckOptions, CheckResult, run_check
 from tidewater.harness.directed import directed_script
@@ -24,7 +25,7 @@ from tidewater.harness.readers import DuckDBReader
 from tidewater.harness.reference import reference_engine
 from tidewater.harness.run import RunResult, run_script
 from tidewater.harness.scenarios import SCENARIOS
-from tidewater.harness.scheduler import SchedulerConfig, run_seed
+from tidewater.harness.scheduler import SchedulerConfig
 from tidewater.harness.world import WorldConfig
 
 pytestmark = [pytest.mark.date_shift, pytest.mark.slow]

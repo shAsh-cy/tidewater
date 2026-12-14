@@ -141,7 +141,7 @@ def test_statistics_files_are_reachable(env: Env) -> None:
 def test_paths_are_normalized(env: Env) -> None:
     identifier = env.create_table(partitioned=False)
     bare = env.location(identifier).removeprefix("file://") + "/data/bare.parquet"
-    ref = write_data_file(env.store, bare, SCHEMA, 0, (), "", [arrow_rows(rows_on(DAY1, [1]))])
+    ref = write_data_file(env.store, bare, SCHEMA, [arrow_rows(rows_on(DAY1, [1]))])
     env.commit(identifier, SnapshotChange(operation="append", add=(ref,)))
     found = reachable(env.state(identifier), env.store)
     assert found.data_files == {normalize_location(bare)}
@@ -151,9 +151,7 @@ def test_paths_are_normalized(env: Env) -> None:
 def test_puffin_files_of_a_v3_table_are_reachable_as_delete_files(env: Env) -> None:
     location = f"file://{env.root}/warehouse/db/v3"
     state = empty_v3_state(location)
-    data = write_data_file(
-        env.store, f"{location}/data/a.parquet", SCHEMA, 0, (), "", [arrow_rows(rows_on(DAY1, range(4)))]
-    )
+    data = write_data_file(env.store, f"{location}/data/a.parquet", SCHEMA, [arrow_rows(rows_on(DAY1, range(4)))])
     puffin = f"{location}/data/dv.puffin"
     placed = write_puffin(env.store, puffin, {data.path: [1]})
     state = add_v3_snapshot(env, state, [data], [deletion_vector_ref(env, puffin, data, placed[data.path], 1)])

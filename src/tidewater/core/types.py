@@ -33,9 +33,6 @@ class Phase(StrEnum):
     CLEANUP = "cleanup"
 
 
-PHASE_ORDER: tuple[Phase, ...] = (Phase.PLAN, Phase.READ, Phase.WRITE, Phase.VALIDATE, Phase.COMMIT, Phase.CLEANUP)
-
-
 @dataclass(frozen=True, slots=True)
 class FileMetrics:
     """Column metrics carried into manifest entries. Keys are Iceberg field ids."""
@@ -84,12 +81,7 @@ class FileRef:
     def is_data(self) -> bool:
         return self.content is FileContent.DATA
 
-    @property
-    def is_delete(self) -> bool:
-        return self.content is not FileContent.DATA
 
-
-DeleteRef = FileRef
 """A FileRef whose content is not DATA. Kept as an alias so signatures read clearly."""
 
 

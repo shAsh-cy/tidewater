@@ -107,27 +107,3 @@ def summary_kind(kinds: Sequence[OutcomeKind]) -> OutcomeKind:
         if kind in kinds:
             return kind
     return OutcomeKind.COMMITTED if OutcomeKind.COMMITTED in kinds else OutcomeKind.NOTHING_TO_DO
-
-
-def most_favourable_kind(kinds: Sequence[OutcomeKind]) -> OutcomeKind:
-    """Any commit wins, otherwise the first kind that is not nothing-to-do.
-
-    This reports a call as committed (exit code 0) when one part committed and the others
-    failed. The reference engine uses ``summary_kind`` instead.
-    """
-    if not kinds:
-        return OutcomeKind.NOTHING_TO_DO
-    if OutcomeKind.COMMITTED in kinds:
-        return OutcomeKind.COMMITTED
-    for kind in kinds:
-        if kind is not OutcomeKind.NOTHING_TO_DO:
-            return kind
-    return OutcomeKind.NOTHING_TO_DO
-
-
-def worst(kinds: list[OutcomeKind]) -> OutcomeKind:
-    """Deprecated name of ``most_favourable_kind``: it returns the best kind, not the worst.
-
-    Kept so that existing callers keep their behaviour. New code calls ``summary_kind``.
-    """
-    return most_favourable_kind(kinds)

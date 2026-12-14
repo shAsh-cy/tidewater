@@ -373,7 +373,6 @@ class TestReaderPanel:
                 _Fixed("d", ReadFailedError("broken file")),
             ]
         )
-        assert panel.names == ("a", "b", "c", "d")
         read = panel.read(state, state.metadata.snapshots[-1].snapshot_id)
         assert sorted(read.tables) == ["a", "b"]
         assert list(read.unsupported) == ["c"]

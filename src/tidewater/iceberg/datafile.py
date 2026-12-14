@@ -11,7 +11,7 @@ import dataclasses
 import io
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypedDict, Unpack
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -78,37 +78,41 @@ def _write_parquet(
     return writer.writer.metadata, len(data)
 
 
-def write_data_file(  # noqa: PLR0913 - signature fixed by the workstream contract
+class DataFileOptions(TypedDict, total=False):
+    """What a data file may carry beyond its rows and its partition."""
+
+    compression: str
+    properties: Mapping[str, str]
+    """The table properties that control metrics collection (``write.metadata.metrics.*``)."""
+    data_sequence_number: int
+    sort_order_id: int | None
+
+
+def write_data_file(
     store: ObjectStore,
     path: str,
     schema: Schema,
-    spec_id: int,
-    partition: tuple[Any, ...],
-    partition_path: str,
     batches: Iterable[pa.RecordBatch | pa.Table],
-    *,
-    compression: str = DEFAULT_COMPRESSION,
-    properties: Mapping[str, str] | None = None,
-    data_sequence_number: int = UNASSIGNED_SEQUENCE,
-    sort_order_id: int | None = None,
+    target: PartitionTarget = UNPARTITIONED,
+    **options: Unpack[DataFileOptions],
 ) -> FileRef:
     """Write record batches as one parquet data file and return its FileRef with metrics.
 
-    Batches are cast to the table schema. ``properties`` are the table properties that
-    control metrics collection (``write.metadata.metrics.*``).
+    Batches are cast to the table schema.
     """
+    compression = options.get("compression", DEFAULT_COMPRESSION)
     parquet_metadata, size = _write_parquet(store, path, compat.arrow_schema(schema), batches, compression)
-    record_count, metrics = compat.parquet_metrics(parquet_metadata, schema, properties or {})
+    record_count, metrics = compat.parquet_metrics(parquet_metadata, schema, options.get("properties", {}))
     return FileRef(
         path=path,
         content=FileContent.DATA,
-        spec_id=spec_id,
-        partition=partition,
-        partition_path=partition_path,
+        spec_id=target.spec_id,
+        partition=target.partition,
+        partition_path=target.partition_path,
         record_count=record_count,
         size_bytes=size,
-        data_sequence_number=data_sequence_number,
-        metrics=dataclasses.replace(metrics, sort_order_id=sort_order_id),
+        data_sequence_number=options.get("data_sequence_number", UNASSIGNED_SEQUENCE),
+        metrics=dataclasses.replace(metrics, sort_order_id=options.get("sort_order_id")),
     )
 
 
@@ -177,8 +181,19 @@ def write_position_delete_file(
     )
 
 
-def _equality_delete_schema(schema: Schema, equality_ids: Sequence[int], table: pa.Table) -> pa.Schema:
-    """The Arrow fields of ``equality_ids``, each of which must be a column of ``table``."""
+@dataclass(frozen=True, slots=True)
+class EqualityDelete:
+    """The rows of an equality delete: the field ids that identify a row, and a table whose
+    columns of those fields hold the values to delete. Columns are matched by name to the
+    table schema's fields; other columns are left out of the file."""
+
+    equality_ids: Sequence[int]
+    rows: pa.Table
+
+
+def _equality_delete_schema(schema: Schema, delete: EqualityDelete) -> pa.Schema:
+    """The Arrow fields of the equality ids, each of which must be a column of the rows."""
+    equality_ids, table = delete.equality_ids, delete.rows
     if not equality_ids:
         raise UsageError("an equality delete file needs at least one equality field id")
     by_id = {int(f.metadata[FIELD_ID_KEY]): f for f in compat.arrow_schema(schema)}
@@ -191,23 +206,15 @@ def _equality_delete_schema(schema: Schema, equality_ids: Sequence[int], table: 
 
 
 def write_equality_delete_file(
-    store: ObjectStore,
-    path: str,
-    schema: Schema,
-    equality_ids: Sequence[int],
-    table: pa.Table,
-    target: PartitionTarget = UNPARTITIONED,
-    *,
-    compression: str = DEFAULT_COMPRESSION,
+    store: ObjectStore, path: str, schema: Schema, delete: EqualityDelete, target: PartitionTarget = UNPARTITIONED
 ) -> FileRef:
-    """Write an equality delete file holding the ``equality_ids`` columns of ``table``.
+    """Write an equality delete file holding the equality columns of ``delete``.
 
-    ``table`` columns are matched by name to the table schema's fields. With
-    ``UNPARTITIONED`` as the target on a partitioned table this is a global delete.
+    With ``UNPARTITIONED`` as the target on a partitioned table this is a global delete.
     """
-    delete_schema = _equality_delete_schema(schema, equality_ids, table)
-    rows = table.select([f.name for f in delete_schema])
-    parquet_metadata, size = _write_parquet(store, path, delete_schema, [rows], compression)
+    delete_schema = _equality_delete_schema(schema, delete)
+    rows = delete.rows.select([f.name for f in delete_schema])
+    parquet_metadata, size = _write_parquet(store, path, delete_schema, [rows], DEFAULT_COMPRESSION)
     record_count, metrics = compat.parquet_metrics(
         parquet_metadata, schema.select(*[f.name for f in delete_schema]), {}
     )
@@ -220,6 +227,6 @@ def write_equality_delete_file(
         record_count=record_count,
         size_bytes=size,
         data_sequence_number=UNASSIGNED_SEQUENCE,
-        equality_ids=tuple(equality_ids),
+        equality_ids=tuple(delete.equality_ids),
         metrics=metrics,
     )

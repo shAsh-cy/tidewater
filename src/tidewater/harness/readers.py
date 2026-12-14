@@ -266,10 +266,6 @@ class ReaderPanel:
         self._readers = tuple(readers)
         self._sampled = sampled
 
-    @property
-    def names(self) -> tuple[str, ...]:
-        return tuple(reader.name for reader in self._readers)
-
     def read(self, state: TableState, snapshot_id: int, *, thorough: bool = True) -> PanelRead:
         """Read with every reader, or without the sampled ones when ``thorough`` is off."""
         tables: dict[str, pa.Table] = {}

@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from bench.costdoc import combined_payback, operation_entry, predicted_requests, prediction_errors
+from bench.costdoc import OperationEntry, combined_payback, predicted_requests, prediction_errors
 from bench.evidence import benchmarks_document, cost_document, merge_operations, merge_results, write_evidence
 from bench.suite import SuiteOutput, bench_result
 
@@ -31,17 +31,17 @@ def action(dollars: float, payback: float | None, **counts: int) -> Action:
 
 
 def entry(tier: str, name: str, predicted: Requests, measured: Requests) -> dict[str, Any]:
-    return operation_entry(
-        f"{tier}.{name}",
-        name,
-        name,
-        "s",
-        tier,
+    return OperationEntry(
+        id=f"{tier}.{name}",
+        label=name,
+        op=name,
+        scenario="s",
+        tier=tier,
         predicted=predicted,
         measured=measured,
         minimum=None,
         payback_reads=None,
-    )
+    ).to_dict()
 
 
 def test_predicted_requests_sum_over_actions() -> None:

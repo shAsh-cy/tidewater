@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.harness.conftest import Runner
+from tests.harness.conftest import Runner, run_seed
 from tests.harness.engines import correct_engine, flawed, second_engine, skip_validation_engine
 from tidewater.core.errors import UsageError
 from tidewater.core.types import OpKind
@@ -25,7 +25,7 @@ from tidewater.harness.readers import DuckDBReader
 from tidewater.harness.repro import ReproSpec, emit_repro, load_spec, main, repro_id, rerun
 from tidewater.harness.retention import Retention
 from tidewater.harness.run import RunResult, invariants_of, replay
-from tidewater.harness.scheduler import SchedulerConfig, run_seed
+from tidewater.harness.scheduler import SchedulerConfig
 from tidewater.harness.soak import SeedRecord, SoakConfig, read_progress, run_soak
 from tidewater.harness.world import WorldConfig
 from tidewater.report.validate import validate_document

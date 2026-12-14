@@ -37,6 +37,8 @@ lint:
 	$(UV) run python tools/check_text.py
 	$(UV) run python tools/check_private_imports.py
 	$(UV) run python tools/check_determinism.py
+	$(UV) run python tools/check_function_length.py
+	$(UV) run vulture src bench tools --min-confidence 80
 	$(UV) run python tools/gen_report_types.py --check
 	cd web && $(NPM) run gen && $(NPM) run lint
 
@@ -44,8 +46,11 @@ typecheck:
 	$(UV) run mypy
 	cd web && $(NPM) run typecheck
 
+# The total is gated by fail_under in pyproject.toml, each package by tools/check_coverage.py.
 test-py:
+	@mkdir -p out
 	$(UV) run pytest -m "not slow and not engine_tier" --cov --cov-report=term --cov-report=json:out/coverage-py.json
+	$(UV) run python tools/check_coverage.py out/coverage-py.json
 
 test-web:
 	cd web && $(NPM) run test

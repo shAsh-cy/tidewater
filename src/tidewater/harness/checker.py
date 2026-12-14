@@ -84,10 +84,6 @@ class Checker:
         self.snapshots_read = 0
         self.thorough_reads = 0
 
-    @property
-    def reader_names(self) -> tuple[str, ...]:
-        return self._panel.names
-
     def _ever_held(self, state: TableState, snapshot_id: int) -> bool:
         """Whether a ref pointed at the snapshot in a metadata version since the last check.
         A version that cannot be read counts as one that did."""

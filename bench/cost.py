@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from bench.costdoc import combined_payback, operation_entry, predicted_requests
+from bench.costdoc import OperationEntry, combined_payback, predicted_requests
 from bench.model import Layout, ModelEnv, day_of
 from bench.raw import RawLog
 from bench.rewrite import BenchmarkFailedError, group_minimum
@@ -116,17 +116,17 @@ def measure_operation(env: ModelEnv, identifier: str, op: OpKind) -> dict[str, A
     else:
         minimum = metadata_minimum(env, op, before, outcome)
         payback = None
-    return operation_entry(
-        f"model.{op.value}",
-        LABELS[op],
-        op.value,
-        SCENARIO,
-        "model",
+    return OperationEntry(
+        id=f"model.{op.value}",
+        label=LABELS[op],
+        op=op.value,
+        scenario=SCENARIO,
+        tier="model",
         predicted=predicted_requests(plan.actions),
         measured=measured,
         minimum=minimum,
         payback_reads=payback,
-    )
+    ).to_dict()
 
 
 def run_scenario(root: Path, layout: Layout) -> list[dict[str, Any]]:

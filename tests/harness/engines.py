@@ -22,13 +22,13 @@ from tidewater.core.errors import (
     TransientStoreError,
     ValidationConflictError,
 )
-from tidewater.core.outcome import GroupOutcome, Outcome, OutcomeKind, most_favourable_kind
+from tidewater.core.outcome import GroupOutcome, Outcome, OutcomeKind
 from tidewater.core.protocols import MaintenanceEngine, MaintenanceRequest, MaintenanceRun, TableState
 from tidewater.core.types import FileContent, FileRef, OpKind, Phase, RewriteValidation, SnapshotChange, TableView
 from tidewater.harness.world import EngineFactory, EngineHandles
 from tidewater.iceberg import compat
 from tidewater.iceberg.committer import Committer, MetadataChange
-from tidewater.iceberg.datafile import UNASSIGNED_SEQUENCE, write_data_file
+from tidewater.iceberg.datafile import UNASSIGNED_SEQUENCE, PartitionTarget, write_data_file
 from tidewater.iceberg.delete_index import DeleteIndex, position_delete_targets
 from tidewater.iceberg.metadata import load_view
 from tidewater.iceberg.paths import normalize_location
@@ -36,6 +36,25 @@ from tidewater.iceberg.reachability import reachable, snapshot_reachable
 from tidewater.iceberg.scan import read_data_file
 
 DEFAULT_GRACE_MS = 3 * 86_400_000
+
+
+def most_favourable_kind(kinds: Sequence[OutcomeKind]) -> OutcomeKind:
+    """Any commit wins, otherwise the first kind that is not nothing-to-do.
+
+    The flaw the reference engine had before ADR 0079: a call is reported as committed
+    (exit code 0) when one part committed and the others failed. The engines of this module
+    keep it; the reference engine uses ``core.outcome.summary_kind``.
+    """
+    if not kinds:
+        return OutcomeKind.NOTHING_TO_DO
+    if OutcomeKind.COMMITTED in kinds:
+        return OutcomeKind.COMMITTED
+    for kind in kinds:
+        if kind is not OutcomeKind.NOTHING_TO_DO:
+            return kind
+    return OutcomeKind.NOTHING_TO_DO
+
+
 Phases = Generator[Phase, None, Outcome]
 
 
@@ -214,10 +233,8 @@ class FullRewriteEngine:
             self.handles.store,
             path,
             state.metadata.schema(),
-            first.spec_id,
-            tuple(value + shift for value in first.partition),
-            first.partition_path,
             [group.rows],
+            PartitionTarget(first.spec_id, tuple(value + shift for value in first.partition), first.partition_path),
             data_sequence_number=sequence,
         )
 

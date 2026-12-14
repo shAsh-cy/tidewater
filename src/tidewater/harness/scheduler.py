@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 from tidewater.core.protocols import DeleteMode, StoreOp
@@ -17,11 +16,9 @@ from tidewater.harness import ops
 from tidewater.harness import workloads as kinds
 from tidewater.harness.faults import FaultKind
 from tidewater.harness.ops import Op
-from tidewater.harness.readers import DuckDBReader
 from tidewater.harness.rng import SeededRng, derive_seed
-from tidewater.harness.run import RunResult, run_script
 from tidewater.harness.workloads import MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, Profile, profile_named
-from tidewater.harness.world import EngineFactory, World, WorldConfig
+from tidewater.harness.world import World
 
 MAX_RUNS_IN_FLIGHT = 3
 MAX_STAGED = 2
@@ -214,16 +211,3 @@ def scheduled_script(seed: int, config: SchedulerConfig) -> Callable[[World], No
                 return
 
     return script
-
-
-def run_seed(
-    root: Path,
-    engines: Sequence[EngineFactory],
-    seed: int,
-    config: SchedulerConfig,
-    *,
-    duckdb_reader: DuckDBReader | None = None,
-) -> RunResult:
-    """One seeded run against a fresh warehouse under ``root``. Stops at the first violation."""
-    world = WorldConfig(seed=seed)
-    return run_script(root, engines, world, scheduled_script(seed, config), duckdb_reader=duckdb_reader)

@@ -297,7 +297,6 @@ class EngineWorld(World):
         self._warehouse_name = warehouse_name
         self._sandbox = sandbox
         self._real = SystemClock()
-        self._names = tuple(engines)
         self._opened: _Links | None = None
         factories: list[EngineFactory] = [self._factory(name) for name in engines]
         try:

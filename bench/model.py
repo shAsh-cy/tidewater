@@ -182,10 +182,8 @@ class ModelEnv:
                 self.store,
                 self._new_path(identifier, "data", target),
                 SCHEMA,
-                target.spec_id,
-                target.partition,
-                target.partition_path,
                 [table],
+                target,
             )
             for table in tables
         ]

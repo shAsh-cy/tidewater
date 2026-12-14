@@ -70,7 +70,7 @@ from pyiceberg.table.locations import load_location_provider
 from pyiceberg.table.metadata import TableMetadata, new_table_metadata
 from pyiceberg.table.refs import MAIN_BRANCH
 from pyiceberg.table.snapshots import Operation, Snapshot, Summary
-from pyiceberg.table.sorting import UNSORTED_SORT_ORDER, SortOrder
+from pyiceberg.table.sorting import UNSORTED_SORT_ORDER
 from pyiceberg.table.update import (
     AddSnapshotUpdate,
     TableRequirement,
@@ -78,7 +78,7 @@ from pyiceberg.table.update import (
     update_table_metadata,
 )
 from pyiceberg.transforms import VoidTransform
-from pyiceberg.typedef import EMPTY_DICT, Identifier, Properties, Record, TableVersion
+from pyiceberg.typedef import Identifier, Properties, Record, TableVersion
 from pyiceberg.types import LongType, NestedField, StringType, StructType
 from pyroaring import BitMap
 
@@ -575,6 +575,18 @@ def _without_wall_clock(
     return staged.model_copy(update={"last_updated_ms": stamp, "snapshot_log": log})
 
 
+@dataclass(frozen=True, slots=True)
+class Stamps:
+    """The sources a catalog takes its times and its identities from in place of the wall
+    clock and ``uuid4``. None leaves PyIceberg's own source in place."""
+
+    clock: Clock | None = None
+    ids: IdSource | None = None
+
+
+NO_STAMPS = Stamps()
+
+
 class _InjectedSqlCatalog(SqlCatalog):
     """A SqlCatalog that takes from ``clock`` and ``ids`` what PyIceberg would otherwise take
     from the wall clock and from ``uuid4`` when it creates a table or commits.
@@ -586,25 +598,28 @@ class _InjectedSqlCatalog(SqlCatalog):
     producer are chosen before the catalog is called; ``pyiceberg_fast_append`` injects those.
     """
 
-    clock: Clock | None = None
-    ids: IdSource | None = None
+    stamps: Stamps = NO_STAMPS
+
+    @property
+    def clock(self) -> Clock | None:
+        return self.stamps.clock
+
+    @property
+    def ids(self) -> IdSource | None:
+        return self.stamps.ids
 
     def create_table(
-        self,
-        identifier: str | Identifier,
-        schema: Schema | pa.Schema,
-        location: str | None = None,
-        partition_spec: PartitionSpec = UNPARTITIONED_PARTITION_SPEC,
-        sort_order: SortOrder = UNSORTED_SORT_ORDER,
-        properties: Properties = EMPTY_DICT,
+        self, identifier: str | Identifier, schema: Schema | pa.Schema, *layout: Any, **named: Any
     ) -> Table:
+        """``layout`` and ``named`` are the location, partition spec, sort order and properties
+        of PyIceberg's own signature, handed on as they came."""
         if self.clock is None and self.ids is None:
-            return super().create_table(identifier, schema, location, partition_spec, sort_order, properties)
+            return super().create_table(identifier, schema, *layout, **named)
         # The plain method writes the first metadata file itself, under a name and with a UUID
         # and a time of its own. A create transaction goes through the commit below instead.
         if self.table_exists(identifier):
             raise TableAlreadyExistsError(f"Table {identifier} already exists")
-        staged = self._create_staged_table(identifier, schema, location, partition_spec, sort_order, properties)
+        staged = self._create_staged_table(identifier, schema, *layout, **named)
         if self.ids is not None:
             staged.metadata = staged.metadata.model_copy(update={"table_uuid": uuid.UUID(self.ids.uuid())})
         return CreateTableTransaction(staged).commit_transaction()
@@ -632,54 +647,53 @@ class _InjectedSqlCatalog(SqlCatalog):
 
 
 def sql_catalog(
-    name: str,
-    uri: str,
-    warehouse: str,
-    store: ObjectStore,
-    clock: Clock | None = None,
-    ids: IdSource | None = None,
-    **properties: str,
+    name: str, uri: str, warehouse: str, store: ObjectStore, stamps: Stamps = NO_STAMPS, **properties: str
 ) -> SqlCatalog:
     """A SqlCatalog whose metadata, manifest and data file I/O goes through ``store``.
 
-    The SQL database itself (``uri``) is opened directly by SQLAlchemy. With ``clock``, every
-    time PyIceberg would take from the wall clock when it commits comes from that clock; with
-    ``ids``, so do the table UUID and the metadata file names it would draw with ``uuid4``.
+    The SQL database itself (``uri``) is opened directly by SQLAlchemy. With a clock in
+    ``stamps``, every time PyIceberg would take from the wall clock when it commits comes
+    from that clock; with ids, so do the table UUID and the metadata file names it would
+    draw with ``uuid4``.
     """
     merged: dict[str, Any] = {**properties, "uri": uri, "warehouse": warehouse, **store_io_properties(store)}
     catalog = _InjectedSqlCatalog(name, **merged)
-    catalog.clock = clock
-    catalog.ids = ids
+    catalog.stamps = stamps
     return catalog
+
+
+@dataclass(frozen=True, slots=True)
+class AppendIdentity:
+    """What PyIceberg's snapshot producer would draw at random: the snapshot id, and the UUID
+    in the names of its manifest, manifest list and data files."""
+
+    snapshot_id: int
+    commit_uuid: str
 
 
 def pyiceberg_fast_append(
     table: Table,
-    *,
-    snapshot_id: int,
-    commit_uuid: str,
-    rows: pa.Table | None = None,
-    data_files: Sequence[DataFile] = (),
+    identity: AppendIdentity,
+    content: pa.Table | Sequence[DataFile],
     properties: Mapping[str, str],
     branch: str = MAIN_BRANCH,
 ) -> None:
-    """Append through PyIceberg's own snapshot producer with a chosen snapshot id and a
-    chosen UUID for its manifest, manifest list and data file names.
+    """Append through PyIceberg's own snapshot producer with a chosen identity.
 
-    ``rows`` are written as data files by PyIceberg's writer; ``data_files`` are added as
-    they are, their paths unopened. The time of the snapshot is the catalog's concern.
+    Rows (an Arrow table) are written as data files by PyIceberg's writer; data files are
+    added as they are, their paths unopened. The time of the snapshot is the catalog's concern.
     """
-    chosen = uuid.UUID(commit_uuid)
+    chosen = uuid.UUID(identity.commit_uuid)
     transaction = table.transaction()
     with transaction.update_snapshot(snapshot_properties=dict(properties), branch=branch).fast_append() as producer:
         producer.commit_uuid = chosen
-        producer._snapshot_id = snapshot_id
-        written: Iterable[DataFile] = ()
-        if rows is not None and rows.num_rows > 0:
-            written = _dataframe_to_data_files(
-                table_metadata=transaction.table_metadata, df=rows, io=table.io, write_uuid=chosen
+        producer._snapshot_id = identity.snapshot_id
+        data_files: Iterable[DataFile] = content if not isinstance(content, pa.Table) else ()
+        if isinstance(content, pa.Table) and content.num_rows > 0:
+            data_files = _dataframe_to_data_files(
+                table_metadata=transaction.table_metadata, df=content, io=table.io, write_uuid=chosen
             )
-        for data_file in (*written, *data_files):
+        for data_file in data_files:
             producer.append_data_file(data_file)
     transaction.commit_transaction()
 
@@ -884,13 +898,13 @@ def _probe_injected_catalog_run() -> list[object]:
     stamp or draw, as it ends up in the catalog."""
     clock, ids = ManualClock(start_ms=5_000), SeededIds(7)
     store = InMemoryStore()
-    catalog = sql_catalog("probe-injected", "sqlite:///:memory:", "mem://probe/warehouse", store, clock, ids)
+    catalog = sql_catalog("probe-injected", "sqlite:///:memory:", "mem://probe/warehouse", store, Stamps(clock, ids))
     catalog.create_namespace("probe")
     table = catalog.create_table("probe.t", _PROBE_SCHEMA, properties={"format-version": "2"})
     seen: list[object] = [table.metadata.last_updated_ms, str(table.metadata.table_uuid), table.metadata_location]
     clock.advance(1_000)
     rows = pa.table({"k": [1], "v": ["a"]}, schema=arrow_schema(table.schema()))
-    pyiceberg_fast_append(table, snapshot_id=ids.snapshot_id(), commit_uuid=ids.uuid(), rows=rows, properties={})
+    pyiceberg_fast_append(table, AppendIdentity(ids.snapshot_id(), ids.uuid()), rows, {})
     appended = catalog.load_table("probe.t")
     snapshot = appended.metadata.snapshots[-1]
     seen += [snapshot.snapshot_id, snapshot.timestamp_ms, appended.metadata.last_updated_ms]

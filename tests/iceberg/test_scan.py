@@ -16,6 +16,7 @@ from tidewater.core.fakes import InMemoryStore
 from tidewater.core.protocols import ObjectStore
 from tidewater.core.types import FileContent, FileRef
 from tidewater.iceberg.datafile import (
+    EqualityDelete,
     write_data_file,
     write_equality_delete_file,
     write_position_delete_file,
@@ -37,7 +38,7 @@ DATA = "mem://t/data/a.parquet"
 
 
 def stored_data(store: ObjectStore, keys: list[int], path: str = DATA) -> FileRef:
-    return write_data_file(store, path, SCHEMA, 0, (), "", [arrow_rows(rows_on(DAY1, keys))])
+    return write_data_file(store, path, SCHEMA, [arrow_rows(rows_on(DAY1, keys))])
 
 
 def read_keys(store: ObjectStore, data_file: FileRef, deletes: list[FileRef], **options: Any) -> list[int]:
@@ -101,7 +102,9 @@ def test_overlapping_delete_files_count_each_row_once() -> None:
     data_file = stored_data(store, list(range(6)))
     first = write_position_delete_file(store, "mem://t/data/pd1.parquet", {DATA: [0, 1]})
     second = write_position_delete_file(store, "mem://t/data/pd2.parquet", {DATA: [1, 2]})
-    eq = write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, [1], pa.table({"k": [2, 3, 77]}))
+    eq = write_equality_delete_file(
+        store, "mem://t/data/eq.parquet", SCHEMA, EqualityDelete([1], pa.table({"k": [2, 3, 77]}))
+    )
     counts = DeleteCounts()
     assert read_keys(store, data_file, [first, second, eq], counts=counts) == [4, 5]
     assert counts.removed == {first.path: 2, second.path: 1, eq.path: 1}
@@ -110,16 +113,21 @@ def test_overlapping_delete_files_count_each_row_once() -> None:
 def test_equality_delete_on_one_column() -> None:
     store = InMemoryStore()
     data_file = stored_data(store, list(range(8)))
-    eq = write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, [1], pa.table({"k": [6, 2, 2, 40]}))
+    eq = write_equality_delete_file(
+        store, "mem://t/data/eq.parquet", SCHEMA, EqualityDelete([1], pa.table({"k": [6, 2, 2, 40]}))
+    )
     assert read_keys(store, data_file, [eq], batch_size=3) == [0, 1, 3, 4, 5, 7]
 
 
 def test_equality_delete_null_matches_null() -> None:
     store = InMemoryStore()
     rows = [(1, None, "a"), (2, None, None), (3, None, "c"), (4, None, None)]
-    data_file = write_data_file(store, DATA, SCHEMA, 0, (), "", [arrow_rows(rows)])
+    data_file = write_data_file(store, DATA, SCHEMA, [arrow_rows(rows)])
     eq = write_equality_delete_file(
-        store, "mem://t/data/eq.parquet", SCHEMA, [3], pa.table({"v": pa.array(["a", None], pa.large_string())})
+        store,
+        "mem://t/data/eq.parquet",
+        SCHEMA,
+        EqualityDelete([3], pa.table({"v": pa.array(["a", None], pa.large_string())})),
     )
     assert read_keys(store, data_file, [eq]) == [3]
 
@@ -127,9 +135,9 @@ def test_equality_delete_null_matches_null() -> None:
 def test_equality_delete_on_two_columns_is_null_safe() -> None:
     store = InMemoryStore()
     rows = [(1, None, "a"), (1, None, "b"), (2, None, None), (3, None, None), (4, None, "a")]
-    data_file = write_data_file(store, DATA, SCHEMA, 0, (), "", [arrow_rows(rows)])
+    data_file = write_data_file(store, DATA, SCHEMA, [arrow_rows(rows)])
     delete_rows = pa.table({"k": pa.array([1, 2, 4], pa.int64()), "v": pa.array(["b", None, None], pa.large_string())})
-    eq = write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, [1, 3], delete_rows)
+    eq = write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, EqualityDelete([1, 3], delete_rows))
     counts = DeleteCounts()
     batches = list(read_data_file(store, SCHEMA, data_file, [eq], ReadOptions(counts=counts)))
     assert [
@@ -157,12 +165,18 @@ def test_equality_delete_column_missing_from_an_older_data_file_reads_as_null() 
     new_schema = Schema(
         NestedField(1, "k", LongType(), required=True), NestedField(4, "score", DoubleType(), required=False)
     )
-    data_file = write_data_file(store, DATA, old_schema, 0, (), "", [pa.table({"k": pa.array([1, 2], pa.int64())})])
+    data_file = write_data_file(store, DATA, old_schema, [pa.table({"k": pa.array([1, 2], pa.int64())})])
     matches_null = write_equality_delete_file(
-        store, "mem://t/data/eq1.parquet", new_schema, [4], pa.table({"score": pa.array([None], pa.float64())})
+        store,
+        "mem://t/data/eq1.parquet",
+        new_schema,
+        EqualityDelete([4], pa.table({"score": pa.array([None], pa.float64())})),
     )
     matches_value = write_equality_delete_file(
-        store, "mem://t/data/eq2.parquet", new_schema, [4], pa.table({"score": pa.array([1.5], pa.float64())})
+        store,
+        "mem://t/data/eq2.parquet",
+        new_schema,
+        EqualityDelete([4], pa.table({"score": pa.array([1.5], pa.float64())})),
     )
     kept = list(read_data_file(store, new_schema, data_file, [matches_value]))
     assert kept[0].column("k").to_pylist() == [1, 2]
@@ -192,7 +206,7 @@ def test_projection_reorders_by_field_id_and_casts() -> None:
 def test_missing_required_column_is_an_error() -> None:
     store = InMemoryStore()
     only_v = Schema(NestedField(3, "v", StringType(), required=False))
-    data_file = write_data_file(store, DATA, only_v, 0, (), "", [pa.table({"v": pa.array(["x"], pa.large_string())})])
+    data_file = write_data_file(store, DATA, only_v, [pa.table({"v": pa.array(["x"], pa.large_string())})])
     with pytest.raises(UntrustedMetadataError, match="required field k"):
         list(read_data_file(store, SCHEMA, data_file, []))
 
@@ -248,7 +262,7 @@ def test_malformed_deletion_vectors_are_untrusted_metadata() -> None:
 def test_equality_delete_file_without_its_columns_is_untrusted_metadata() -> None:
     store = InMemoryStore()
     data_file = stored_data(store, list(range(3)))
-    eq = write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, [1], pa.table({"k": [1]}))
+    eq = write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, EqualityDelete([1], pa.table({"k": [1]})))
     with pytest.raises(UntrustedMetadataError, match="field ids"):
         read_keys(store, data_file, [replace(eq, equality_ids=(3,))])
     with pytest.raises(UntrustedMetadataError):
@@ -262,7 +276,9 @@ def test_delete_file_cache_reads_each_delete_file_once() -> None:
     delete = write_position_delete_file(
         store, "mem://t/data/pd.parquet", {"mem://t/data/a.parquet": [0], "mem://t/data/b.parquet": [3]}
     )
-    eq = write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, [1], pa.table({"k": [1, 5]}))
+    eq = write_equality_delete_file(
+        store, "mem://t/data/eq.parquet", SCHEMA, EqualityDelete([1], pa.table({"k": [1, 5]}))
+    )
     cache = DeleteFileCache(store)
     assert read_keys(store, first, [delete, eq], cache=cache) == [2, 3]
     store.delete(delete.path)
@@ -285,7 +301,7 @@ def test_a_delete_file_larger_than_the_limit_is_refused_before_it_is_read() -> N
     store = InMemoryStore()
     data_file = stored_data(store, list(range(4)))
     delete = write_position_delete_file(store, "mem://t/data/pd.parquet", {DATA: [0]})
-    eq = write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, [1], pa.table({"k": [1]}))
+    eq = write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, EqualityDelete([1], pa.table({"k": [1]})))
     assert read_keys(store, data_file, [delete, eq]) == [2, 3]
     # The size the manifest entry states.
     declared = DeleteFileCache(store, max_delete_file_bytes=delete.size_bytes - 1)
@@ -303,7 +319,7 @@ def test_a_delete_file_arrow_cannot_read_is_untrusted_metadata() -> None:
     store = InMemoryStore()
     data_file = stored_data(store, list(range(4)))
     delete = write_position_delete_file(store, "mem://t/data/pd.parquet", {DATA: [0]})
-    eq = write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, [1], pa.table({"k": [1]}))
+    eq = write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, EqualityDelete([1], pa.table({"k": [1]})))
     wrong_columns = replace(eq, content=FileContent.POSITION_DELETES)
     with pytest.raises(UntrustedMetadataError, match=r"cannot read delete file mem://t/data/eq\.parquet"):
         read_keys(store, data_file, [wrong_columns])

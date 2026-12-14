@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict, Unpack
 
 from bench.raw import RawLog
 from bench.stats import Stat, met_target, ratio, summarize
@@ -67,20 +67,20 @@ def median_by_key(samples: Sequence[Mapping[str, float]]) -> dict[str, float]:
     return {key: summarize([sample[key] for sample in samples]).median for key in samples[0]}
 
 
-def bench_result(
-    result_id: str,
-    label: str,
-    unit: str,
-    values: Sequence[float],
-    *,
-    floor: Sequence[float] | None = None,
-    target_ratio: float | None = None,
-    stages: Mapping[str, float] | None = None,
-) -> dict[str, Any]:
-    """A ``BenchResult``: the measured statistic, and against a floor its ratio and verdict.
+class Judgement(TypedDict, total=False):
+    """What a measured statistic is judged against, and what it breaks down into."""
 
-    Without a floor a target applies to the measured median itself.
-    """
+    floor: Sequence[float] | None
+    """The measurements of the floor. Without one a target applies to the measured median."""
+    target_ratio: float | None
+    stages: Mapping[str, float] | None
+
+
+def bench_result(
+    result_id: str, label: str, unit: str, values: Sequence[float], **judgement: Unpack[Judgement]
+) -> dict[str, Any]:
+    """A ``BenchResult``: the measured statistic, and against a floor its ratio and verdict."""
+    floor, target_ratio, stages = judgement.get("floor"), judgement.get("target_ratio"), judgement.get("stages")
     stat = summarize(values)
     floor_stat: Stat | None = summarize(floor) if floor is not None else None
     against = ratio(stat, floor_stat) if floor_stat is not None else None

@@ -108,10 +108,8 @@ def rewrite_change(
         env.store,
         env.new_path(identifier, "data", replace_target(first)),
         state.metadata.schema(),
-        first.spec_id,
-        first.partition,
-        first.partition_path,
         batches,
+        PartitionTarget(first.spec_id, first.partition, first.partition_path),
         data_sequence_number=start.sequence_number or 0,
     )
     change = SnapshotChange(

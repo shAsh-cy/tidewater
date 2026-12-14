@@ -77,7 +77,7 @@ class TestWriters:
         files = ManifestStore(world.store).snapshot(world.state().metadata.snapshots[-1])
         contents = {entry.content for entry in files.delete_files}
         assert contents == {CONTENT_POSITION_DELETES, CONTENT_EQUALITY_DELETES}
-        assert world.checker.reader_names == ("pyiceberg", "duckdb", "reference")
+        assert world.config.readers == ("pyiceberg", "duckdb", "reference")
         for step in world.steps:
             assert step["lane"] in {"writer", "storage"}
 

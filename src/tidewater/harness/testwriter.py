@@ -27,6 +27,7 @@ from tidewater.iceberg import compat
 from tidewater.iceberg.catalog import PyIcebergCatalog
 from tidewater.iceberg.committer import Committer
 from tidewater.iceberg.datafile import (
+    EqualityDelete,
     PartitionTarget,
     write_data_file,
     write_equality_delete_file,
@@ -138,11 +139,10 @@ class HarnessWriter:
         data_file.spec_id = ref.spec_id
         compat.pyiceberg_fast_append(
             target,
-            snapshot_id=self._ids.snapshot_id(),
-            commit_uuid=self._ids.uuid(),
-            data_files=[data_file],
-            properties={OP_ID_PROPERTY: op_id},
-            branch=branch,
+            compat.AppendIdentity(self._ids.snapshot_id(), self._ids.uuid()),
+            [data_file],
+            {OP_ID_PROPERTY: op_id},
+            branch,
         )
         snapshot_id = find_op_snapshot(self._catalog.load(table), op_id)
         return WriteResult(committed=snapshot_id is not None, snapshot_id=snapshot_id)
@@ -155,10 +155,9 @@ class HarnessWriter:
         arrow_rows = canonicalize(rows).cast(compat.arrow_schema(target.schema()))
         compat.pyiceberg_fast_append(
             target,
-            snapshot_id=self._ids.snapshot_id(),
-            commit_uuid=self._ids.uuid(),
-            rows=arrow_rows,
-            properties={OP_ID_PROPERTY: op_id},
+            compat.AppendIdentity(self._ids.snapshot_id(), self._ids.uuid()),
+            arrow_rows,
+            {OP_ID_PROPERTY: op_id},
         )
         snapshot_id = find_op_snapshot(self._catalog.load(table), op_id)
         return WriteResult(committed=snapshot_id is not None, snapshot_id=snapshot_id)
@@ -204,10 +203,8 @@ class HarnessWriter:
                         self._store,
                         self._path(state, partition_path, op_id, "data"),
                         schema,
-                        spec.spec_id,
-                        (day,),
-                        partition_path,
                         [part.filter(pc.equal(days, day))],
+                        PartitionTarget(spec.spec_id, (day,), partition_path),
                     )
                 )
         return refs
@@ -248,7 +245,6 @@ class HarnessWriter:
             rows = pa.table({KEY: pc.unique(located.column(KEY).filter(here).combine_chunks())})
             schema = state.metadata.schema()
             path = self._path(state, first.partition_path, op_id, "eqdel")
-            return write_equality_delete_file(
-                self._store, path, schema, [schema.find_field(KEY).field_id], rows, target
-            )
+            delete = EqualityDelete([schema.find_field(KEY).field_id], rows)
+            return write_equality_delete_file(self._store, path, schema, delete, target)
         raise UsageError(f"the test writer does not write {mode.value} deletes (docs/adr/0005)")

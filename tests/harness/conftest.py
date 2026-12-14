@@ -11,6 +11,7 @@ from tests.harness.engines import correct_engine, second_engine
 from tidewater.harness.ops import Op
 from tidewater.harness.readers import DuckDBReader
 from tidewater.harness.run import RunResult, Script, replay, run_script
+from tidewater.harness.scheduler import SchedulerConfig, scheduled_script
 from tidewater.harness.world import EngineFactory, World, WorldConfig
 
 Runner = Callable[..., RunResult]
@@ -20,6 +21,19 @@ WorldMaker = Callable[..., World]
 def version_id(key: int, rev: int) -> int:
     """The id of one version of a row as the harness encodes it: the key above 20 bits of revision."""
     return (key << 20) + rev
+
+
+def run_seed(
+    root: Path,
+    engines: Sequence[EngineFactory],
+    seed: int,
+    config: SchedulerConfig,
+    *,
+    duckdb_reader: DuckDBReader | None = None,
+) -> RunResult:
+    """One seeded run against a fresh warehouse under ``root``. Stops at the first violation."""
+    script = scheduled_script(seed, config)
+    return run_script(root, engines, WorldConfig(seed=seed), script, duckdb_reader=duckdb_reader)
 
 
 def pytest_configure(config: pytest.Config) -> None:

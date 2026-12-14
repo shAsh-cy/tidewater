@@ -26,7 +26,7 @@ import duckdb
 import pyarrow as pa
 from pyiceberg.catalog import Catalog, load_catalog
 
-from bench.costdoc import combined_payback, operation_entry, predicted_requests
+from bench.costdoc import OperationEntry, combined_payback, predicted_requests
 from bench.model import DAY_SPEC, SCHEMA, day_of, generate_rows
 from bench.raw import RawLog
 from bench.rewrite import group_minimum
@@ -67,7 +67,6 @@ SPARK_REASON = "Spark is not installed on this machine"
 COMPARED = ("pyiceberg", "tidewater", "zamboni", "iceberg-go")
 DATA_KEY_PART = "/data/"
 MEASURED = (NO_MAINTENANCE, *COMPARED)
-ORDER = (*MEASURED, SPARK)
 ENGINE_TIMEOUT_S = 600.0
 QUERY_REPEATS = 3
 SCENARIO = "fragmented-deletes"
@@ -390,17 +389,17 @@ class TidewaterExtras:
 
     def cost_entry(self) -> dict[str, Any]:
         prices = default_price_tables()
-        return operation_entry(
-            "engine.compact",
-            "Compaction of every partition through the counting S3 proxy",
-            OpKind.COMPACT.value,
-            SCENARIO,
-            "engine",
+        return OperationEntry(
+            id="engine.compact",
+            label="Compaction of every partition through the counting S3 proxy",
+            op=OpKind.COMPACT.value,
+            scenario=SCENARIO,
+            tier="engine",
             predicted=predicted_requests(self.plan.actions),
             measured=self.metered.requests,
             minimum=group_minimum(prices[0], CostModel(), self.before, self.metered.outcome),
             payback_reads=combined_payback(self.plan.actions, prices[0].id),
-        )
+        ).to_dict()
 
     def writes_per_file(self) -> float | None:
         """Class A requests the engine sent for data files, per data file it added."""
