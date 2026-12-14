@@ -11,7 +11,7 @@ from tests.harness.engines import correct_engine, flawed, second_engine
 from tidewater.core.errors import PermanentStoreError, TransientStoreError, UsageError
 from tidewater.core.fakes import ManualClock
 from tidewater.core.protocols import DeleteMode, StoreOp, TableState
-from tidewater.core.types import OpKind
+from tidewater.core.types import ObjectInfo, OpKind
 from tidewater.harness import ops, workloads
 from tidewater.harness.faults import ArmedFault, FaultInjector, FaultKind, SimulatedCrash, SkewedClock
 from tidewater.harness.journal import JournalStore, RequestTally, StorageJournal
@@ -466,3 +466,42 @@ class TestTableLoadsPerStep:
         assert loads[:5] == [2, 2, 2, 2, 3]
         assert loads[6:] == [2, 1, 1]
         assert loads[5] == 8, "five phases left and the end of the run: six loads after, one before, the check"
+
+
+class TestReferenceScanBudget:
+    """The reference scan asks for the size of each object once per scan, however many pairs
+    of data file and delete file the snapshot has (docs/reviews/final-latency.md, M7)."""
+
+    def test_one_head_per_object_and_scan(self, make_world: WorldMaker, monkeypatch: pytest.MonkeyPatch) -> None:
+        world = make_world([correct_engine])
+        script = [
+            ops.append(1, 12, days=[0, 1], files=3),
+            ops.append(13, 12, days=[0, 1], files=3),
+            ops.delete([2, 3, 14]),
+            ops.delete([4, 15], mode=DeleteMode.EQUALITY),
+            ops.upsert([5, 16]),
+            ops.read(),
+        ]
+        for op in script:
+            assert not world.apply(op).violations
+        head = world.state().metadata.snapshot_by_name("main")
+        assert head is not None
+        files = world.manifests.snapshot(head)
+        assert len(files.data_files) >= 6
+        assert len(files.delete_files) >= 3
+        asked: list[str] = []
+        real_head = LocalStore.head
+
+        def counted(self: LocalStore, path: str) -> ObjectInfo:
+            asked.append(path)
+            return real_head(self, path)
+
+        monkeypatch.setattr(LocalStore, "head", counted)
+        scanned = world.reference_scan.scan(files)
+        objects = {entry.path for entry in (*files.data_files, *files.delete_files)}
+        assert sorted(asked) == sorted(objects)
+        assert sum(one.deleted_rows for one in scanned) == 7
+        assert sum(one.rows.num_rows for one in scanned) == len(world.model.live_keys()) == 19
+        asked.clear()
+        world.reference_scan.scan(files)
+        assert sorted(asked) == sorted(objects)

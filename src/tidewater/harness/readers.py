@@ -52,6 +52,20 @@ class FileScan:
     delete_files: int
 
 
+@dataclass(slots=True)
+class _Deletes:
+    """The delete files of one snapshot, arranged once per scan by what they can apply to."""
+
+    positions: dict[Any, list[Entry]] = field(default_factory=dict)
+    """Per partition: the position delete files written for it."""
+    split: dict[str, dict[str, pa.Array]] = field(default_factory=dict)
+    """Per position delete file that was needed: the positions it names, by data file path."""
+    equality: dict[Any, list[Entry]] = field(default_factory=dict)
+    """Per partition: the equality delete files written for it."""
+    everywhere: list[Entry] = field(default_factory=list)
+    """Equality delete files without a partition; they apply in every partition."""
+
+
 class ReferenceScan:
     """Applies the delete rules of the Iceberg spec (Scan Planning) with Arrow compute.
 
@@ -59,15 +73,22 @@ class ReferenceScan:
     less than or equal to the delete file's. Equality deletes apply when it is strictly less
     and the partition is equal or the delete file is unpartitioned. Deletion vectors are out
     of scope (docs/adr/0005).
+
+    A scan files the delete files under their partitions once, and splits a position delete
+    file by the data files it names the first time a data file needs it. A stored object is
+    asked for its size once per scan, to see whether the copy kept here is still the object.
     """
 
     def __init__(self, store: ObjectStore) -> None:
         self._store = store
         self._files: dict[str, tuple[int, pa.Table]] = {}
+        self._sized: set[str] = set()
 
     def scan(self, files: SnapshotFiles) -> list[FileScan]:
-        deletes = files.delete_files
-        return [self._scan_file(entry, deletes) for entry in files.data_files]
+        self._sized = set()
+        data_files = files.data_files
+        deletes = self._arranged(files.delete_files) if data_files else _Deletes()
+        return [self._scan_file(entry, deletes) for entry in data_files]
 
     def live_rows(self, files: SnapshotFiles) -> pa.Table:
         """Live rows of the snapshot with ``_file`` and ``_pos`` appended. Not sorted."""
@@ -78,43 +99,61 @@ class ReferenceScan:
         # Files of different writers differ in nullability and column order; the rows do not.
         return pa.concat_tables([part.select(schema.names).cast(schema) for part in parts])
 
-    def _scan_file(self, entry: Entry, deletes: Sequence[Entry]) -> FileScan:
+    def _arranged(self, delete_files: Sequence[Entry]) -> _Deletes:
+        arranged = _Deletes()
+        for delete in delete_files:
+            if delete.content == CONTENT_POSITION_DELETES:
+                arranged.positions.setdefault(delete.partition_key, []).append(delete)
+            elif delete.content != CONTENT_EQUALITY_DELETES:
+                raise ReaderUnsupportedError(f"delete file content {delete.content} is not supported: {delete.path}")
+            elif delete.partition:
+                arranged.equality.setdefault(delete.partition_key, []).append(delete)
+            else:
+                arranged.everywhere.append(delete)
+        return arranged
+
+    def _positions(self, delete: Entry, deletes: _Deletes) -> dict[str, pa.Array]:
+        """The positions a position delete file names, by data file path; split once per scan."""
+        known = deletes.split.get(delete.path)
+        if known is None:
+            grouped = self._parquet(delete.path).group_by("file_path").aggregate([("pos", "list")])
+            lists = grouped.column("pos_list").combine_chunks()
+            targets = grouped.column("file_path").to_pylist()
+            known = {target: lists[index].values for index, target in enumerate(targets)}
+            deletes.split[delete.path] = known
+        return known
+
+    def _scan_file(self, entry: Entry, deletes: _Deletes) -> FileScan:
         table = self._parquet(entry.path)
         sequence = entry.sequence_number or 0
         remove = pa.repeat(pa.scalar(False), table.num_rows)  # noqa: FBT003 - Arrow scalar value
         applied = 0
-        for delete in deletes:
-            mask = self._delete_mask(entry, sequence, delete, table)
-            if mask is not None:
+        numbers = pa.arange(0, table.num_rows)
+        for delete in deletes.positions.get(entry.partition_key, ()):
+            if sequence > (delete.sequence_number or 0):
+                continue
+            positions = self._positions(delete, deletes).get(entry.path)
+            if positions is not None:
                 applied += 1
-                remove = pc.or_(remove, mask)
+                remove = pc.or_(remove, pc.is_in(numbers, value_set=positions))
+        for delete in (*deletes.equality.get(entry.partition_key, ()), *deletes.everywhere):
+            if sequence < (delete.sequence_number or 0):
+                applied += 1
+                remove = pc.or_(remove, _equality_matches(table, self._parquet(delete.path)))
         located = table.append_column(
             FILE_COLUMN, pa.repeat(pa.scalar(entry.path, pa.string()), table.num_rows)
-        ).append_column(POS_COLUMN, pa.arange(0, table.num_rows))
+        ).append_column(POS_COLUMN, numbers)
         rows = located.filter(pc.invert(remove))
         return FileScan(entry=entry, rows=rows, deleted_rows=table.num_rows - rows.num_rows, delete_files=applied)
 
-    def _delete_mask(self, entry: Entry, sequence: int, delete: Entry, table: pa.Table) -> pa.Array | None:
-        delete_sequence = delete.sequence_number or 0
-        same_partition = delete.partition_key == entry.partition_key
-        if delete.content == CONTENT_POSITION_DELETES:
-            if not same_partition or sequence > delete_sequence:
-                return None
-            rows = self._parquet(delete.path)
-            positions = rows.column("pos").filter(pc.equal(rows.column("file_path"), pa.scalar(entry.path)))
-            if len(positions) == 0:
-                return None
-            return pc.is_in(pa.arange(0, table.num_rows), value_set=positions.combine_chunks())
-        if delete.content == CONTENT_EQUALITY_DELETES:
-            if sequence >= delete_sequence or not (same_partition or not delete.partition):
-                return None
-            return _equality_matches(table, self._parquet(delete.path))
-        raise ReaderUnsupportedError(f"delete file content {delete.content} is not supported: {delete.path}")
-
     def _parquet(self, path: str) -> pa.Table:
-        """The whole file as a table. Reused while the stored object keeps its size."""
-        size = self._store.head(path).size_bytes
+        """The whole file as a table. Reused while the stored object keeps its size, which is
+        looked at once per scan."""
         cached = self._files.get(path)
+        if cached is not None and path in self._sized:
+            return cached[1]
+        size = self._store.head(path).size_bytes
+        self._sized.add(path)
         if cached is not None and cached[0] == size:
             return cached[1]
         table = pq.read_table(io.BytesIO(self._store.get(path)))
@@ -250,8 +289,3 @@ class ReaderPanel:
                 f"unsupported: {sorted(unsupported)}"
             )
         return PanelRead(snapshot_id=snapshot_id, tables=tables, unsupported=unsupported, failed=failed)
-
-
-def default_readers(store: ObjectStore, manifests: ManifestStore | None = None) -> list[Reader]:
-    """The three model-tier readers, on a clean store handle."""
-    return [PyIcebergReader(store), DuckDBReader(), ReferenceReader(store, manifests)]

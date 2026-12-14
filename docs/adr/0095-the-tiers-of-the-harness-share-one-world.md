@@ -54,10 +54,24 @@ The two counts do not depend on the machine. The time does: the same seeds ran i
 different order of load, so the time is an indication only. A test
 (`TestTableLoadsPerStep`) pins the loads of each kind of step.
 
-The rest of what the latency audit names under M7 lies in `harness/readers.py` (the
-reference scan pairs every data file with every delete file and asks for a HEAD per pair).
-That file is being changed for final-reuse.md M1 by another workstream and was left alone
-here; the finding stays open for it.
+**The reference scan arranges the delete files once per scan.** It used to pair every data
+file with every delete file of the snapshot and ask the store for an object's size before
+every use of its cached copy. Now a scan files the delete files under their partitions
+once, splits a position delete file by the data files it names the first time a data file
+needs it, and asks for the size of an object once per scan. Which files are read, and which
+delete files count as applied, is unchanged.
+
+One snapshot of 192 data files and 72 delete files, scanned by the old and the new code in
+turn, five runs of ten scans each:
+
+| | Before | After |
+|---|---|---|
+| Store HEADs per scan | 2064 | 264 |
+| Milliseconds per scan | 1048 (929 to 1266) | 324 (259 to 421) |
+
+In the five seeded runs above the scans asked for 269.6 HEADs per step before (194.5 to
+694.7) and 110.5 after (83.0 to 223.2). `TestReferenceScanBudget` pins one HEAD per object
+and scan.
 
 ## Not done, and why
 
