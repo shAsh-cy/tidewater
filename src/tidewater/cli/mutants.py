@@ -6,9 +6,9 @@ import argparse
 from pathlib import Path
 
 from tidewater.cli.common import Subparsers
-from tidewater.cli.published import timestamp
 from tidewater.core.errors import UsageError
 from tidewater.harness.mutants import QUICK_SEEDS, MutantOptions, MutantsResult, run_mutants
+from tidewater.report.build import timestamp
 from tidewater.store.clock import SystemClock
 
 
@@ -54,7 +54,7 @@ def run(args: argparse.Namespace) -> int:
     print(result.markdown(), end="")
     print(summary_line(result))
     if not args.no_publish and not args.quick:
-        print(f"wrote {result.publish(args.evidence, timestamp(SystemClock()))}")
+        print(f"wrote {result.publish(args.evidence, timestamp(SystemClock().now_ms()))}")
     return result.exit_code
 
 

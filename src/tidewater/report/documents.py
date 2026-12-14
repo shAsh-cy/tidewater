@@ -17,6 +17,7 @@ from tidewater.core.errors import UsageError
 from tidewater.report.validate import validate_document
 
 Document = dict[str, Any]
+"""A document as it was read from a file. What this package builds is typed (``report.types``)."""
 
 SINGLE_DOCUMENTS: Mapping[str, str] = {
     "matrix": "matrix.json",
@@ -109,8 +110,20 @@ def load_evidence(evidence_dir: Path) -> Evidence:
     )
 
 
-def dump_json(document: Mapping[str, Any], *, compact: bool = False) -> str:
+def dump_json(document: Mapping[str, object], *, compact: bool = False) -> str:
     """Stable JSON text: sorted keys and a trailing newline, so equal documents are equal bytes."""
     if compact:
         return json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
     return json.dumps(document, sort_keys=True, indent=1, ensure_ascii=False) + "\n"
+
+
+def write_document(path: Path, document: Mapping[str, object], *, compact: bool = False) -> Path:
+    """Validate ``document`` and write it as ``dump_json`` text. Returns ``path``.
+
+    The one way a published document reaches a file (docs/adr/0110): a document that does
+    not match the schema raises UsageError and nothing is written.
+    """
+    validate_document(document)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(dump_json(document, compact=compact), encoding="utf-8")
+    return path

@@ -3,7 +3,6 @@ from __future__ import annotations
 import gzip
 import json
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -12,11 +11,12 @@ from tidewater.core.errors import UsageError
 from tidewater.core.fakes import ManualClock
 from tidewater.report.budget import measure_budget
 from tidewater.report.build import build_bundle, timestamp
-from tidewater.report.documents import load_evidence, read_raw_header
+from tidewater.report.documents import load_evidence, read_document, read_raw_header, write_document
+from tidewater.report.types import Metric, Summary
 from tidewater.report.validate import validate_document
 
 
-def metrics(summary: dict[str, Any]) -> dict[str, dict[str, Any]]:
+def metrics(summary: Summary) -> dict[str, Metric]:
     return {metric["id"]: metric for metric in summary["metrics"]}
 
 
@@ -116,6 +116,28 @@ def test_raw_header_must_be_an_object(tmp_path: Path) -> None:
         stream.write("[1]\n")
     with pytest.raises(UsageError, match="not a JSON object"):
         read_raw_header(path)
+
+
+def test_a_written_document_has_sorted_keys_and_keeps_non_ascii_text(tmp_path: Path) -> None:
+    document = support.soak()
+    document["workloads"] = ["caf\u00e9"]
+    reordered = dict(reversed(list(document.items())))
+    path = write_document(tmp_path / "deep" / "soak.json", reordered)
+    text = path.read_text(encoding="utf-8")
+    assert text == json.dumps(document, sort_keys=True, indent=1, ensure_ascii=False) + "\n"
+    assert "caf\u00e9" in text
+    assert "\\u00e9" not in text
+    assert read_document(path, "soak") == document
+    compact = write_document(tmp_path / "compact.json", reordered, compact=True).read_text(encoding="utf-8")
+    assert compact == json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
+
+
+def test_an_invalid_document_is_refused_and_nothing_is_written(tmp_path: Path) -> None:
+    broken = support.soak()
+    del broken["steps"]
+    with pytest.raises(UsageError, match="invalid soak document"):
+        write_document(tmp_path / "soak.json", broken)
+    assert not (tmp_path / "soak.json").exists()
 
 
 def test_timestamp_is_utc_to_the_second() -> None:

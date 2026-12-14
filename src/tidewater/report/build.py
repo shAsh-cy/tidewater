@@ -7,10 +7,9 @@ metric's value is null, which readers show as "not generated"; nothing is estima
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 import tidewater
 from tidewater.core.protocols import Clock
@@ -20,9 +19,10 @@ from tidewater.report.documents import (
     SUMMARY_FILE,
     Document,
     Evidence,
-    dump_json,
     load_evidence,
+    write_document,
 )
+from tidewater.report.types import Metric, Summary
 from tidewater.report.validate import validate_document
 
 BUNDLE_FILE = "bundle.json"
@@ -37,7 +37,7 @@ Reading = tuple[float | None, float | None]
 class BuildResult:
     """What ``build_bundle`` wrote. ``missing`` lists the optional inputs that were not found."""
 
-    summary: Document
+    summary: Summary
     bundle: Document
     summary_path: Path
     bundle_path: Path
@@ -87,10 +87,10 @@ _METRICS: tuple[_MetricSpec, ...] = (
 )
 
 
-def _metric(spec: _MetricSpec, evidence: Evidence) -> dict[str, Any]:
+def _metric(spec: _MetricSpec, evidence: Evidence) -> Metric:
     document = evidence.get(spec.kind)
     value, of = spec.read(document) if document is not None else (None, None)
-    metric: dict[str, Any] = {
+    metric: Metric = {
         "id": spec.id,
         "label": spec.label,
         "value": value,
@@ -108,7 +108,7 @@ def timestamp(now_ms: int) -> str:
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def build_summary(evidence: Evidence, generated_at: str) -> Document:
+def build_summary(evidence: Evidence, generated_at: str) -> Summary:
     return {
         "schema_version": SCHEMA_VERSION,
         "kind": "summary",
@@ -118,7 +118,7 @@ def build_summary(evidence: Evidence, generated_at: str) -> Document:
     }
 
 
-def assemble_bundle(evidence: Evidence, summary: Mapping[str, Any]) -> Document:
+def assemble_bundle(evidence: Evidence, summary: Summary) -> Document:
     bundle: Document = {"schema_version": SCHEMA_VERSION, "kind": "bundle", "summary": dict(summary)}
     bundle.update(evidence.documents)
     if evidence.scenarios:
@@ -138,11 +138,7 @@ def build_bundle(evidence_dir: Path, clock: Clock) -> BuildResult:
     evidence = load_evidence(evidence_dir)
     summary = build_summary(evidence, timestamp(clock.now_ms()))
     bundle = assemble_bundle(evidence, summary)
-    validate_document(summary)
     validate_document(bundle)
-    evidence_dir.mkdir(parents=True, exist_ok=True)
-    summary_path = evidence_dir / SUMMARY_FILE
-    bundle_path = evidence_dir / BUNDLE_FILE
-    summary_path.write_text(dump_json(summary), encoding="utf-8")
-    bundle_path.write_text(dump_json(bundle, compact=True), encoding="utf-8")
+    summary_path = write_document(evidence_dir / SUMMARY_FILE, summary)
+    bundle_path = write_document(evidence_dir / BUNDLE_FILE, bundle, compact=True)
     return BuildResult(summary, bundle, summary_path, bundle_path, evidence.missing)

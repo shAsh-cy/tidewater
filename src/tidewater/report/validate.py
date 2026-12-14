@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from functools import cache
 from importlib import resources
 from typing import Any
@@ -19,7 +20,7 @@ def load_schema() -> dict[str, Any]:
     return schema
 
 
-def validate_document(document: dict[str, Any]) -> None:
+def validate_document(document: Mapping[str, object]) -> None:
     """Raise UsageError naming the first problem when ``document`` does not match the schema."""
     schema = load_schema()
     kind = document.get("kind")
@@ -34,7 +35,7 @@ def validate_document(document: dict[str, Any]) -> None:
         raise UsageError(f"invalid {kind} document at {where}: {error.message}")
 
 
-_KIND_TO_DEFINITION: dict[str, str] = {
+_KIND_TO_DEFINITION: Mapping[str, str] = {
     "summary": "Summary",
     "scenario": "Scenario",
     "matrix": "Matrix",

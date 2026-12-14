@@ -28,7 +28,7 @@ from typing import Any
 from tidewater.core.errors import EnvironmentProblemError, TidewaterError
 from tidewater.core.outcome import EXIT_INVARIANT_VIOLATION, EXIT_OK, OutcomeKind
 from tidewater.harness import documents
-from tidewater.harness.engine_world import ENGINES, FACT_CRASH_AS_CONFLICT, run_engine_script
+from tidewater.harness.engine_world import ENGINES, FACT_CRASH_AS_CONFLICT, TIDEWATER, run_engine_script
 from tidewater.harness.run import RunResult, Script
 from tidewater.harness.scenarios import (
     COMMIT_FAULTS,
@@ -189,6 +189,16 @@ class EngineCheckResult:
     @property
     def exit_code(self) -> int:
         return EXIT_INVARIANT_VIOLATION if self.findings else EXIT_OK
+
+    def gate_exit_code(self, *, reference_only: bool) -> int:
+        """The exit code of a gate. With ``reference_only`` a finding in another engine does not fail it.
+
+        Such a finding is a published result (docs/adr/0008), not a defect of this repository.
+        """
+        if not reference_only:
+            return self.exit_code
+        own = [cell for cell in self.findings if cell.engine == TIDEWATER]
+        return EXIT_INVARIANT_VIOLATION if own else EXIT_OK
 
     def matrix_document(self, generated_at: str | None = None) -> dict[str, Any]:
         engines = []

@@ -6,7 +6,6 @@ import argparse
 from pathlib import Path
 
 from tidewater.cli.common import Subparsers
-from tidewater.cli.published import timestamp, write_document
 from tidewater.core.errors import UsageError
 from tidewater.core.outcome import EXIT_INVARIANT_VIOLATION, EXIT_OK
 from tidewater.harness import documents
@@ -17,6 +16,8 @@ from tidewater.harness.machine import MachineConfig, MachineResult, run_machine
 from tidewater.harness.reference import REFERENCE_SPEC
 from tidewater.harness.run import load_factory, primary
 from tidewater.harness.scenarios import DEFAULT_SCALE, PUBLISHED_SIZING, Sizing
+from tidewater.report.build import timestamp
+from tidewater.report.documents import write_document
 from tidewater.store.clock import SystemClock
 
 REFERENCE_ENGINE = "tidewater"
@@ -145,16 +146,8 @@ def _engine_tier(args: argparse.Namespace, names: tuple[str, ...], scenarios: tu
     for line in engine_lines(result):
         print(line)
     if args.publish:
-        print(f"wrote {result.publish(args.evidence, timestamp(SystemClock()))}")
-    return engine_exit_code(result, reference_only=args.gate_reference_only)
-
-
-def engine_exit_code(result: EngineCheckResult, *, reference_only: bool) -> int:
-    """A finding in another engine is a published result; with the flag it does not fail the caller."""
-    if not reference_only:
-        return result.exit_code
-    own = [cell for cell in result.findings if cell.engine == REFERENCE_ENGINE]
-    return EXIT_INVARIANT_VIOLATION if own else EXIT_OK
+        print(f"wrote {result.publish(args.evidence, timestamp(SystemClock().now_ms()))}")
+    return result.gate_exit_code(reference_only=args.gate_reference_only)
 
 
 def engine_lines(result: EngineCheckResult) -> list[str]:
