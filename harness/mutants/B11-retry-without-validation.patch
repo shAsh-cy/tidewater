@@ -1,14 +1,13 @@
 diff --git a/src/tidewater/iceberg/committer.py b/src/tidewater/iceberg/committer.py
-index ac21079..059c2b7 100644
 --- a/src/tidewater/iceberg/committer.py
 +++ b/src/tidewater/iceberg/committer.py
-@@ -356,7 +356,8 @@ class Committer:
-         """Validate against ``state`` and write the attempt's manifests. Runs on every attempt."""
+@@ -383,7 +383,8 @@
          refuse_unsupported_format(state)
          parent = branch_head(state, change.branch)
--        self._validate(state, change)
+         reader = self._reader(state)
+-        self._validate(reader, state, change)
 +        if attempt_number == 1:
-+            self._validate(state, change)
-         attempt_id = self._ids.attempt_id()
-         builder = SnapshotBuilder(state, self._store, self._ids, self._new_snapshot_id(state), self._limits)
-         properties = {
++            self._validate(reader, state, change)
+         attempt_id = self.ids.attempt_id()
+         located = {path: self.memo.current_manifest(manifest) for path, manifest in request.located.items()}
+         builder = SnapshotBuilder(reader, self.ids, self._new_snapshot_id(state), located)

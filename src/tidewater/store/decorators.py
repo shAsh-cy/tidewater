@@ -30,9 +30,6 @@ class VirtualClockStore:
         self._clock = clock
         self._created: dict[str, int] = {}
 
-    def set_created(self, path: str, created_ms: int) -> None:
-        self._created[same_object_key(path)] = created_ms
-
     def put(self, path: str, data: bytes) -> None:
         self._inner.put(path, data)
         self._created[same_object_key(path)] = self._clock.now_ms()

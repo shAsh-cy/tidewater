@@ -69,7 +69,7 @@ def read_delete_parquet(
             f"delete file {delete_file.path} is {delete_file.size_bytes} bytes; the limit is {max_bytes}"
         )
     try:
-        with open_input(store, delete_file.path) as source:
+        with open_input(store, delete_file.path, size=delete_file.size_bytes) as source:
             parquet = pq.ParquetFile(source)
             footer = parquet.metadata
             decoded = sum(footer.row_group(number).total_byte_size for number in range(footer.num_row_groups))

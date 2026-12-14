@@ -38,10 +38,10 @@ from tidewater.engine.cost import ExpireShape
 from tidewater.engine.deleter import Deleter, DeleteReport
 from tidewater.engine.outcomes import failed_outcome
 from tidewater.engine.planfile import actions_for
-from tidewater.engine.proof import reach_of
+from tidewater.engine.proof import Claim, reach_of
 from tidewater.engine.run import DONE, Step
 from tidewater.iceberg.committer import MetadataChange
-from tidewater.iceberg.metadata import MAIN_BRANCH
+from tidewater.iceberg.metadata import MAIN_BRANCH, MetadataReader
 from tidewater.iceberg.reachability import snapshot_reachable
 from tidewater.store.location import same_object_key
 
@@ -259,16 +259,17 @@ def describe(selection: Selection) -> str:
 def cleanup_shape(ctx: EngineContext, state: TableState, selection: Selection) -> ExpireShape:
     """What the cleanup after this expiry reads and deletes, from the metadata as it is now.
 
-    The cleanup walks the expired snapshots and the retained ones separately, so a manifest
-    both sides share is read by each walk and counted twice here as well.
+    The cleanup walks the expired snapshots and the retained ones with one reader, so a
+    manifest both sides reference is read once, and it is counted once here as well.
     """
     expired_ids = frozenset(selection.expired)
     kept_ids = [s.snapshot_id for s in state.metadata.snapshots if s.snapshot_id not in expired_ids]
-    expired = snapshot_reachable(state, ctx.store, expired_ids)
-    kept = snapshot_reachable(state, ctx.store, kept_ids)
+    reader = MetadataReader(state.metadata, ctx.store)
+    expired = snapshot_reachable(state, ctx.store, expired_ids, reader=reader)
+    kept = snapshot_reachable(state, ctx.store, kept_ids, reader=reader)
     return ExpireShape(
-        manifest_lists_read=len(expired.manifest_lists) + len(kept.manifest_lists),
-        manifests_read=len(expired.manifests) + len(kept.manifests),
+        manifest_lists_read=len(expired.manifest_lists | kept.manifest_lists),
+        manifests_read=len(expired.manifests | kept.manifests),
         files_deleted=len(newly_unreachable(expired.all_paths(), kept.all_paths())),
     )
 
@@ -378,12 +379,12 @@ class ExpiryOperation:
         if self._attempted is None or self._after is None or self._surprise is not None:
             return DONE
         before, selection = self._attempted
-        expired_reach = snapshot_reachable(before, self._ctx.store, selection.expired)
-        after_reach = reach_of(self._ctx, self._after)
+        reader = MetadataReader(before.metadata, self._ctx.store)
+        expired_reach = snapshot_reachable(before, self._ctx.store, selection.expired, reader=reader)
+        after_reach = reach_of(self._ctx, self._after, reader)
         self._unreachable = tuple(sorted(newly_unreachable(expired_reach.all_paths(), after_reach.paths)))
-        self._report = Deleter(self._ctx, self._identifier, self._run_id).delete(
-            self._unreachable, authorized=self._unreachable, why="expired", hint=after_reach
-        )
+        claim = Claim(self._unreachable, authorized=self._unreachable, hint=after_reach)
+        self._report = Deleter(self._ctx, self._identifier, self._run_id).delete(claim, why="expired")
         return DONE
 
     def outcome(self) -> Outcome:

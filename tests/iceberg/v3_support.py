@@ -7,7 +7,8 @@ either, so the fixtures are built here from PyIceberg's v3 schemas.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 
 from pyiceberg.avro.file import AvroOutputFile
 from pyiceberg.manifest import (
@@ -121,33 +122,54 @@ def empty_v3_state(location: str, identifier: str = "db.v3") -> TableState:
     )
 
 
-def add_v3_snapshot(env: Env, state: TableState, data: Sequence[FileRef], deletes: Sequence[FileRef]) -> TableState:
-    """Add one v3 snapshot holding exactly the given files (all ADDED) and return the new state."""
+@dataclass(frozen=True)
+class V3Commit:
+    """What a fixture snapshot is made of besides its files. ``manifest_name`` is asked once
+    per manifest, with ``"d"`` for the data manifest and ``"x"`` for the delete manifest."""
+
+    snapshot_id: int
+    timestamp_ms: int
+    manifest_name: Callable[[str], str]
+    summary: Mapping[str, str] = field(default_factory=dict)
+
+
+def _write_v3_manifest(
+    file_io: StoreFileIO, metadata: TableMetadataV3, commit: V3Commit, content: ManifestContent, refs: Sequence[FileRef]
+) -> ManifestFile:
+    label = "x" if content == ManifestContent.DELETES else "d"
+    output = file_io.new_output(f"{metadata.location}/metadata/{commit.manifest_name(label)}")
+    spec, schema = metadata.spec(), metadata.schema()
+    with _V3ManifestWriter(content, spec, schema, output, commit.snapshot_id, "deflate") as writer:
+        for ref in refs:
+            writer.add_entry(
+                ManifestEntry.from_args(
+                    status=ManifestEntryStatus.ADDED,
+                    snapshot_id=commit.snapshot_id,
+                    sequence_number=None,
+                    file_sequence_number=None,
+                    data_file=_v3_data_file(ref),
+                )
+            )
+    manifest = writer.to_manifest_file()
+    manifest.sequence_number = metadata.last_sequence_number + 1
+    manifest.min_sequence_number = metadata.last_sequence_number + 1
+    return manifest
+
+
+def v3_snapshot_state(
+    store: ObjectStore, state: TableState, commit: V3Commit, data: Sequence[FileRef], deletes: Sequence[FileRef]
+) -> TableState:
+    """Write one v3 snapshot holding exactly the given files (all ADDED) and return the new state."""
     metadata = state.metadata
     assert isinstance(metadata, TableMetadataV3)
-    file_io = StoreFileIO(env.store)
-    snapshot_id = env.ids.snapshot_id()
+    file_io = StoreFileIO(store)
+    snapshot_id = commit.snapshot_id
     sequence_number = metadata.last_sequence_number + 1
-    manifests: list[ManifestFile] = []
-    for label, content, refs in (("d", ManifestContent.DATA, data), ("x", ManifestContent.DELETES, deletes)):
-        if not refs:
-            continue
-        output = file_io.new_output(f"{metadata.location}/metadata/{env.ids.uuid()}-{label}.avro")
-        with _V3ManifestWriter(content, metadata.spec(), metadata.schema(), output, snapshot_id, "deflate") as writer:
-            for ref in refs:
-                writer.add_entry(
-                    ManifestEntry.from_args(
-                        status=ManifestEntryStatus.ADDED,
-                        snapshot_id=snapshot_id,
-                        sequence_number=None,
-                        file_sequence_number=None,
-                        data_file=_v3_data_file(ref),
-                    )
-                )
-        manifest = writer.to_manifest_file()
-        manifest.sequence_number = sequence_number
-        manifest.min_sequence_number = sequence_number
-        manifests.append(manifest)
+    manifests = [
+        _write_v3_manifest(file_io, metadata, commit, content, refs)
+        for content, refs in ((ManifestContent.DATA, data), (ManifestContent.DELETES, deletes))
+        if refs
+    ]
     list_location = f"{metadata.location}/metadata/snap-{snapshot_id}.avro"
     with AvroOutputFile[ManifestFile](
         output_file=file_io.new_output(list_location),
@@ -157,15 +179,15 @@ def add_v3_snapshot(env: Env, state: TableState, data: Sequence[FileRef], delete
         metadata={"snapshot-id": str(snapshot_id), "sequence-number": str(sequence_number), "format-version": "3"},
     ) as list_writer:
         list_writer.write_block(manifests)
+    identity = compat.SnapshotIdentity(
+        snapshot_id, metadata.current_snapshot_id, sequence_number, metadata.current_schema_id
+    )
     snapshot = compat.new_snapshot(
-        snapshot_id=snapshot_id,
-        parent_snapshot_id=metadata.current_snapshot_id,
-        sequence_number=sequence_number,
-        timestamp_ms=env.clock.now_ms(),
+        identity,
+        timestamp_ms=commit.timestamp_ms,
         manifest_list=list_location,
         operation="append",
-        summary={},
-        schema_id=metadata.current_schema_id,
+        summary=dict(commit.summary),
     ).model_copy(
         update={"first_row_id": metadata.next_row_id or 0, "added_rows": sum(ref.record_count for ref in data)}
     )
@@ -177,6 +199,12 @@ def add_v3_snapshot(env: Env, state: TableState, data: Sequence[FileRef], delete
         ),
     )
     return TableState(identifier=state.identifier, metadata=updated, metadata_location=state.metadata_location)
+
+
+def add_v3_snapshot(env: Env, state: TableState, data: Sequence[FileRef], deletes: Sequence[FileRef]) -> TableState:
+    """Add one v3 snapshot with ids from the environment and return the new state."""
+    commit = V3Commit(env.ids.snapshot_id(), env.clock.now_ms(), lambda label: f"{env.ids.uuid()}-{label}.avro")
+    return v3_snapshot_state(env.store, state, commit, data, deletes)
 
 
 def deletion_vector_ref(env: Env, puffin_path: str, data_file: FileRef, placed: tuple[int, int], count: int) -> FileRef:

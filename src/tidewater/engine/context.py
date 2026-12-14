@@ -10,7 +10,8 @@ from tidewater.engine.audit import AuditLog, MemoryAuditLog
 from tidewater.engine.config import EngineConfig
 from tidewater.engine.cost import CostPredictor
 from tidewater.engine.priced_cost import unpriced_predictor
-from tidewater.iceberg.committer import Committer
+from tidewater.iceberg.committer import CommitSettings, Committer
+from tidewater.iceberg.metadata import SnapshotMemo
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,13 +34,15 @@ class EngineContext:
     def with_config(self, config: EngineConfig) -> EngineContext:
         return dataclasses.replace(self, config=config)
 
-    def committer(self, catalog: Catalog | None = None) -> Committer:
-        """A committer over this context's collaborators, optionally through another catalog facade."""
+    def committer(self, catalog: Catalog | None = None, memo: SnapshotMemo | None = None) -> Committer:
+        """A committer over this context's collaborators, optionally through another catalog
+        facade and with a memo the caller also reads from."""
         return Committer(
             catalog if catalog is not None else self.catalog,
             self.store,
             self.clock,
             self.ids,
             self.meter,
-            self.config.retry_policy(),
+            CommitSettings(retry=self.config.retry_policy()),
+            memo if memo is not None else SnapshotMemo(),
         )

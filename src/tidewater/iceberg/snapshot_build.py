@@ -17,10 +17,10 @@ from pyiceberg.schema import Schema
 from pyiceberg.table.snapshots import Snapshot
 
 from tidewater.core.errors import UsageError, ValidationConflictError
-from tidewater.core.protocols import IdSource, ObjectStore, TableState
+from tidewater.core.protocols import IdSource
 from tidewater.core.types import FileContent, FileRef, SnapshotChange
 from tidewater.iceberg import compat
-from tidewater.iceberg.metadata import DEFAULT_LIMITS, MetadataLimits, MetadataReader
+from tidewater.iceberg.metadata import MetadataReader
 from tidewater.iceberg.paths import PathGuard
 from tidewater.store.fileio import StoreFileIO
 
@@ -161,32 +161,40 @@ def has_live_files(manifest: ManifestFile) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class BuiltSnapshot:
+    """``rewritten`` maps each parent manifest the attempt rewrote to the manifest that replaces it."""
+
     snapshot: Snapshot
     parent_snapshot_id: int | None
     written_paths: tuple[str, ...]
+    rewritten: Mapping[str, str] = field(default_factory=dict)
+
+
+Removals = list[tuple[ManifestFile, frozenset[str]]]
+"""Each kept parent manifest, in list order, with the removed paths it holds."""
 
 
 @dataclass
 class SnapshotBuilder:
     """Writes the manifests and the manifest list of one attempt.
 
-    ``written`` lists every object stored so far, so the caller can remove them when the
-    attempt definitely failed.
+    ``reader`` is the reader the attempt was validated with, so a manifest list or manifest
+    validation fetched is not fetched again. ``located`` says, for removed paths the caller
+    has seen in a manifest, which manifest that was. ``written`` lists every object stored
+    so far, so the caller can remove them when the attempt definitely failed.
     """
 
-    state: TableState
-    store: ObjectStore
+    reader: MetadataReader
     ids: IdSource
     snapshot_id: int
-    limits: MetadataLimits = DEFAULT_LIMITS
+    located: Mapping[str, str] = field(default_factory=dict)
     written: list[str] = field(default_factory=list)
     tally: WrittenTally = field(default_factory=WrittenTally)
+    rewritten: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        metadata = self.state.metadata
+        metadata = self.reader.metadata
         self._guard = PathGuard(metadata.location)
-        self._reader = MetadataReader(metadata, self.store, self.limits)
-        self._file_io = StoreFileIO(self.store)
+        self._file_io = StoreFileIO(self.reader.store)
         directory = metadata.properties.get(METADATA_PATH_PROPERTY) or f"{metadata.location.rstrip('/')}/metadata"
         self._metadata_directory = directory.rstrip("/")
         self._manifest_count = 0
@@ -201,10 +209,10 @@ class SnapshotBuilder:
         properties: Mapping[str, str],
     ) -> BuiltSnapshot:
         """Write everything for one attempt on top of ``parent`` and return the snapshot."""
-        metadata = self.state.metadata
+        metadata = self.reader.metadata
         self._check_change(change)
         sequence_number = compat.next_sequence_number(metadata)
-        parent_manifests = self._reader.manifest_list(parent) if parent is not None else []
+        parent_manifests = self.reader.manifest_list(parent) if parent is not None else []
         parent_id = parent.snapshot_id if parent is not None else None
         plan = self._plan_removals(parent_manifests, change, parent_id)
         manifests = [self._carry_or_rewrite(manifest, removing) for manifest, removing in plan]
@@ -221,16 +229,13 @@ class SnapshotBuilder:
             **properties,
         }
         snapshot = compat.new_snapshot(
-            snapshot_id=self.snapshot_id,
-            parent_snapshot_id=parent_id,
-            sequence_number=sequence_number,
+            compat.SnapshotIdentity(self.snapshot_id, parent_id, sequence_number, metadata.current_schema_id),
             timestamp_ms=timestamp_ms,
             manifest_list=location,
             operation=change.operation,
             summary=summary,
-            schema_id=metadata.current_schema_id,
         )
-        return BuiltSnapshot(snapshot=snapshot, parent_snapshot_id=parent_id, written_paths=tuple(self.written))
+        return BuiltSnapshot(snapshot, parent_id, tuple(self.written), dict(self.rewritten))
 
     def _check_change(self, change: SnapshotChange) -> None:
         """Refuse unsafe paths and changes that would break content file uniqueness."""
@@ -245,27 +250,20 @@ class SnapshotBuilder:
 
     def _plan_removals(
         self, parent_manifests: Sequence[ManifestFile], change: SnapshotChange, parent_id: int | None
-    ) -> list[tuple[ManifestFile, frozenset[str]]]:
+    ) -> Removals:
         """Pair each kept parent manifest with the removed paths it holds.
 
-        Reads only as many manifests as needed to find every removed path. A removed path
-        that is not live in the parent means somebody else removed it: a validation conflict.
+        A path the caller located is looked for in that manifest only. Whatever is still
+        not found after that (no location given, or the manifest is no longer in the parent)
+        is searched for in list order, reading only as many manifests as needed. A removed
+        path that is not live in the parent means somebody else removed it: a validation
+        conflict.
         """
         remaining = set(change.remove)
-        known_data = change.validation.group_paths if change.validation is not None else frozenset()
-        known_deletes = change.validation.removed_delete_paths if change.validation is not None else frozenset()
-        plan: list[tuple[ManifestFile, frozenset[str]]] = []
-        for manifest in parent_manifests:
-            if not has_live_files(manifest):
-                continue
-            is_delete_manifest = compat.manifest_content(manifest) == compat.MANIFEST_CONTENT_DELETES
-            candidates = remaining - (known_data if is_delete_manifest else known_deletes)
-            found: frozenset[str] = frozenset()
-            if candidates:
-                live_paths = {e.data_file.file_path for e in self._reader.entries(manifest) if compat.is_live(e)}
-                found = frozenset(candidates & live_paths)
-                remaining -= found
-            plan.append((manifest, found))
+        kept = [manifest for manifest in parent_manifests if has_live_files(manifest)]
+        found = self._find_located(kept, remaining)
+        if remaining:
+            self._find_by_scan(kept, change, remaining, found)
         if remaining:
             missing = tuple(sorted(remaining))
             raise ValidationConflictError(
@@ -273,12 +271,49 @@ class SnapshotBuilder:
                 conflicting_snapshot_id=parent_id,
                 paths=missing,
             )
-        return plan
+        return [(manifest, frozenset(found.get(manifest.manifest_path, ()))) for manifest in kept]
+
+    def _live_paths(self, manifest: ManifestFile) -> set[str]:
+        return {entry.data_file.file_path for entry in self.reader.entries(manifest) if compat.is_live(entry)}
+
+    def _find_located(self, kept: Sequence[ManifestFile], remaining: set[str]) -> dict[str, set[str]]:
+        """Open only the manifests the located paths name. Takes what it finds out of ``remaining``."""
+        wanted: dict[str, set[str]] = {}
+        for path in remaining:
+            manifest_path = self.located.get(path)
+            if manifest_path is not None:
+                wanted.setdefault(manifest_path, set()).add(path)
+        found: dict[str, set[str]] = {}
+        for manifest in kept:
+            candidates = wanted.get(manifest.manifest_path)
+            if candidates:
+                found[manifest.manifest_path] = candidates & self._live_paths(manifest)
+                remaining -= found[manifest.manifest_path]
+        return found
+
+    def _find_by_scan(
+        self, kept: Sequence[ManifestFile], change: SnapshotChange, remaining: set[str], found: dict[str, set[str]]
+    ) -> None:
+        """Search the manifests in list order until nothing remains. Adds to ``found``."""
+        known_data = change.validation.group_paths if change.validation is not None else frozenset()
+        known_deletes = change.validation.removed_delete_paths if change.validation is not None else frozenset()
+        for manifest in kept:
+            is_delete_manifest = compat.manifest_content(manifest) == compat.MANIFEST_CONTENT_DELETES
+            candidates = remaining - (known_data if is_delete_manifest else known_deletes)
+            if not candidates:
+                continue
+            here = candidates & self._live_paths(manifest)
+            found.setdefault(manifest.manifest_path, set()).update(here)
+            remaining -= here
+            if not remaining:
+                return
 
     def _carry_or_rewrite(self, manifest: ManifestFile, removing: frozenset[str]) -> ManifestFile:
         if not removing:
             return manifest
-        return self._rewrite(manifest, self._reader.entries(manifest), removing)
+        replacement = self._rewrite(manifest, self.reader.entries(manifest), removing)
+        self.rewritten[manifest.manifest_path] = replacement.manifest_path
+        return replacement
 
     def _rewrite(
         self, manifest: ManifestFile, entries: Iterable[ManifestEntry], removing: frozenset[str]
@@ -332,10 +367,10 @@ class SnapshotBuilder:
         return location
 
     def _spec(self, spec_id: int) -> PartitionSpec:
-        spec = self.state.metadata.specs().get(spec_id)
+        spec = self.reader.metadata.specs().get(spec_id)
         if spec is None:
             raise UsageError(f"partition spec {spec_id} is not in the table metadata")
         return spec
 
     def _schema(self) -> Schema:
-        return self.state.metadata.schema()
+        return self.reader.metadata.schema()

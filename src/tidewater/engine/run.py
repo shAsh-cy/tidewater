@@ -12,7 +12,7 @@ is abandoned and what it wrote stays behind for orphan cleanup.
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Protocol
 
 from tidewater.core.errors import TidewaterError, UsageError
@@ -22,7 +22,7 @@ from tidewater.core.types import OpKind, Phase
 
 type Step = tuple[Phase, Callable[[], Sequence[Step]]]
 
-_STAGE_OF_PHASE: dict[Phase, Stage] = {
+_STAGE_OF_PHASE: Mapping[Phase, Stage] = {
     Phase.PLAN: Stage.PLAN,
     Phase.READ: Stage.READ,
     Phase.WRITE: Stage.WRITE,

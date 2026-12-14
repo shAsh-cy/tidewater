@@ -1,11 +1,12 @@
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from tidewater.core.errors import ObjectNotFoundError, PermanentStoreError
 from tidewater.core.protocols import ObjectStore
-from tidewater.store.local import LocalStore, local_fs_path, resolves_in_place
+from tidewater.store.local import LocalStore, local_fs_path, object_fs_path, resolves_in_place
 
 
 def test_local_fs_path_accepts_the_three_local_forms() -> None:
@@ -187,3 +188,46 @@ def test_a_store_root_reached_through_a_link_still_allows_deletes_below_it(tmp_p
     assert not (tmp_path / "elsewhere" / "c.bin").exists()
     assert resolves_in_place(f"{real}/t/b.bin", str(real))
     assert not resolves_in_place(f"{tmp_path}/other/b.bin", str(real))
+
+
+REWRITTEN_SPELLINGS = ["{root}/t/x.parquet/", "{root}/t/./x.parquet", "{root}/t/../t/x.parquet", "{root}/t/x.parquet/."]
+"""Locations the filesystem would open as ``{root}/t/x.parquet`` although they name another
+string (mutant S01). A doubled slash is not among them: it is the same location by
+definition, see ``test_a_doubled_slash_is_the_same_object``."""
+
+
+@pytest.mark.parametrize("spelling", REWRITTEN_SPELLINGS)
+def test_object_fs_path_refuses_a_location_the_filesystem_would_rewrite(spelling: str, tmp_path: Path) -> None:
+    assert object_fs_path(f"{tmp_path}/t/x.parquet") == f"{tmp_path}/t/x.parquet"
+    assert object_fs_path(f"file://{tmp_path}/t/x.parquet") == f"{tmp_path}/t/x.parquet"
+    for form in (spelling, "file://" + spelling):
+        with pytest.raises(PermanentStoreError, match="the filesystem would rewrite it"):
+            object_fs_path(form.format(root=tmp_path))
+
+
+@pytest.mark.parametrize("spelling", REWRITTEN_SPELLINGS)
+def test_no_request_reaches_a_file_through_a_rewritten_spelling(spelling: str, tmp_path: Path) -> None:
+    store = LocalStore(str(tmp_path))
+    real = f"{tmp_path}/t/x.parquet"
+    store.put(real, b"live rows")
+    alias = spelling.format(root=tmp_path)
+    requests: list[Callable[[], object]] = [
+        lambda: store.get(alias),
+        lambda: store.get_range(alias, 0, 4),
+        lambda: store.head(alias),
+        lambda: store.delete(alias),
+        lambda: store.put(alias, b"overwritten"),
+    ]
+    for request in requests:
+        with pytest.raises(PermanentStoreError):
+            request()
+    assert store.get(real) == b"live rows"
+    assert [info.path for info in store.list(f"{tmp_path}/t/")] == [real]
+
+
+def test_a_doubled_slash_is_the_same_object(tmp_path: Path) -> None:
+    store = LocalStore(str(tmp_path))
+    store.put(f"{tmp_path}/t/x.parquet", b"live rows")
+    assert object_fs_path(f"{tmp_path}/t//x.parquet") == f"{tmp_path}/t/x.parquet"
+    assert store.get(f"{tmp_path}/t//x.parquet") == b"live rows"
+    assert store.head(f"file://{tmp_path}//t/x.parquet").size_bytes == 9

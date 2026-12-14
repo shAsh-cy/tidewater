@@ -130,3 +130,79 @@ def test_every_location_under_the_table_passes_and_its_dotdot_form_fails(root: l
         guard.check(table + "/../" + "/".join(tail))
     with pytest.raises(PathSafetyError):
         guard.check(table + "x/" + "/".join(tail))
+
+
+def _checked(guard: PathGuard, path: str) -> str:
+    try:
+        guard.check(path)
+    except PathSafetyError as err:
+        return str(err)
+    return "passes"
+
+
+def _checked_as_file(guard: PathGuard, path: str, memory: set[str]) -> str:
+    try:
+        guard.check_file(path, memory)
+    except PathSafetyError as err:
+        return str(err)
+    return "passes"
+
+
+_TRICKY_NAMES = ["a.parquet", "..", ".", "", "a%2fb", "a%2E", "a%b", "a\nb", "a\x7f", "a\\b", "a b", "a?b#c", "%", "x/"]
+_TRICKY_DIRECTORIES = [
+    "s3://b/t",
+    "s3://b/t/data",
+    "s3://b/t/data/",
+    "s3a://b/t/data",
+    "s3://b/t/..",
+    "s3://b/t/../other",
+    "s3://b/t/%2e%2e",
+    "s3://b/t1",
+    "s3://b",
+    "s3:/",
+    "s3://other/t",
+    "file:///b/t",
+    "",
+]
+
+
+@pytest.mark.parametrize("directory", _TRICKY_DIRECTORIES)
+@pytest.mark.parametrize("name", _TRICKY_NAMES)
+def test_check_file_gives_the_verdict_of_check_whatever_it_remembers(directory: str, name: str) -> None:
+    guard = PathGuard("s3://b/t")
+    path = f"{directory}/{name}"
+    expected = _checked(guard, path)
+    assert _checked_as_file(guard, path, set()) == expected
+    for first in ("first.parquet", name):
+        memory: set[str] = set()
+        _checked_as_file(guard, f"{directory}/{first}", memory)
+        assert _checked_as_file(guard, path, memory) == expected
+
+
+def test_check_file_remembers_only_a_directory_whose_file_passed() -> None:
+    guard = PathGuard("s3://b/t")
+    memory: set[str] = set()
+    guard.check_file("s3://b/t/data/a.parquet", memory)
+    assert memory == {"s3://b/t/data"}
+    for refused in ("s3://b/other/a.parquet", "s3://b/t/data/..", "s3://b/t/data/a%2fb", "s3://b/other/b.parquet"):
+        with pytest.raises(PathSafetyError):
+            guard.check_file(refused, memory)
+    assert memory == {"s3://b/t/data"}
+
+
+@given(
+    root=st.lists(_SEGMENT, min_size=1, max_size=3),
+    directory=st.lists(st.sampled_from(["a", "b", "..", ".", "", "%2e%2e", "t"]), max_size=4),
+    names=st.lists(st.text(alphabet="ab./%2eE\n\\", max_size=5), min_size=1, max_size=4),
+    outside=st.booleans(),
+)
+def test_check_file_agrees_with_check_over_a_run_of_files(
+    root: list[str], directory: list[str], names: list[str], outside: bool
+) -> None:
+    table = "s3://bucket/" + "/".join(root)
+    guard = PathGuard(table)
+    base = "/".join([table + ("x" if outside else ""), *directory])
+    memory: set[str] = set()
+    for name in names:
+        path = f"{base}/{name}"
+        assert _checked_as_file(guard, path, memory) == _checked(guard, path)

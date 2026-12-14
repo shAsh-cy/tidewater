@@ -31,9 +31,10 @@ def test_virtual_clock_store_falls_back_to_the_inner_time_for_unseen_objects() -
     inner.put("mem://t/old", b"x")
     store = VirtualClockStore(inner, ManualClock(1_000))
     assert store.head("mem://t/old").created_ms == 5
-    store.set_created("mem://t/old", 77)
-    assert store.head("mem://t/old").created_ms == 77
-    assert next(iter(store.list("mem://t/"))).created_ms == 77
+    assert next(iter(store.list("mem://t/"))).created_ms == 5
+    store.put("mem://t/old", b"y")
+    assert store.head("mem://t/old").created_ms == 1_000
+    assert next(iter(store.list("mem://t/"))).created_ms == 1_000
 
 
 def test_virtual_clock_store_forgets_deleted_objects() -> None:
@@ -49,10 +50,12 @@ def test_virtual_clock_store_forgets_deleted_objects() -> None:
 def test_virtual_clock_store_treats_local_forms_as_one_object() -> None:
     inner = InMemoryStore(ManualClock(5))
     inner.put("/w/t/a", b"x")
-    store = VirtualClockStore(inner, ManualClock(1_000))
-    store.set_created("file:///w/t/a", 42)
+    clock = ManualClock(42)
+    store = VirtualClockStore(inner, clock)
+    store.put("file:///w/t/a", b"x")
     assert store.head("/w/t/a").created_ms == 42
-    store.set_created("file:/w/t/a", 43)
+    clock.advance(1)
+    store.put("file:/w/t/a", b"x")
     assert store.head("/w/t/a").created_ms == 43
 
 

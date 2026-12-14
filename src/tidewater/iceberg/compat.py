@@ -25,13 +25,15 @@ import uuid
 import zlib
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final
 
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 from pyiceberg.avro.codecs import AvroCompressionCodec
+from pyiceberg.avro.decoder import new_decoder
 from pyiceberg.avro.file import AvroFile, AvroOutputFile
+from pyiceberg.avro.resolver import resolve_reader
 from pyiceberg.catalog.sql import SqlCatalog
 from pyiceberg.exceptions import TableAlreadyExistsError
 from pyiceberg.io import PY_IO_IMPL, OutputFile
@@ -97,8 +99,12 @@ _RECORD_VERSION: TableVersion = 3
 _REFERENCED_DATA_FILE_ID = 143
 _DV_MAGIC = bytes([0xD1, 0xD3, 0x39, 0x64])
 _STALE_SEQUENCE_MARKER = "older than last sequence number"
-_ENTRY_READ_TYPES: dict[int, Callable[..., Any]] = {-1: ManifestEntry, 2: DataFile}
-_ENTRY_READ_ENUMS: dict[int, Callable[..., Any]] = {0: ManifestEntryStatus, 101: FileFormat, 134: DataFileContent}
+_ENTRY_READ_TYPES: Final[dict[int, Callable[..., Any]]] = {-1: ManifestEntry, 2: DataFile}
+_ENTRY_READ_ENUMS: Final[dict[int, Callable[..., Any]]] = {
+    0: ManifestEntryStatus,
+    101: FileFormat,
+    134: DataFileContent,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,9 +124,13 @@ def _slot(name: str) -> int:
     raise EnvironmentProblemError(f"PyIceberg data file layout has no field {name!r}")
 
 
-def _optional_slot(data_file: DataFile, name: str) -> Any:
-    position = _slot(name)
+def _optional_slot(data_file: DataFile, position: int) -> Any:
     return data_file[position] if position < len(data_file) else None
+
+
+_REFERENCED_DATA_FILE_SLOT: Final = _slot("referenced_data_file")
+_CONTENT_OFFSET_SLOT: Final = _slot("content_offset")
+_CONTENT_SIZE_SLOT: Final = _slot("content_size_in_bytes")
 
 
 def partition_record(values: Sequence[Any]) -> Record:
@@ -128,7 +138,7 @@ def partition_record(values: Sequence[Any]) -> Record:
 
 
 def partition_tuple(record: Record) -> tuple[Any, ...]:
-    return tuple(record[position] for position in range(len(record)))
+    return tuple(map(record.__getitem__, range(len(record))))
 
 
 def partition_path(spec: PartitionSpec, schema: Schema, record: Record) -> str:
@@ -148,14 +158,26 @@ def content_of(data_file: DataFile) -> FileContent:
     return FileContent.POSITION_DELETES
 
 
+def _map_of[K, V](found: dict[K, V] | None) -> dict[K, V]:
+    """An absent map as an empty one. ``is None`` on purpose: a truth test would decode the map."""
+    return found if found is not None else {}
+
+
 def _metrics_of(data_file: DataFile) -> FileMetrics:
+    """The metrics of an entry, without decoding them.
+
+    PyIceberg hands each map out as a mapping that builds its dictionary on first use. The
+    maps are passed on as they are: a plan reads the metrics of no file, validation reads
+    the bounds of the few delete files a concurrent writer added, and a copy here was a
+    fifth of the planning time. A map compares equal to the ``dict`` with the same items.
+    """
     return FileMetrics(
-        column_sizes=dict(data_file.column_sizes or {}),
-        value_counts=dict(data_file.value_counts or {}),
-        null_value_counts=dict(data_file.null_value_counts or {}),
-        nan_value_counts=dict(data_file.nan_value_counts or {}),
-        lower_bounds=dict(data_file.lower_bounds or {}),
-        upper_bounds=dict(data_file.upper_bounds or {}),
+        column_sizes=_map_of(data_file.column_sizes),
+        value_counts=_map_of(data_file.value_counts),
+        null_value_counts=_map_of(data_file.null_value_counts),
+        nan_value_counts=_map_of(data_file.nan_value_counts),
+        lower_bounds=_map_of(data_file.lower_bounds),
+        upper_bounds=_map_of(data_file.upper_bounds),
         split_offsets=tuple(data_file.split_offsets) if data_file.split_offsets is not None else None,
         sort_order_id=data_file.sort_order_id,
     )
@@ -171,8 +193,15 @@ def spec_is_unpartitioned(spec: PartitionSpec) -> bool:
     return all(isinstance(partition_field.transform, VoidTransform) for partition_field in spec.fields)
 
 
-def file_ref_from_entry(entry: ManifestEntry, spec: PartitionSpec, schema: Schema) -> FileRef:
+type PartitionPathFn = Callable[[PartitionSpec, tuple[Any, ...], Record], str]
+"""Renders the display path of a partition tuple of a spec. A reader passes one that
+remembers its answers, because every file of a partition renders the same path."""
+
+
+def file_ref_from_entry(entry: ManifestEntry, spec: PartitionSpec, path_of: Schema | PartitionPathFn) -> FileRef:
     """Convert a manifest entry whose sequence numbers were already inherited.
+
+    ``path_of`` is the table schema, or a function that renders the partition path.
 
     An entry that still has no data sequence number could not inherit one (it was not added
     by its manifest, and the manifest is not from a v1 table). Reading that as 0 would make
@@ -183,28 +212,33 @@ def file_ref_from_entry(entry: ManifestEntry, spec: PartitionSpec, schema: Schem
         raise UntrustedMetadataError(
             f"manifest entry {data_file.file_path} has no data sequence number and cannot inherit one"
         )
+    partition = partition_tuple(data_file.partition)
+    if isinstance(path_of, Schema):
+        rendered = partition_path(spec, path_of, data_file.partition)
+    else:
+        rendered = path_of(spec, partition, data_file.partition)
     return FileRef(
         path=data_file.file_path,
         content=content_of(data_file),
         spec_id=data_file.spec_id,
-        partition=partition_tuple(data_file.partition),
-        partition_path=partition_path(spec, schema, data_file.partition),
+        partition=partition,
+        partition_path=rendered,
         record_count=data_file.record_count,
         size_bytes=data_file.file_size_in_bytes,
         data_sequence_number=entry.sequence_number,
         file_sequence_number=entry.file_sequence_number,
         added_snapshot_id=entry.snapshot_id,
         equality_ids=tuple(data_file.equality_ids or ()),
-        referenced_data_file=_optional_slot(data_file, "referenced_data_file"),
-        content_offset=_optional_slot(data_file, "content_offset"),
-        content_size_bytes=_optional_slot(data_file, "content_size_in_bytes"),
+        referenced_data_file=_optional_slot(data_file, _REFERENCED_DATA_FILE_SLOT),
+        content_offset=_optional_slot(data_file, _CONTENT_OFFSET_SLOT),
+        content_size_bytes=_optional_slot(data_file, _CONTENT_SIZE_SLOT),
         file_format=str(data_file.file_format.value),
         metrics=_metrics_of(data_file),
         unpartitioned_spec=spec_is_unpartitioned(spec),
     )
 
 
-_WRITABLE_CONTENT = {
+_WRITABLE_CONTENT: Mapping[FileContent, DataFileContent] = {
     FileContent.DATA: DataFileContent.DATA,
     FileContent.POSITION_DELETES: DataFileContent.POSITION_DELETES,
     FileContent.EQUALITY_DELETES: DataFileContent.EQUALITY_DELETES,
@@ -382,14 +416,56 @@ def _inherit(entry: ManifestEntry, manifest: ManifestFile) -> ManifestEntry:
     return entry
 
 
-def parse_manifest(manifest: ManifestFile, data: bytes, max_entries: int | None = None) -> list[ManifestEntry]:
-    """Parse manifest bytes into entries of every status, with inherited fields filled in."""
-    with AvroFile[ManifestEntry](
-        BytesInputFile(manifest.manifest_path, data),
-        MANIFEST_ENTRY_SCHEMAS[_RECORD_VERSION],
-        read_types=_ENTRY_READ_TYPES,
-        read_enums=_ENTRY_READ_ENUMS,
-    ) as reader:
+_AVRO_SCHEMA_KEY = "avro.schema"
+
+type EntryReaders = dict[str, tuple[Schema, Any]]
+"""Resolved manifest entry readers by the writer schema text of an Avro header. One
+``MetadataReader`` owns one, so the manifests it reads share the readers."""
+
+
+class _ManifestAvroFile(AvroFile[ManifestEntry]):
+    """An ``AvroFile`` of manifest entries that resolves its reader once per writer schema.
+
+    ``AvroFile.__enter__`` converts the writer schema of the header and resolves a reader
+    against the entry schema for every file. The manifests of a table are written with a
+    handful of schemas, and a resolved reader keeps no state of the file it read, so the
+    result is kept in ``readers`` by the schema text.
+    """
+
+    __slots__ = ("readers",)
+
+    def __init__(self, input_file: BytesInputFile, readers: EntryReaders) -> None:
+        super().__init__(
+            input_file,
+            MANIFEST_ENTRY_SCHEMAS[_RECORD_VERSION],
+            read_types=_ENTRY_READ_TYPES,
+            read_enums=_ENTRY_READ_ENUMS,
+        )
+        self.readers = readers
+
+    def __enter__(self) -> _ManifestAvroFile:
+        with self.input_file.open() as stream:
+            self.decoder = new_decoder(stream.read())
+        self.header = self._read_header()
+        text = self.header.meta.get(_AVRO_SCHEMA_KEY, "")
+        known = self.readers.get(text)
+        if known is None:
+            schema = self.header.get_schema()
+            known = (schema, resolve_reader(schema, self.read_schema or schema, self.read_types, self.read_enums))
+            self.readers[text] = known
+        self.schema, self.reader = known
+        return self
+
+
+def parse_manifest(
+    manifest: ManifestFile, data: bytes, max_entries: int | None = None, readers: EntryReaders | None = None
+) -> list[ManifestEntry]:
+    """Parse manifest bytes into entries of every status, with inherited fields filled in.
+
+    ``readers`` is shared by a caller that parses many manifests of one table.
+    """
+    source = BytesInputFile(manifest.manifest_path, data)
+    with _ManifestAvroFile(source, readers if readers is not None else {}) as reader:
         entries = counted(reader, max_entries, f"manifest {manifest.manifest_path}")
     return [_inherit(entry, manifest) for entry in entries]
 
@@ -405,29 +481,31 @@ def is_added(entry: ManifestEntry) -> bool:
 # --- snapshots and metadata --------------------------------------------------------------
 
 
+@dataclass(frozen=True, slots=True)
+class SnapshotIdentity:
+    """Where a new snapshot sits in the table: its id, parent, sequence number and schema."""
+
+    snapshot_id: int
+    parent_snapshot_id: int | None
+    sequence_number: int
+    schema_id: int | None
+
+
 def new_snapshot(
-    *,
-    snapshot_id: int,
-    parent_snapshot_id: int | None,
-    sequence_number: int,
-    timestamp_ms: int,
-    manifest_list: str,
-    operation: str,
-    summary: Mapping[str, str],
-    schema_id: int | None,
+    identity: SnapshotIdentity, *, timestamp_ms: int, manifest_list: str, operation: str, summary: Mapping[str, str]
 ) -> Snapshot:
     try:
         parsed = Operation(operation)
     except ValueError as err:
         raise UsageError(f"unknown snapshot operation: {operation!r}") from err
     fields: dict[str, Any] = {
-        "snapshot-id": snapshot_id,
-        "parent-snapshot-id": parent_snapshot_id,
-        "sequence-number": sequence_number,
+        "snapshot-id": identity.snapshot_id,
+        "parent-snapshot-id": identity.parent_snapshot_id,
+        "sequence-number": identity.sequence_number,
         "timestamp-ms": timestamp_ms,
         "manifest-list": manifest_list,
         "summary": Summary(parsed, **dict(summary)),
-        "schema-id": schema_id,
+        "schema-id": identity.schema_id,
     }
     return Snapshot(**fields)
 
@@ -706,6 +784,21 @@ def _probe_delete_manifest() -> str:
     return "delete manifest written and read back with referenced_data_file"
 
 
+def _probe_shared_entry_reader() -> str:
+    store = InMemoryStore()
+    first = _probe_write_manifest(store, "s1.avro", MANIFEST_CONTENT_DATA, 4)
+    second = _probe_write_manifest(store, "s2.avro", MANIFEST_CONTENT_DELETES, None)
+    readers: EntryReaders = {}
+    for manifest in (first, second, first):
+        data = store.get(manifest.manifest_path)
+        shared = [repr(entry) for entry in parse_manifest(manifest, data, readers=readers)]
+        if shared != [repr(entry) for entry in parse_manifest(manifest, data)]:
+            raise EnvironmentProblemError("a shared Avro reader decoded a manifest differently from a fresh one")
+    if not 1 <= len(readers) <= 2:
+        raise EnvironmentProblemError("the Avro readers were not kept by writer schema")
+    return f"three manifests decoded with {len(readers)} resolved reader(s), same entries as with fresh readers"
+
+
 def _probe_explicit_sequence() -> str:
     store = InMemoryStore()
     explicit = _probe_write_manifest(store, "e.avro", MANIFEST_CONTENT_DATA, 4)
@@ -747,28 +840,22 @@ def _probe_metadata() -> TableMetadata:
 def _probe_snapshot() -> str:
     metadata = _probe_metadata()
     snapshot = new_snapshot(
-        snapshot_id=7,
-        parent_snapshot_id=None,
-        sequence_number=next_sequence_number(metadata),
+        SnapshotIdentity(7, None, next_sequence_number(metadata), 0),
         timestamp_ms=1,
         manifest_list=f"{_PROBE_ROOT}/metadata/snap.avro",
         operation="append",
         summary={"tidewater.attempt-id": "probe"},
-        schema_id=0,
     )
     updated = update_table_metadata(metadata, (AddSnapshotUpdate(snapshot=snapshot),))
     found = updated.snapshot_by_id(7)
     if found is None or summary_properties(found).get("tidewater.attempt-id") != "probe":
         raise EnvironmentProblemError("snapshot summary property did not survive a metadata update")
     stale = new_snapshot(
-        snapshot_id=8,
-        parent_snapshot_id=7,
-        sequence_number=1,
+        SnapshotIdentity(8, 7, 1, 0),
         timestamp_ms=2,
         manifest_list=f"{_PROBE_ROOT}/metadata/snap2.avro",
         operation="append",
         summary={},
-        schema_id=0,
     )
     try:
         update_table_metadata(updated, (AddSnapshotUpdate(snapshot=stale),))
@@ -850,6 +937,7 @@ def _probe_parquet_metrics() -> str:
 _PROBES: tuple[tuple[str, Callable[[], str]], ...] = (
     ("delete-manifest-writer", _probe_delete_manifest),
     ("explicit-sequence-number", _probe_explicit_sequence),
+    ("shared-manifest-entry-reader", _probe_shared_entry_reader),
     ("manifest-list-writer", _probe_manifest_list),
     ("snapshot-construction", _probe_snapshot),
     ("store-backed-catalog", _probe_catalog),

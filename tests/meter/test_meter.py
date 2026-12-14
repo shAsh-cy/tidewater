@@ -69,20 +69,6 @@ def test_unscoped_requests_are_labelled() -> None:
     assert (event.operation, event.stage) == (UNSCOPED_OPERATION, Stage.OTHER)
 
 
-def test_totals() -> None:
-    meter = filled()
-    by_operation = meter.totals_by_operation()
-    assert (by_operation["compact"].count, by_operation["compact"].nbytes, by_operation["compact"].latency_ns) == (
-        5,
-        210,
-        17,
-    )
-    assert by_operation["orphans"].count == 2
-    assert {k: v.count for k, v in meter.totals_by_stage().items()} == {"read": 2, "write": 3, "list": 1, "delete": 1}
-    assert meter.totals_by_store_op()["get"].nbytes == 100
-    assert len(meter.totals_by_store_op()) == 7
-
-
 def test_requests_under_a_price_table() -> None:
     meter = filled()
     r2 = load_price_table("r2")
@@ -132,7 +118,7 @@ def test_scopes_are_per_thread_and_recording_is_thread_safe() -> None:
         thread.start()
     for thread in threads:
         thread.join()
-    assert {k: v.count for k, v in meter.totals_by_operation().items()} == {f"t{i}": 500 for i in range(4)}
+    assert {f"t{i}": len(meter.events(operation=f"t{i}")) for i in range(4)} == {f"t{i}": 500 for i in range(4)}
     assert sorted(e.seq for e in meter.events()) == list(range(2000))
 
 
@@ -178,3 +164,11 @@ def test_export_cap_too_small_for_header() -> None:
         filled().export_jsonl_gz(10)
     with pytest.raises(UsageError, match="too small"):
         RequestMeter().export_jsonl_gz(10)
+
+
+def test_requests_round_trip_through_a_dict() -> None:
+    requests = Requests(class_a=4, class_b=2, free_ops=1, bytes_read=400, bytes_written=110)
+    assert Requests.from_dict(requests.to_dict()) == requests
+    assert Requests.from_dict({**requests.to_dict(), "class_a": "7"}).class_a == 7
+    with pytest.raises(KeyError):
+        Requests.from_dict({"class_a": 1})

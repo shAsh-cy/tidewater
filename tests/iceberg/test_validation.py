@@ -7,7 +7,7 @@ from tidewater.core.errors import ValidationConflictError
 from tidewater.core.fakes import InMemoryStore
 from tidewater.core.types import FileContent, FileRef, RewriteValidation, SnapshotChange
 from tidewater.iceberg.datafile import write_position_delete_file
-from tidewater.iceberg.metadata import SnapshotDelta
+from tidewater.iceberg.metadata import MetadataReader, SnapshotDelta
 from tidewater.iceberg.validation import (
     bounds_may_include,
     check_assumed_gone,
@@ -108,10 +108,10 @@ def test_check_rewrite_passes_for_appends_and_equality_deletes(env: Env) -> None
     env.delete_keys(identifier, [1], day_target(DAY1))
     state = env.state(identifier)
     validation = RewriteValidation(start, frozenset({first.path}))
-    check_rewrite(state, env.store, validation, state.metadata.current_snapshot_id)
-    check_rewrite(state, env.store, validation, start)
+    check_rewrite(MetadataReader(state.metadata, env.store), validation, state.metadata.current_snapshot_id)
+    check_rewrite(MetadataReader(state.metadata, env.store), validation, start)
     with pytest.raises(ValidationConflictError, match="no snapshot"):
-        check_rewrite(state, env.store, validation, None)
+        check_rewrite(MetadataReader(state.metadata, env.store), validation, None)
 
 
 def test_check_rewrite_reports_the_first_conflicting_snapshot(env: Env) -> None:
@@ -125,10 +125,12 @@ def test_check_rewrite_reports_the_first_conflicting_snapshot(env: Env) -> None:
     state = env.state(identifier)
     validation = RewriteValidation(start, frozenset({first.path}))
     with pytest.raises(ValidationConflictError) as raised:
-        check_rewrite(state, env.store, validation, removal.snapshot_id)
+        check_rewrite(MetadataReader(state.metadata, env.store), validation, removal.snapshot_id)
     assert raised.value.conflicting_snapshot_id == delete_snapshot
     with pytest.raises(ValidationConflictError) as raised:
-        check_rewrite(state, env.store, replace(validation, check_new_deletes=False), removal.snapshot_id)
+        check_rewrite(
+            MetadataReader(state.metadata, env.store), replace(validation, check_new_deletes=False), removal.snapshot_id
+        )
     assert raised.value.conflicting_snapshot_id == removal.snapshot_id
 
 

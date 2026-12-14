@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import shutil
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pytest
@@ -14,12 +14,23 @@ from pyiceberg.table.update import (
     TableUpdate,
 )
 
-from tests.iceberg.support import DAY1, DAY2, Env, arrow_rows, day_target, duckdb_scan, keys_of, rows_on
+from tests.iceberg.support import (
+    DAY1,
+    DAY2,
+    Env,
+    Script,
+    ScriptedCatalog,
+    arrow_rows,
+    day_target,
+    duckdb_scan,
+    keys_of,
+    read_view,
+    rows_on,
+)
 from tests.iceberg.v3_support import empty_v3_state
 from tests.store.recording import ScriptedFaults
 from tidewater.core.errors import (
     AmbiguousCommitError,
-    CommitConflictError,
     PathSafetyError,
     RefusedError,
     RetriesExhaustedError,
@@ -28,7 +39,7 @@ from tidewater.core.errors import (
     ValidationConflictError,
 )
 from tidewater.core.fakes import SeededIds
-from tidewater.core.protocols import Catalog, Stage, StoreOp, TableState
+from tidewater.core.protocols import Stage, StoreOp, TableState
 from tidewater.core.types import CommitResult, FileContent, FileRef, RewriteValidation, SnapshotChange
 from tidewater.iceberg import compat
 from tidewater.iceberg.committer import (
@@ -41,8 +52,8 @@ from tidewater.iceberg.committer import (
 )
 from tidewater.iceberg.datafile import UNPARTITIONED, PartitionTarget, write_data_file
 from tidewater.iceberg.delete_index import DeleteIndex
-from tidewater.iceberg.metadata import MetadataReader
-from tidewater.iceberg.scan import read_data_file, read_view
+from tidewater.iceberg.metadata import MetadataReader, load_located_view
+from tidewater.iceberg.scan import read_data_file
 from tidewater.iceberg.snapshot_build import (
     WrittenTally,
     entry_sequence_number,
@@ -52,72 +63,8 @@ from tidewater.iceberg.snapshot_build import (
 )
 from tidewater.store.decorators import FaultyStore
 
-Action = str | Callable[[], None]
 
-
-@dataclass
-class ScriptedCatalog:
-    """Wraps a Catalog and plays one scripted action per commit call.
-
-    Actions: a callable runs first (a concurrent writer), then the commit goes through;
-    ``"conflict"`` rejects; ``"ambiguous-landed"`` commits and then reports an unknown
-    outcome; ``"ambiguous-lost"`` reports an unknown outcome without committing;
-    ``"ambiguous-late"`` does the same but applies the commit just before the load after next;
-    ``"ambiguous-held"`` reports an unknown outcome and keeps the request in flight until
-    ``deliver`` applies it.
-    """
-
-    inner: Catalog
-    script: list[Action] = field(default_factory=list)
-    load_faults: list[Exception | None] = field(default_factory=list)
-    commit_calls: int = 0
-    load_calls: int = 0
-    _late: list[tuple[int, Callable[[], object]]] = field(default_factory=list)
-    _held: list[Callable[[], object]] = field(default_factory=list)
-
-    def deliver(self) -> None:
-        """The catalog now applies the request it was holding."""
-        self._held.pop(0)()
-
-    def load(self, identifier: str) -> TableState:
-        self.load_calls += 1
-        if self.load_faults:
-            fault = self.load_faults.pop(0)
-            if fault is not None:
-                raise fault
-        for entry in list(self._late):
-            if self.load_calls >= entry[0]:
-                self._late.remove(entry)
-                entry[1]()
-        return self.inner.load(identifier)
-
-    def commit(
-        self, identifier: str, requirements: Sequence[TableRequirement], updates: Sequence[TableUpdate]
-    ) -> TableState:
-        self.commit_calls += 1
-        action = self.script.pop(0) if self.script else "pass"
-        if callable(action):
-            action()
-        elif action == "conflict":
-            raise CommitConflictError("scripted conflict")
-        elif action == "ambiguous-landed":
-            self.inner.commit(identifier, requirements, updates)
-            raise AmbiguousCommitError("scripted timeout after the commit landed")
-        elif action == "ambiguous-lost":
-            raise AmbiguousCommitError("scripted timeout, commit lost")
-        elif action == "ambiguous-late":
-            self._late.append((self.load_calls + 2, lambda: self.inner.commit(identifier, requirements, updates)))
-            raise AmbiguousCommitError("scripted timeout, commit lands later")
-        elif action == "ambiguous-held":
-            self._held.append(lambda: self.inner.commit(identifier, requirements, updates))
-            raise AmbiguousCommitError("scripted timeout, request still in flight")
-        return self.inner.commit(identifier, requirements, updates)
-
-    def table_locations(self) -> Mapping[str, str]:
-        return self.inner.table_locations()
-
-
-def scripted(env: Env, *script: Action, retry: RetryPolicy | None = None) -> tuple[ScriptedCatalog, Committer]:
+def scripted(env: Env, *script: Script, retry: RetryPolicy | None = None) -> tuple[ScriptedCatalog, Committer]:
     catalog = ScriptedCatalog(env.catalog, list(script))
     return catalog, env.new_committer(catalog, retry)
 
@@ -455,6 +402,28 @@ def test_validation_runs_again_on_the_retry(env: Env) -> None:
     assert catalog.commit_calls == 1
     assert len(metadata_files(env, identifier) - before) == 2
     assert all_readers(env, identifier) == [0, 1, 2, 3]
+
+
+def test_a_retry_keeps_an_equality_delete_that_landed_between_the_attempts(env: Env) -> None:
+    """An equality delete applies by sequence number, so it needs no conflict: the retry
+    commits, and the replacement file keeps the sequence number that leaves it under the
+    delete. A retry that built on the first attempt's view would bring the row back."""
+    identifier = env.create_table()
+    first = env.append(identifier, rows_on(DAY1, range(5)), day_target(DAY1))
+    change, replacement = rewrite_change(env, identifier, [first])
+
+    def concurrent_delete() -> None:
+        env.delete_keys(identifier, [3], day_target(DAY1))
+
+    catalog, committer = scripted(env, concurrent_delete)
+    result = committer.commit(identifier, change, run_id="r")
+
+    assert (result.attempts, catalog.commit_calls) == (2, 2)
+    view = env.view(identifier)
+    assert [file.path for file in view.data_files] == [replacement.path]
+    assert len(view.delete_files) == 1
+    assert view.data_files[0].data_sequence_number < view.delete_files[0].data_sequence_number
+    assert all_readers(env, identifier, equality_deletes=True) == [0, 1, 2, 4]
 
 
 def test_retry_rebuilds_manifests_on_the_new_head(env: Env) -> None:
@@ -1262,3 +1231,82 @@ def test_commit_metadata_error_after_an_ambiguous_attempt_is_ambiguous(env: Env)
 
     with pytest.raises(UsageError):
         env.committer.commit_metadata(identifier, failing)
+
+
+def located_of(env: Env, identifier: str) -> dict[str, str]:
+    """The manifest each live file's entry is in, as a plan reads it."""
+    state = env.state(identifier)
+    return dict(load_located_view(MetadataReader(state.metadata, env.store), identifier).manifest_of)
+
+
+def manifest_reads(env: Env) -> list[str]:
+    return [path for op, path, *_ in env.meter.records if op is StoreOp.GET and path.endswith("-m0.avro")]
+
+
+def test_a_located_removal_opens_only_the_manifest_it_names(env: Env) -> None:
+    identifier = env.create_table()
+    files = [env.append(identifier, rows_on(DAY1, range(n * 5, n * 5 + 5)), day_target(DAY1)) for n in range(4)]
+    located = located_of(env, identifier)
+    assert len(set(located.values())) == 4
+    change = SnapshotChange(operation="delete", remove=(files[2].path,))
+
+    committer = env.new_committer()
+    env.meter.records.clear()
+    committer.commit(identifier, change, run_id="r", located={files[2].path: located[files[2].path]})
+
+    assert manifest_reads(env) == [located[files[2].path]]
+    assert all_readers(env, identifier) == [*range(10), *range(15, 20)]
+    assert summary_of(env, identifier)["total-data-files"] == "3"
+
+
+def test_without_a_location_the_removal_searches_the_manifests_in_list_order(env: Env) -> None:
+    identifier = env.create_table()
+    files = [env.append(identifier, rows_on(DAY1, range(n * 5, n * 5 + 5)), day_target(DAY1)) for n in range(4)]
+    listed = [manifest.path for manifest in env.view(identifier).manifests]
+    target = located_of(env, identifier)[files[2].path]
+
+    committer = env.new_committer()
+    env.meter.records.clear()
+    committer.commit(identifier, SnapshotChange(operation="delete", remove=(files[2].path,)), run_id="r")
+
+    assert manifest_reads(env) == listed[: listed.index(target) + 1]
+    assert all_readers(env, identifier) == [*range(10), *range(15, 20)]
+
+
+def test_a_wrong_location_costs_a_search_and_still_removes_the_file(env: Env) -> None:
+    """The hint is advice. A file that is not where the hint says, or whose hint names a
+    manifest the head no longer lists, is found by the search."""
+    identifier = env.create_table()
+    files = [env.append(identifier, rows_on(DAY1, range(n * 5, n * 5 + 5)), day_target(DAY1)) for n in range(3)]
+    located = located_of(env, identifier)
+    wrong = {files[0].path: located[files[1].path], files[2].path: f"{env.location(identifier)}/metadata/gone-m0.avro"}
+    change = SnapshotChange(operation="delete", remove=(files[0].path, files[2].path))
+
+    env.new_committer().commit(identifier, change, run_id="r", located=wrong)
+
+    assert all_readers(env, identifier) == [5, 6, 7, 8, 9]
+    assert summary_of(env, identifier)["total-data-files"] == "1"
+
+
+def test_a_location_follows_the_manifest_an_earlier_commit_of_the_run_rewrote(env: Env) -> None:
+    identifier = env.create_table()
+    pair = [env.data_file(identifier, rows_on(DAY1, range(n * 5, n * 5 + 5)), day_target(DAY1)) for n in range(2)]
+    env.commit(identifier, SnapshotChange(operation="append", add=tuple(pair)))
+    for n in range(3):
+        env.append(identifier, rows_on(DAY2, [100 + n]), day_target(DAY2))
+    located = located_of(env, identifier)
+    shared = located[pair[0].path]
+    assert located[pair[1].path] == shared
+
+    committer = env.new_committer()
+    first = SnapshotChange(operation="delete", remove=(pair[0].path,))
+    committer.commit(identifier, first, run_id="r", located={pair[0].path: shared})
+    env.meter.records.clear()
+    second = SnapshotChange(operation="delete", remove=(pair[1].path,))
+    committer.commit(identifier, second, run_id="r", located={pair[1].path: shared})
+
+    # The plan's location is one commit old. The committer knows what it rewrote the
+    # manifest into, and opens that one manifest and no other.
+    assert len(manifest_reads(env)) <= 1
+    assert shared not in manifest_reads(env)
+    assert all_readers(env, identifier) == [100, 101, 102]

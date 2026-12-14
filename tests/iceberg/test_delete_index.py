@@ -154,6 +154,21 @@ def test_deletion_vector_applies_by_path_sequence_and_partition() -> None:
     assert DeleteIndex(view([target], [vector("dv", 3, target, P2)])).deletes_for(target) == ()
 
 
+@pytest.mark.parametrize("kind", ["scoped", "unscoped", "equality"])
+def test_a_delete_on_the_second_data_file_only_is_not_dangling(kind: str) -> None:
+    """Mutant B16: ``dangling`` must ask every live data file, not the first one."""
+    first, second = data("first", 5), data("second", 2)
+    delete = {
+        "scoped": position("scoped", 4, referenced=second),
+        "unscoped": position("unscoped", 4),
+        "equality": equality("eq", 4),
+    }[kind]
+    index = DeleteIndex(view([first, second], [delete]))
+    assert index.deletes_for(first) == ()
+    assert index.deletes_for(second) == (delete,)
+    assert index.dangling() == ()
+
+
 def test_deletion_vector_hides_position_delete_files_but_not_equality_deletes() -> None:
     target, neighbour = data("target", 2), data("neighbour", 2)
     dv = vector("dv", 5, target)

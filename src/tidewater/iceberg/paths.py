@@ -17,6 +17,8 @@ from tidewater.store.location import EQUAL_SCHEMES, parse_location
 __all__ = ["EQUAL_SCHEMES", "PathGuard", "is_inside", "nested_tables", "normalize_location", "unsafe_spelling"]
 
 _ENCODED_SEPARATOR = re.compile(r"%(2e|2f|5c)", re.IGNORECASE)
+_CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f]")
+_PLAIN_NAME = re.compile(r"[^\x00-\x1f\x7f%/]+")
 _RELATIVE_SEGMENTS = ("..", ".")
 
 
@@ -38,7 +40,7 @@ def unsafe_spelling(path: str) -> str | None:
     control character, or a percent-encoded dot, slash or backslash that a decoding gateway
     turns into a path separator or a ``..`` segment.
     """
-    if any(ord(character) < 32 or ord(character) == 127 for character in path):
+    if _CONTROL_CHARACTER.search(path) is not None:
         return "contains a control character"
     if _ENCODED_SEPARATOR.search(path) is not None:
         return "contains a percent-encoded dot or slash"
@@ -89,6 +91,24 @@ class PathGuard:
         if not is_inside(normalized, self._root):
             raise PathSafetyError(f"location {path!r} is outside the table location {self._root}")
         return normalized
+
+    def check_file(self, path: str, checked_directories: set[str]) -> None:
+        """``check`` for the many files of one table, most of which share a directory.
+
+        Everything ``check`` looks at is a property of the directory part of the location,
+        except the last segment. So once a file of a directory has passed, a second file of
+        the same directory passes when its name is plain: not empty, not ``.`` or ``..``,
+        and without a control character, a percent sign or a slash. Any other path gets the
+        full check. ``checked_directories`` is the caller's memory of directories that
+        passed; it belongs to one reader of one table.
+        """
+        directory, separator, name = path.rpartition("/")
+        plain = bool(separator) and name not in _RELATIVE_SEGMENTS and _PLAIN_NAME.fullmatch(name) is not None
+        if plain and directory in checked_directories:
+            return
+        self.check(path)
+        if plain:
+            checked_directories.add(directory)
 
 
 def nested_tables(

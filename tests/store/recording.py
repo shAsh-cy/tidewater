@@ -1,7 +1,8 @@
-"""Test doubles shared by the store and Iceberg tests."""
+"""Test doubles shared by the store, Iceberg and engine tests."""
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -36,6 +37,18 @@ class RecordingMeter:
 
     def count(self, op: StoreOp) -> int:
         return sum(1 for record in self.records if record[0] is op)
+
+    @property
+    def counts(self) -> dict[StoreOp, int]:
+        """Requests by kind. A kind that was never requested has no key."""
+        return dict(Counter(record[0] for record in self.records))
+
+    @property
+    def paths(self) -> list[tuple[StoreOp, str]]:
+        return [(record[0], record[1]) for record in self.records]
+
+    def reset(self) -> None:
+        self.records.clear()
 
 
 @dataclass

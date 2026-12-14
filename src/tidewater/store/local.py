@@ -31,11 +31,13 @@ def object_fs_path(path: str) -> str:
     """The filesystem path of one object, refused when the filesystem would open another name.
 
     ``pathlib`` and the kernel drop a trailing slash and ``.`` segments, so ``x.parquet/``
-    and ``./x.parquet`` would open ``x.parquet`` although the location strings differ. Such a
-    location is not an object of this store.
+    and ``./x.parquet`` would open ``x.parquet`` although the location strings differ, and
+    the kernel follows a ``..`` segment to the directory above. Such a location is not an
+    object of this store. A doubled slash is not refused: ``local_fs_path`` has already
+    reduced it, and both spellings are one location everywhere in Tidewater.
     """
     fs_path = local_fs_path(path)
-    if str(PurePosixPath(fs_path)) != fs_path:
+    if str(PurePosixPath(fs_path)) != fs_path or ".." in fs_path.split("/"):
         raise PermanentStoreError(f"not an object location (the filesystem would rewrite it): {path}")
     return fs_path
 

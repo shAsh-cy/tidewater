@@ -35,6 +35,7 @@ from tidewater.core.protocols import StoreOp
 from tidewater.meter.meter import Requests
 from tidewater.meter.prices import DEFAULT_CLASSES, BillingClass, PriceTable
 from tidewater.store.decorators import LIST_PAGE_SIZE
+from tidewater.store.fileio import DEFAULT_READ_AHEAD_BYTES
 
 _MIB = 1024 * 1024
 
@@ -46,7 +47,8 @@ class CostModel:
     Request coefficients:
 
     - ``read_ahead_bytes``: bytes one GET returns before the reader issues the next ranged
-      GET for the same object.
+      GET for the same object. It is the reader's own constant
+      (``store.fileio.DEFAULT_READ_AHEAD_BYTES``), so prediction and reader cannot drift.
     - ``requests_per_file_read``: Class B requests a reader issues per file scanned,
       independent of size (1.0 means one whole-object GET).
     - ``requests_per_file_write``: Class A requests to write one file that fits a single PUT.
@@ -56,7 +58,8 @@ class CostModel:
       ``LIST_PAGE_SIZE``, so prediction and measurement use one number).
     - ``metadata_object_bytes``: assumed size of one manifest or manifest list.
 
-    Query-time coefficients (``predict_query_ms``), calibrated later by the benchmarks;
+    Query-time coefficients, for ``files * per_file_open_ms + MiB scanned * per_mb_scan_ms``,
+    calibrated later by the benchmarks (``bench/calibrate.py``);
     ``fit_r2`` is 0.0 until a fit has been made:
 
     - ``per_file_open_ms``: fixed time to open one data file.
@@ -64,7 +67,7 @@ class CostModel:
     - ``avg_row_bytes``: average stored bytes per row, to convert rows to bytes.
     """
 
-    read_ahead_bytes: int = 32 * _MIB
+    read_ahead_bytes: int = DEFAULT_READ_AHEAD_BYTES
     requests_per_file_read: float = 1.0
     requests_per_file_write: float = 1.0
     single_put_limit_bytes: int = 64 * _MIB
@@ -173,11 +176,6 @@ def write_requests(files: int, nbytes: int, model: CostModel) -> tuple[int, int]
 def list_requests(objects: int, model: CostModel) -> int:
     """List requests to enumerate ``objects`` objects; an empty prefix still costs one."""
     return max(1, math.ceil(objects / model.list_page_size))
-
-
-def predict_query_ms(files: int, nbytes: int, model: CostModel) -> float:
-    """Query-time model: ``files * per_file_open_ms + MiB scanned * per_mb_scan_ms``."""
-    return files * model.per_file_open_ms + (nbytes / _MIB) * model.per_mb_scan_ms
 
 
 def _estimate(

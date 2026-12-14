@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
@@ -23,7 +24,14 @@ from tidewater.engine.cost import OrphanShape
 from tidewater.engine.deleter import Deleter, DeleteReport
 from tidewater.engine.outcomes import failed_outcome
 from tidewater.engine.planfile import actions_for
-from tidewater.engine.proof import Reach, normalized_or_none, older_than_grace, shared_location_problem
+from tidewater.engine.proof import (
+    REASON_SHARED_LOCATION,
+    Claim,
+    Reach,
+    normalized_or_none,
+    older_than_grace,
+    shared_location_problem,
+)
 from tidewater.engine.run import DONE, Step
 from tidewater.iceberg.paths import PathGuard, normalize_location
 from tidewater.iceberg.reachability import ReachableSet, reachable
@@ -52,6 +60,7 @@ class Scan:
     manifests_read: int = 0
     abort_reason: str | None = None
     manifest_lists_read: int = 0
+    proof_follows: bool = False
 
 
 def list_storage(ctx: EngineContext, identifier: str) -> Listing:
@@ -124,44 +133,67 @@ def over_fraction(candidates: int, listed: int, max_fraction: float) -> bool:
     return candidates > max_fraction * listed
 
 
-def safety_problem(
-    ctx: EngineContext, listing: Listing, state: TableState, reachable_set: ReachableSet, candidates: int
+def table_problem(
+    listing: Listing, state: TableState, reachable_set: ReachableSet, candidates: int, limit: float
 ) -> str | None:
-    """Step 4: the first failed safety check, or None."""
-    problem = listing_problem(listing)
-    if problem is not None:
-        return problem
-    shared = shared_location_problem(ctx, state)
-    if shared is not None:
-        return shared
+    """A failed safety check that needs nothing but the listing and the table itself, or None."""
     empty = empty_categories(state, reachable_set)
     if empty:
         return f"the reachable set has no {' and no '.join(empty)}, which this table must have"
-    if over_fraction(candidates, len(listing.objects), ctx.config.max_delete_fraction):
+    if over_fraction(candidates, len(listing.objects), limit):
         return (
-            f"{candidates} of {len(listing.objects)} listed files would be deleted, "
-            f"more than the limit of {ctx.config.max_delete_fraction:.0%}"
+            f"{candidates} of {len(listing.objects)} listed files would be deleted, more than the limit of {limit:.0%}"
         )
     return None
 
 
-def scan(ctx: EngineContext, identifier: str, listing: Listing, reachable_fn: ReachableFn = reachable) -> Scan:
-    """Steps 2 to 4 for a finished listing."""
+def safety_problem(ctx: EngineContext, found: Scan, listing: Listing, reachable_set: ReachableSet) -> str | None:
+    """Step 4: the first failed safety check, or None.
+
+    The order is: an incomplete listing, a table location shared with another table, an
+    empty reference category, too large a fraction. The shared location costs a pass over
+    the whole catalog and the deletion proof makes the same pass for every delete, so a
+    scan whose candidates go on to the proof (``found.proof_follows``) leaves it to the
+    proof, unless the scan stops here anyway (docs/adr/0103).
+    """
+    problem = listing_problem(listing)
+    if problem is not None:
+        return problem
+    limit = ctx.config.max_delete_fraction
+    later = table_problem(listing, found.state, reachable_set, len(found.candidates), limit)
+    if later is not None or not found.candidates or not found.proof_follows:
+        return shared_location_problem(ctx, found.state) or later
+    return None
+
+
+def scan(
+    ctx: EngineContext,
+    identifier: str,
+    listing: Listing,
+    reachable_fn: ReachableFn = reachable,
+    *,
+    proof_follows: bool = False,
+) -> Scan:
+    """Steps 2 to 4 for a finished listing.
+
+    ``proof_follows`` says the caller hands every candidate to the deletion proof, as the
+    operation does and the dry run does not.
+    """
     state = metadata_for_reachability(ctx, identifier, listing.before)
     reachable_set = reachable_fn(state, ctx.store)
     reach = Reach(state.metadata_location, reachable_set.all_paths())
     guard = PathGuard(state.metadata.location)
     candidates = find_candidates(listing.objects, reach, guard, ctx.clock.now_ms(), ctx.config.grace_ms)
-    problem = safety_problem(ctx, listing, state, reachable_set, len(candidates))
-    return Scan(
+    found = Scan(
         state,
         reach,
         len(listing.objects),
         candidates,
         manifests_read=len(reachable_set.manifests),
-        abort_reason=problem,
         manifest_lists_read=len(reachable_set.manifest_lists),
+        proof_follows=proof_follows,
     )
+    return dataclasses.replace(found, abort_reason=safety_problem(ctx, found, listing, reachable_set))
 
 
 def plan_actions(ctx: EngineContext, identifier: str) -> list[Action]:
@@ -232,12 +264,19 @@ class OrphanOperation:
     def _plan(self) -> Sequence[Step]:
         if self._listing is None:
             return DONE
-        result = scan(self._ctx, self._identifier, self._listing, self._reachable_fn)
+        result = scan(self._ctx, self._identifier, self._listing, self._reachable_fn, proof_follows=True)
         if result.abort_reason is not None:
             raise SafetyAbortError(result.abort_reason)
         self._scan = result
         self._candidates = self._narrowed(result.candidates)
-        return [(Phase.CLEANUP, self._cleanup)] if self._candidates else DONE
+        if self._candidates:
+            return [(Phase.CLEANUP, self._cleanup)]
+        if result.candidates:
+            # The plan file left nothing to delete, so no proof will make the check the scan left to it.
+            problem = shared_location_problem(self._ctx, result.state)
+            if problem is not None:
+                raise SafetyAbortError(problem)
+        return DONE
 
     def _planned_paths(self) -> frozenset[str] | None:
         if self._planned is None:
@@ -257,13 +296,14 @@ class OrphanOperation:
             return DONE
         planned = self._planned_paths()
         paths = [info.path for info in self._candidates]
-        self._report = Deleter(self._ctx, self._identifier, self._run_id).delete(
-            paths,
-            authorized=planned if planned is not None else paths,
-            why="orphan",
-            grace_ms=self._ctx.config.grace_ms,
-            hint=self._scan.reach,
-        )
+        authorized = planned if planned is not None else paths
+        claim = Claim(paths, authorized, grace_ms=self._ctx.config.grace_ms, hint=self._scan.reach)
+        self._report = Deleter(self._ctx, self._identifier, self._run_id).delete(claim, why="orphan")
+        shared = [item.reason for item in self._report.rejected if item.reason.startswith(REASON_SHARED_LOCATION)]
+        if shared:
+            # The check the scan left to the proof failed: the same abort the scan would have made.
+            self._candidates = ()
+            raise SafetyAbortError(shared[0])
         return DONE
 
     def outcome(self) -> Outcome:

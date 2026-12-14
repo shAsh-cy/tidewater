@@ -65,19 +65,11 @@ def operation_entry(  # noqa: PLR0913 - one argument per field of the published 
     }
 
 
-def _requests(raw: Mapping[str, Any]) -> Requests:
-    return Requests(
-        class_a=int(raw["class_a"]),
-        class_b=int(raw["class_b"]),
-        free_ops=int(raw["free_ops"]),
-        bytes_read=int(raw["bytes_read"]),
-        bytes_written=int(raw["bytes_written"]),
-    )
-
-
 def prediction_errors(operations: Sequence[Mapping[str, Any]]) -> dict[str, float]:
     """Median absolute percent error per field over the operations where it is defined."""
-    errors = [prediction_error(_requests(op["predicted"]), _requests(op["measured"])) for op in operations]
+    errors = [
+        prediction_error(Requests.from_dict(op["predicted"]), Requests.from_dict(op["measured"])) for op in operations
+    ]
     found: dict[str, float] = {}
     for name in ERROR_FIELDS:
         middle = median_abs([error[name] for error in errors])

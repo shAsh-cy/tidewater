@@ -19,7 +19,6 @@ from tidewater.meter.cost import (
     predict_dangling,
     predict_expire,
     predict_orphans,
-    predict_query_ms,
     prediction_error,
     read_requests,
     write_requests,
@@ -74,10 +73,6 @@ def test_write_requests() -> None:
 
 def test_list_requests() -> None:
     assert [list_requests(n, MODEL) for n in (0, 1, 1000, 1001, 2500)] == [1, 1, 1, 2, 3]
-
-
-def test_query_time_model() -> None:
-    assert predict_query_ms(10, 4 * MIB, MODEL) == pytest.approx(10 * 5.0 + 4 * 2.0)
 
 
 def test_predict_compaction_terms_and_classes() -> None:

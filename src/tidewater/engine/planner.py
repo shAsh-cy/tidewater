@@ -20,7 +20,7 @@ from tidewater.engine import dangling, expiry, orphans
 from tidewater.engine.config import MIB, EngineConfig
 from tidewater.engine.context import EngineContext
 from tidewater.engine.cost import CompactionShape
-from tidewater.engine.planfile import OP_ORDER, assemble_plan
+from tidewater.engine.planfile import assemble_plan
 from tidewater.iceberg.committer import refuse_unsupported_format
 from tidewater.iceberg.delete_index import DeleteIndex
 from tidewater.iceberg.metadata import load_view
@@ -163,26 +163,35 @@ def compaction_actions(ctx: EngineContext, view: TableView, partitions: Sequence
     return actions
 
 
-def _actions(
-    ctx: EngineContext, state: TableState, view: TableView, op: OpKind, partitions: Sequence[str] | None
+_VIEW_OPS = (OpKind.COMPACT, OpKind.DANGLING)
+"""The operations planned from the live files of the head. Expiry and orphan cleanup walk
+snapshots instead and never look at that view."""
+
+
+def _view_actions(
+    ctx: EngineContext, state: TableState, ops: Sequence[OpKind], partitions: Sequence[str] | None
 ) -> list[Action]:
-    if op is OpKind.EXPIRE:
-        return expiry.plan_actions(ctx, state)
-    if op is OpKind.ORPHANS:
-        return orphans.plan_actions(ctx, state.identifier)
+    """Compaction and dangling-delete actions. The head view is loaded once, and only for them."""
+    wanted = [op for op in _VIEW_OPS if op in ops]
+    if not wanted:
+        return []
     refuse_unsupported_format(state)
-    if op is OpKind.DANGLING:
-        return dangling.plan_actions(ctx, view)
-    return compaction_actions(ctx, view, partitions)
+    view = load_view(state, ctx.store)
+    actions: list[Action] = []
+    for op in wanted:
+        actions.extend(
+            dangling.plan_actions(ctx, view) if op is OpKind.DANGLING else compaction_actions(ctx, view, partitions)
+        )
+    return actions
 
 
 def plan(ctx: EngineContext, identifier: str, ops: Sequence[OpKind], partitions: Sequence[str] | None = None) -> Plan:
     """Plan ``ops`` for the table as it is now. ``partitions`` narrows compaction."""
     with ctx.meter.scope("plan", Stage.PLAN):
         state = ctx.catalog.load(identifier)
-        view = load_view(state, ctx.store)
-        actions: list[Action] = []
-        for op in OP_ORDER:
-            if op in ops:
-                actions.extend(_actions(ctx, state, view, op, partitions))
+        actions = _view_actions(ctx, state, ops, partitions)
+        if OpKind.EXPIRE in ops:
+            actions.extend(expiry.plan_actions(ctx, state))
+        if OpKind.ORPHANS in ops:
+            actions.extend(orphans.plan_actions(ctx, state.identifier))
         return assemble_plan(ctx, state, actions)

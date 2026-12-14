@@ -25,8 +25,8 @@ from tidewater.core.fakes import InMemoryStore
 from tidewater.core.outcome import OutcomeKind
 from tidewater.core.protocols import StoreOp
 from tidewater.core.types import FileContent, FileRef, OpKind, Phase, SnapshotChange
-from tidewater.engine.compaction import assumed_gone, output_partition, replacement_sequence_number
-from tidewater.engine.rolling import RollingWriter, should_roll
+from tidewater.engine.compaction import LiveFiles, assumed_gone, output_partition, replacement_sequence_number
+from tidewater.engine.rolling import RollingWriter, RollTarget, should_roll
 from tidewater.iceberg import compat
 from tidewater.iceberg.datafile import UNPARTITIONED, PartitionTarget
 from tidewater.iceberg.delete_index import DeleteIndex
@@ -348,6 +348,25 @@ def test_a_conflict_is_retried_and_then_commits(env: Env) -> None:
     env.check_readers(identifier, keys)
 
 
+def test_a_retry_after_a_conflict_validates_against_the_writer_that_won(env: Env) -> None:
+    """Mutant B11: the first attempt loses to a writer that deletes a row of a file in the
+    group. The retry must validate again and stop, or the row comes back."""
+    identifier, keys = fragmented(env, days=(DAY1,))
+    victim = env.view(identifier).data_files[1]
+
+    def concurrent_delete() -> None:
+        env.delete_positions(identifier, victim, [0])
+
+    catalog = ScriptedCatalog(env.catalog, [concurrent_delete])
+    outcome = env.run(identifier, OpKind.COMPACT, env.ctx(catalog=catalog))
+
+    assert outcome.kind is OutcomeKind.VALIDATION
+    assert [group.kind for group in outcome.groups] == [OutcomeKind.VALIDATION]
+    assert catalog.commit_calls == 1
+    assert len(env.view(identifier).data_files) == 4
+    env.check_readers(identifier, [key for key in keys if key != 5])
+
+
 def test_an_ambiguous_commit_that_landed_is_a_success_and_deletes_nothing(env: Env) -> None:
     identifier, keys = fragmented(env, days=(DAY1,))
     catalog = ScriptedCatalog(env.catalog, ["ambiguous-landed"])
@@ -527,15 +546,8 @@ def test_output_files_roll_over_at_the_target_size(env: Env) -> None:
 def test_rolling_writer_stores_the_last_partial_file() -> None:
     store = InMemoryStore()
     names = iter(f"mem://t/data/out-{n}.parquet" for n in range(100))
-    writer = RollingWriter(
-        store,
-        SCHEMA,
-        UNPARTITIONED,
-        lambda: next(names),
-        target_bytes=1 << 30,
-        data_sequence_number=4,
-        properties={},
-    )
+    target = RollTarget(UNPARTITIONED, target_bytes=1 << 30, data_sequence_number=4, properties={})
+    writer = RollingWriter(store, SCHEMA, target, lambda: next(names))
     table = arrow_rows(rows_on(DAY1, range(10)))
     for batch in table.cast(compat.arrow_schema(SCHEMA)).to_batches(max_chunksize=3):
         writer.write(batch)
@@ -549,9 +561,8 @@ def test_rolling_writer_stores_the_last_partial_file() -> None:
 
 def test_rolling_writer_skips_empty_batches_and_writes_nothing_for_no_rows() -> None:
     store = InMemoryStore()
-    writer = RollingWriter(
-        store, SCHEMA, UNPARTITIONED, lambda: "mem://t/x", target_bytes=10, data_sequence_number=1, properties={}
-    )
+    target = RollTarget(UNPARTITIONED, target_bytes=10, data_sequence_number=1, properties={})
+    writer = RollingWriter(store, SCHEMA, target, lambda: "mem://t/x")
     empty = arrow_rows([]).cast(compat.arrow_schema(SCHEMA)).to_batches()
     for batch in empty:
         writer.write(batch)
@@ -624,11 +635,12 @@ def test_assumed_gone_names_the_earlier_files_a_dropped_delete_applied_to(env: E
     global_delete = env.delete_keys(identifier, [1, 11], env.unpartitioned_spec(identifier))
     view = env.view(identifier)
     index = DeleteIndex(view)
+    live = LiveFiles.of(view)
     first_day = sorted(file.path for file in view.data_files if file.partition_path == "ts_day=2026-12-01")
-    assert assumed_gone(index, view, [global_delete.path], first_day) == frozenset(first_day)
-    assert assumed_gone(index, view, [], first_day) == frozenset()
-    assert assumed_gone(index, view, [global_delete.path], []) == frozenset()
-    assert assumed_gone(index, view, ["some/other/delete"], first_day) == frozenset()
+    assert assumed_gone(index, live, [global_delete.path], first_day) == frozenset(first_day)
+    assert assumed_gone(index, live, [], first_day) == frozenset()
+    assert assumed_gone(index, live, [global_delete.path], []) == frozenset()
+    assert assumed_gone(index, live, ["some/other/delete"], first_day) == frozenset()
 
 
 def test_a_delete_under_an_all_void_spec_applies_to_every_partition(env: Env) -> None:

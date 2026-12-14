@@ -15,14 +15,13 @@ import pyarrow.parquet as pq
 from pyiceberg.schema import Schema
 
 from tidewater.core.errors import RefusedError, UntrustedMetadataError
-from tidewater.core.protocols import ObjectStore, TableState
-from tidewater.core.types import FileContent, FileRef, TableView
+from tidewater.core.protocols import ObjectStore
+from tidewater.core.types import FileContent, FileRef
 from tidewater.iceberg import compat
 from tidewater.iceberg.delete_index import (
     DEFAULT_MAX_DELETE_FILE_BYTES,
     POSITION_DELETE_PATH_COLUMN,
     POSITION_DELETE_POS_COLUMN,
-    DeleteIndex,
     read_delete_parquet,
 )
 from tidewater.store.fileio import open_input
@@ -81,13 +80,34 @@ class DeleteFileCache:
         """The 0-based row positions ``delete_file`` deletes in the data file at ``data_path``."""
         if delete_file.content is FileContent.DELETION_VECTOR:
             return self._vector(delete_file)
+        table = self._position_table(delete_file)
+        mine = pc.equal(table.column(POSITION_DELETE_PATH_COLUMN), pa.scalar(data_path))
+        return table.column(POSITION_DELETE_POS_COLUMN).filter(mine).combine_chunks().cast(pa.int64())
+
+    def equality_deletes(self, deletes: Sequence[FileRef]) -> list[_EqualityDelete]:
+        """The decoded rows of each equality delete file among ``deletes``."""
+        return [
+            _EqualityDelete(d.path, d.equality_ids, self.equality_rows(d))
+            for d in deletes
+            if d.content is FileContent.EQUALITY_DELETES
+        ]
+
+    def targets(self, delete_file: FileRef) -> frozenset[str]:
+        """The data files a position delete file holds rows for.
+
+        A ``DeleteIndex`` resolver that answers from here reads the file once for both
+        questions: which data files it names, and which positions it deletes in them.
+        """
+        paths = self._position_table(delete_file).column(POSITION_DELETE_PATH_COLUMN)
+        return frozenset(pc.unique(paths).to_pylist())
+
+    def _position_table(self, delete_file: FileRef) -> pa.Table:
         table = self._position_tables.get(delete_file.path)
         if table is None:
             columns = [POSITION_DELETE_PATH_COLUMN, POSITION_DELETE_POS_COLUMN]
             table = read_delete_parquet(self._store, delete_file, columns, self._max_delete_file_bytes)
             self._position_tables[delete_file.path] = table
-        mine = pc.equal(table.column(POSITION_DELETE_PATH_COLUMN), pa.scalar(data_path))
-        return table.column(POSITION_DELETE_POS_COLUMN).filter(mine).combine_chunks().cast(pa.int64())
+        return table
 
     def equality_rows(self, delete_file: FileRef) -> pa.Table:
         """The delete columns of an equality delete file, named by field id."""
@@ -205,35 +225,43 @@ def _project(batch: pa.RecordBatch, names: dict[int, str], target: pa.Schema, da
     return pa.RecordBatch.from_arrays(arrays, schema=target)
 
 
+@dataclass(frozen=True, slots=True)
+class ReadOptions:
+    """How one data file is read.
+
+    Rows removed by each delete file are added to ``counts``. ``cache`` keeps decoded delete
+    files, so one delete file is read once for the many data files it applies to.
+    """
+
+    batch_size: int = DEFAULT_BATCH_SIZE
+    counts: DeleteCounts | None = None
+    cache: DeleteFileCache | None = None
+
+
+DEFAULT_READ = ReadOptions()
+
+
 def read_data_file(
     store: ObjectStore,
     schema: Schema,
     data_file: FileRef,
     deletes: Sequence[FileRef],
-    *,
-    batch_size: int = DEFAULT_BATCH_SIZE,
-    counts: DeleteCounts | None = None,
-    cache: DeleteFileCache | None = None,
+    options: ReadOptions = DEFAULT_READ,
 ) -> Iterator[pa.RecordBatch]:
     """Yield the live rows of ``data_file`` in file order, projected to ``schema`` by field id.
 
-    ``deletes`` are the delete files that apply (``DeleteIndex.deletes_for``). Rows removed
-    by each delete file are added to ``counts``.
+    ``deletes`` are the delete files that apply (``DeleteIndex.deletes_for``).
     """
-    delete_cache = cache if cache is not None else DeleteFileCache(store)
-    tally = counts if counts is not None else DeleteCounts()
+    delete_cache = options.cache if options.cache is not None else DeleteFileCache(store)
+    tally = options.counts if options.counts is not None else DeleteCounts()
     positional = [
         (d.path, delete_cache.positions(d, data_file.path))
         for d in deletes
         if d.content is not FileContent.EQUALITY_DELETES
     ]
-    equality = [
-        _EqualityDelete(d.path, d.equality_ids, delete_cache.equality_rows(d))
-        for d in deletes
-        if d.content is FileContent.EQUALITY_DELETES
-    ]
+    equality = delete_cache.equality_deletes(deletes)
     target = compat.arrow_schema(schema)
-    with open_input(store, data_file.path) as source:
+    with open_input(store, data_file.path, size=data_file.size_bytes) as source:
         parquet = pq.ParquetFile(source)
         names = field_ids(parquet.schema_arrow)
         if not names:
@@ -241,7 +269,7 @@ def read_data_file(
         wanted = {int(f.metadata[FIELD_ID_KEY]) for f in target} | {i for d in equality for i in d.equality_ids}
         columns = [name for field_id, name in names.items() if field_id in wanted]
         first_row = 0
-        for batch in parquet.iter_batches(batch_size=batch_size, columns=columns):
+        for batch in parquet.iter_batches(batch_size=options.batch_size, columns=columns):
             keep = pa.repeat(pa.scalar(True), batch.num_rows)  # noqa: FBT003 - Arrow scalar value
             for delete_path, positions in positional:
                 keep = _remove(keep, position_mask(first_row, batch.num_rows, positions), delete_path, tally)
@@ -251,18 +279,3 @@ def read_data_file(
             live = _project(batch.filter(keep), names, target, data_file.path)
             if live.num_rows > 0:
                 yield live
-
-
-def read_view(
-    store: ObjectStore, state: TableState, view: TableView, *, counts: DeleteCounts | None = None
-) -> pa.Table:
-    """Every live row of a snapshot view as one table. Meant for tests and small tables."""
-    schema = state.metadata.schema()
-    index = DeleteIndex(view)
-    cache = DeleteFileCache(store)
-    batches: list[pa.RecordBatch] = []
-    for data_file in view.data_files:
-        batches.extend(
-            read_data_file(store, schema, data_file, index.deletes_for(data_file), counts=counts, cache=cache)
-        )
-    return pa.Table.from_batches(batches, schema=compat.arrow_schema(schema))

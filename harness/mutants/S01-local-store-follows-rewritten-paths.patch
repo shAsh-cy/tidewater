@@ -1,12 +1,11 @@
 diff --git a/src/tidewater/store/local.py b/src/tidewater/store/local.py
-index 30e763a..f7c51f8 100644
 --- a/src/tidewater/store/local.py
 +++ b/src/tidewater/store/local.py
-@@ -35,8 +35,6 @@ def object_fs_path(path: str) -> str:
-     location is not an object of this store.
+@@ -37,8 +37,6 @@
+     reduced it, and both spellings are one location everywhere in Tidewater.
      """
      fs_path = local_fs_path(path)
--    if str(PurePosixPath(fs_path)) != fs_path:
+-    if str(PurePosixPath(fs_path)) != fs_path or ".." in fs_path.split("/"):
 -        raise PermanentStoreError(f"not an object location (the filesystem would rewrite it): {path}")
      return fs_path
  

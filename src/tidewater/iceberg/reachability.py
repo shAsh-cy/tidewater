@@ -45,10 +45,7 @@ def snapshots_to_walk(state: TableState) -> list[Snapshot]:
     return list(state.metadata.snapshots)
 
 
-def _walk(
-    state: TableState, store: ObjectStore, snapshots: Iterable[Snapshot], limits: MetadataLimits
-) -> tuple[set[str], set[str], set[str], set[str]]:
-    reader = MetadataReader(state.metadata, store, limits)
+def _walk(reader: MetadataReader, snapshots: Iterable[Snapshot]) -> tuple[set[str], set[str], set[str], set[str]]:
     data_files: set[str] = set()
     delete_files: set[str] = set()
     manifests: set[str] = set()
@@ -80,14 +77,31 @@ def _statistics(state: TableState, snapshot_ids: frozenset[int] | None) -> froze
     )
 
 
-def reachable(state: TableState, store: ObjectStore, *, limits: MetadataLimits = DEFAULT_LIMITS) -> ReachableSet:
+def _reader_for(
+    state: TableState, store: ObjectStore, limits: MetadataLimits, lender: MetadataReader | None
+) -> MetadataReader:
+    """A reader of ``state``. With a ``lender`` it shares the manifests the lender has parsed."""
+    if lender is not None:
+        return lender.for_metadata(state.metadata)
+    return MetadataReader(state.metadata, store, limits)
+
+
+def reachable(
+    state: TableState,
+    store: ObjectStore,
+    *,
+    limits: MetadataLimits = DEFAULT_LIMITS,
+    reader: MetadataReader | None = None,
+) -> ReachableSet:
     """Everything the loaded metadata references.
 
     Data and delete files are those with a live entry in some snapshot. ``metadata_files``
     is the current metadata file plus every entry of the metadata log. ``statistics_files``
-    holds statistics and partition statistics files.
+    holds statistics and partition statistics files. A caller that walks the table more
+    than once passes one ``reader`` to every walk, so a manifest is fetched once.
     """
-    data_files, delete_files, manifests, manifest_lists = _walk(state, store, snapshots_to_walk(state), limits)
+    walker = _reader_for(state, store, limits, reader)
+    data_files, delete_files, manifests, manifest_lists = _walk(walker, snapshots_to_walk(state))
     metadata_files = {normalize_location(state.metadata_location)}
     metadata_files.update(normalize_location(entry.metadata_file) for entry in state.metadata.metadata_log)
     return ReachableSet(
@@ -101,12 +115,18 @@ def reachable(state: TableState, store: ObjectStore, *, limits: MetadataLimits =
 
 
 def snapshot_reachable(
-    state: TableState, store: ObjectStore, snapshot_ids: Iterable[int], *, limits: MetadataLimits = DEFAULT_LIMITS
+    state: TableState,
+    store: ObjectStore,
+    snapshot_ids: Iterable[int],
+    *,
+    limits: MetadataLimits = DEFAULT_LIMITS,
+    reader: MetadataReader | None = None,
 ) -> ReachableSet:
     """What the given snapshots reference: their files, manifests, manifest lists and statistics.
 
     ``metadata_files`` is empty, because metadata files do not belong to a snapshot. Expiry
-    diffs the set for the snapshots it removes against the set for those it keeps.
+    diffs the set for the snapshots it removes against the set for those it keeps, and
+    passes one ``reader`` to both walks: most manifests are referenced from both sides.
     """
     wanted = frozenset(snapshot_ids)
     snapshots: list[Snapshot] = []
@@ -115,7 +135,7 @@ def snapshot_reachable(
         if snapshot is None:
             raise UsageError(f"snapshot {snapshot_id} is not in the table metadata")
         snapshots.append(snapshot)
-    data_files, delete_files, manifests, manifest_lists = _walk(state, store, snapshots, limits)
+    data_files, delete_files, manifests, manifest_lists = _walk(_reader_for(state, store, limits, reader), snapshots)
     return ReachableSet(
         data_files=frozenset(data_files),
         delete_files=frozenset(delete_files),

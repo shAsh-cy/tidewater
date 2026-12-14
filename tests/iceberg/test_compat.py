@@ -18,6 +18,7 @@ def test_every_probe_passes_on_the_pinned_pyiceberg() -> None:
     assert [r.name for r in results] == [
         "delete-manifest-writer",
         "explicit-sequence-number",
+        "shared-manifest-entry-reader",
         "manifest-list-writer",
         "snapshot-construction",
         "store-backed-catalog",
@@ -128,14 +129,11 @@ def test_manifest_writer_and_snapshot_reject_unknown_kinds() -> None:
         compat.manifest_writer("puffins", DAY_SPEC, SCHEMA, output, 1)
     with pytest.raises(UsageError):
         compat.new_snapshot(
-            snapshot_id=1,
-            parent_snapshot_id=None,
-            sequence_number=1,
+            compat.SnapshotIdentity(1, None, 1, 0),
             timestamp_ms=1,
             manifest_list="mem://t/s.avro",
             operation="compact",
             summary={},
-            schema_id=0,
         )
 
 

@@ -96,6 +96,25 @@ def test_a_position_delete_that_still_applies_to_one_live_file_stays(env: Env) -
     env.check_readers(identifier, [5, 7, 8, 9])
 
 
+def test_a_delete_that_applies_only_to_a_later_data_file_stays(env: Env) -> None:
+    """The delete file names no row of the first live data file in manifest order. A pass
+    that looked at the first file only would call it dangling and bring its row back."""
+    identifier = env.create_table()
+    first = env.append_day(identifier, DAY1, range(0, 5))
+    later = env.append_day(identifier, DAY1, range(5, 10))
+    applied = env.delete_positions(identifier, later, [2], referenced=False)
+    assert env.view(identifier).data_files[0].path == first.path
+    head = env.head(identifier)
+
+    phases, outcome = finish(env.start(identifier, OpKind.DANGLING))
+
+    assert phases == [Phase.PLAN]
+    assert outcome.kind is OutcomeKind.NOTHING_TO_DO
+    assert env.head(identifier) == head
+    assert delete_paths(env, identifier) == [applied.path]
+    env.check_readers(identifier, [0, 1, 2, 3, 4, 5, 6, 8, 9])
+
+
 def test_only_the_exact_index_sees_a_delete_file_whose_targets_are_all_gone(env: Env) -> None:
     identifier = env.create_table()
     gone = env.append_day(identifier, DAY1, range(0, 5))

@@ -9,10 +9,18 @@ import boto3
 import botocore.config
 import botocore.exceptions
 
-from tidewater.core.errors import ObjectNotFoundError, PermanentStoreError, StoreError, TransientStoreError
+from tidewater.core.errors import (
+    ObjectNotFoundError,
+    PathSafetyError,
+    PermanentStoreError,
+    StoreError,
+    TransientStoreError,
+)
 from tidewater.core.types import ObjectInfo
+from tidewater.store.location import parse_location
 
-S3_SCHEMES = ("s3", "s3a", "s3n")
+S3_SCHEME = "s3"
+"""What ``parse_location`` folds ``s3``, ``s3a`` and ``s3n`` into."""
 _NOT_FOUND_CODES = frozenset({"NoSuchKey", "NoSuchBucket", "NotFound", "404"})
 _TRANSIENT_CODES = frozenset(
     {
@@ -31,14 +39,20 @@ _RANGE_PAST_END_CODES = frozenset({"InvalidRange", "416"})
 
 
 def split_s3_location(path: str) -> tuple[str, str, str]:
-    """Split ``s3://bucket/key`` into (scheme, bucket, key)."""
-    scheme, sep, rest = path.partition("://")
-    if not sep or scheme not in S3_SCHEMES:
+    """Split ``s3://bucket/key`` into (scheme, bucket, key).
+
+    The location is parsed by ``store.location``, the one parser of the package, so the
+    three S3 schemes in any letter case are accepted here exactly as the path guard accepts
+    them. The scheme is returned as it was written, because ``list`` answers in the
+    spelling it was asked in.
+    """
+    try:
+        location = parse_location(path)
+    except PathSafetyError as err:
+        raise PermanentStoreError(f"not an S3 location: {path}") from err
+    if location.scheme != S3_SCHEME:
         raise PermanentStoreError(f"not an S3 location: {path}")
-    bucket, _slash, key = rest.partition("/")
-    if not bucket:
-        raise PermanentStoreError(f"S3 location without a bucket: {path}")
-    return scheme, bucket, key
+    return path.partition("://")[0], location.authority, location.path.removeprefix("/")
 
 
 def classify_s3_error(path: str, err: Exception) -> StoreError:
@@ -74,11 +88,10 @@ class S3Store:
         access_key: str,
         secret_key: str,
         region: str = "us-east-1",
-        path_style: bool = True,
         *,
-        client: Any | None = None,
+        path_style: bool = True,
     ) -> None:
-        self._client = client or boto3.client(
+        self._client = boto3.client(
             "s3",
             endpoint_url=endpoint_url,
             aws_access_key_id=access_key,

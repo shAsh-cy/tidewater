@@ -12,9 +12,10 @@ import io
 import json
 import threading
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import Any
 
 from tidewater.core.errors import UsageError
 from tidewater.core.protocols import Stage, StoreOp
@@ -90,6 +91,17 @@ class Requests:
             "bytes_read": self.bytes_read,
             "bytes_written": self.bytes_written,
         }
+
+    @staticmethod
+    def from_dict(raw: Mapping[str, Any]) -> Requests:
+        """The inverse of ``to_dict``, for counts read back from a report or evidence file."""
+        return Requests(
+            class_a=int(raw["class_a"]),
+            class_b=int(raw["class_b"]),
+            free_ops=int(raw["free_ops"]),
+            bytes_read=int(raw["bytes_read"]),
+            bytes_written=int(raw["bytes_written"]),
+        )
 
     def plus(self, other: Requests) -> Requests:
         return Requests(
@@ -206,22 +218,6 @@ class RequestMeter:
         with self._lock:
             self._events.clear()
             self._wall_ns.clear()
-
-    def _totals(self, key: Callable[[MeterEvent], str]) -> dict[str, OpTotals]:
-        totals: dict[str, OpTotals] = {}
-        for event in self.events():
-            name = key(event)
-            totals[name] = totals.get(name, OpTotals()).plus(event)
-        return totals
-
-    def totals_by_operation(self) -> dict[str, OpTotals]:
-        return self._totals(lambda e: e.operation)
-
-    def totals_by_stage(self) -> dict[str, OpTotals]:
-        return self._totals(lambda e: e.stage.value)
-
-    def totals_by_store_op(self) -> dict[str, OpTotals]:
-        return self._totals(lambda e: e.op.value)
 
     def requests(self, prices: PriceTable, *, operation: str | None = None, stage: Stage | None = None) -> Requests:
         """Billing-class counts and byte totals, optionally for one operation or stage."""

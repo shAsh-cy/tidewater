@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import Any
 
 import pyarrow as pa
@@ -65,6 +66,18 @@ def row_group_footer_bytes(batch: pa.RecordBatch) -> int:
     return _ROW_GROUP_FOOTER_BYTES + columns
 
 
+@dataclass(frozen=True, slots=True)
+class RollTarget:
+    """What every file of one rolling write has in common: its partition, the size at which
+    a file is closed, the data sequence number its entries carry and the table properties
+    that control compression and metrics."""
+
+    partition: PartitionTarget
+    target_bytes: int
+    data_sequence_number: int
+    properties: Mapping[str, str]
+
+
 class RollingWriter:
     """Writes batches into files named by ``next_path``, all under one partition and spec.
 
@@ -72,26 +85,16 @@ class RollingWriter:
     knows what exists.
     """
 
-    def __init__(
-        self,
-        store: ObjectStore,
-        schema: Schema,
-        partition: PartitionTarget,
-        next_path: Callable[[], str],
-        *,
-        target_bytes: int,
-        data_sequence_number: int,
-        properties: Mapping[str, str],
-    ) -> None:
+    def __init__(self, store: ObjectStore, schema: Schema, target: RollTarget, next_path: Callable[[], str]) -> None:
         self._store = store
         self._schema = schema
         self._arrow_schema = compat.arrow_schema(schema)
-        self._partition = partition
+        self._partition = target.partition
         self._next_path = next_path
-        self._target_bytes = target_bytes
-        self._data_sequence_number = data_sequence_number
-        self._properties = properties
-        self._compression = properties.get(COMPRESSION_PROPERTY, DEFAULT_COMPRESSION)
+        self._target_bytes = target.target_bytes
+        self._data_sequence_number = target.data_sequence_number
+        self._properties = target.properties
+        self._compression = target.properties.get(COMPRESSION_PROPERTY, DEFAULT_COMPRESSION)
         self._sink: io.BytesIO | None = None
         self._writer: Any = None
         self._largest_row_group = 0

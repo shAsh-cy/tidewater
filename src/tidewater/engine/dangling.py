@@ -30,7 +30,7 @@ from tidewater.engine.planfile import actions_for, head_snapshot_id
 from tidewater.engine.run import DONE, Step
 from tidewater.iceberg.committer import OPERATION_PROPERTY, Committer, refuse_unsupported_format
 from tidewater.iceberg.delete_index import DeleteIndex, position_delete_targets
-from tidewater.iceberg.metadata import added_since, load_view
+from tidewater.iceberg.metadata import MetadataReader, SnapshotMemo, added_since, load_located_view
 
 ACTION_ID = "dangling"
 _MANIFESTS_WRITTEN = 1
@@ -49,13 +49,18 @@ def dangling_files(index: DeleteIndex) -> tuple[FileRef, ...]:
 
 
 def check_not_revived(
-    state: TableState, store: ObjectStore, starting_snapshot_id: int, delete_files: Sequence[FileRef]
+    reader: MetadataReader, state: TableState, starting_snapshot_id: int, delete_files: Sequence[FileRef]
 ) -> None:
-    """Conflict when a snapshot after the start added a data file one of ``delete_files`` applies to."""
+    """Conflict when a snapshot after the start added a data file one of ``delete_files`` applies to.
+
+    ``reader`` reads ``state``; with the committer's memo it reads each snapshot once for
+    this check and the committer's own validation together.
+    """
+    store = reader.store
     head = head_snapshot_id(state)
     if head is None:
         raise ValidationConflictError(f"starting snapshot {starting_snapshot_id} is gone: the branch has no snapshot")
-    for delta in added_since(state, store, starting_snapshot_id, head):
+    for delta in added_since(reader, starting_snapshot_id, head):
         added = tuple(ref for ref in delta.added if ref.is_data)
         if not added:
             continue
@@ -137,6 +142,7 @@ class DanglingOperation:
         self._planned = planned
         self._plan_sha256 = planned.sha256 if planned is not None else ""
         self._files: tuple[FileRef, ...] = ()
+        self._located: dict[str, str] = {}
         self._change: SnapshotChange | None = None
         self._committer: Committer | None = None
         self._committed: CommitResult | None = None
@@ -159,7 +165,9 @@ class DanglingOperation:
         ctx = self._ctx
         state = ctx.catalog.load(self._identifier)
         refuse_unsupported_format(state)
-        view = load_view(state, ctx.store)
+        memo = SnapshotMemo()
+        located = load_located_view(MetadataReader(state.metadata, ctx.store, memo=memo), state.identifier)
+        view = located.view
         starting = view.snapshot_id
         if starting is None:
             return DONE
@@ -174,9 +182,12 @@ class DanglingOperation:
             validation=RewriteValidation(starting, frozenset(), frozenset(paths), check_new_deletes=False),
             summary={OPERATION_PROPERTY: self.op.value},
         )
-        self._committer = ctx.committer(
-            CheckedCatalog(ctx.catalog, lambda loaded: check_not_revived(loaded, ctx.store, starting, files))
-        )
+        self._located = {path: located.manifest_of[path] for path in paths if path in located.manifest_of}
+
+        def check(loaded: TableState) -> None:
+            check_not_revived(MetadataReader(loaded.metadata, ctx.store, memo=memo), loaded, starting, files)
+
+        self._committer = ctx.committer(CheckedCatalog(ctx.catalog, check), memo)
         return [(Phase.VALIDATE, self._validate)]
 
     def _validate(self) -> Sequence[Step]:
@@ -189,7 +200,7 @@ class DanglingOperation:
         if self._committer is None or self._change is None:
             return DONE
         self._committed = self._committer.commit(
-            self._identifier, self._change, run_id=self._run_id, plan_sha256=self._plan_sha256
+            self._identifier, self._change, run_id=self._run_id, plan_sha256=self._plan_sha256, located=self._located
         )
         now_ms = self._ctx.clock.now_ms()
         detail = {"snapshot_id": self._committed.snapshot_id, "why": "dangling delete file"}

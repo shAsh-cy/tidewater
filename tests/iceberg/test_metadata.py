@@ -3,7 +3,7 @@ from dataclasses import replace
 import pytest
 from pyiceberg.table.update import SetSnapshotRefUpdate
 
-from tests.iceberg.support import DAY1, DAY2, SCHEMA, Env, arrow_rows, day_target, keys_of, rows_on
+from tests.iceberg.support import DAY1, DAY2, SCHEMA, Env, arrow_rows, day_target, keys_of, read_view, rows_on
 from tests.iceberg.v3_support import add_v3_snapshot, deletion_vector_ref, empty_v3_state, write_puffin
 from tidewater.core.errors import UntrustedMetadataError, UsageError, ValidationConflictError
 from tidewater.core.protocols import StoreOp
@@ -11,12 +11,12 @@ from tidewater.core.types import FileContent, SnapshotChange
 from tidewater.iceberg.datafile import write_data_file
 from tidewater.iceberg.metadata import (
     MetadataLimits,
+    MetadataReader,
     added_since,
     lineage_since,
     load_view,
     resolve_snapshot,
 )
-from tidewater.iceberg.scan import read_view
 
 
 def set_ref(env: Env, identifier: str, name: str, snapshot_id: int, kind: str = "tag") -> None:
@@ -185,7 +185,7 @@ def test_added_since_reports_each_snapshot_and_reads_only_new_manifests(env: Env
     head = state.metadata.current_snapshot_id
     assert head is not None
     env.meter.records.clear()
-    deltas = added_since(state, env.store, start, head)
+    deltas = added_since(MetadataReader(state.metadata, env.store), start, head)
     assert [(d.sequence_number, d.operation) for d in deltas] == [(2, "append"), (3, "delete"), (4, "replace")]
     assert [[f.path for f in d.added] for d in deltas] == [[second.path], [position.path], [replacement.path]]
     assert [sorted(d.removed) for d in deltas] == [[], [], sorted([first.path, position.path])]
@@ -202,7 +202,7 @@ def test_added_since_with_nothing_new_is_empty(env: Env) -> None:
     state = env.state(identifier)
     head = state.metadata.current_snapshot_id
     assert head is not None
-    assert added_since(state, env.store, head, head) == []
+    assert added_since(MetadataReader(state.metadata, env.store), head, head) == []
     assert lineage_since(state.metadata, head, head) == []
 
 
@@ -215,10 +215,10 @@ def test_added_since_needs_the_start_to_be_an_ancestor(env: Env) -> None:
     result = env.commit(identifier, SnapshotChange(operation="append", add=(side,), branch="side"))
     state = env.state(identifier)
     with pytest.raises(ValidationConflictError) as raised:
-        added_since(state, env.store, result.snapshot_id, main_head)
+        added_since(MetadataReader(state.metadata, env.store), result.snapshot_id, main_head)
     assert raised.value.conflicting_snapshot_id == main_head
     with pytest.raises(ValidationConflictError):
-        added_since(state, env.store, 424242, main_head)
+        added_since(MetadataReader(state.metadata, env.store), 424242, main_head)
 
 
 def test_v1_table_reads_with_sequence_number_zero(env: Env) -> None:

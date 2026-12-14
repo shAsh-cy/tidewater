@@ -11,10 +11,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from tidewater.core.errors import ValidationConflictError
-from tidewater.core.protocols import ObjectStore, TableState
+from tidewater.core.protocols import ObjectStore
 from tidewater.core.types import FileContent, FileRef, RewriteValidation
 from tidewater.iceberg.delete_index import position_delete_targets
-from tidewater.iceberg.metadata import DEFAULT_LIMITS, MetadataLimits, SnapshotDelta, added_since
+from tidewater.iceberg.metadata import MetadataReader, SnapshotDelta, added_since
 
 _FILE_PATH_FIELD_ID = 2147483546
 _POSITIONAL = (FileContent.POSITION_DELETES, FileContent.DELETION_VECTOR)
@@ -98,22 +98,16 @@ def check_assumed_gone(deltas: Sequence[SnapshotDelta], validation: RewriteValid
         )
 
 
-def check_rewrite(
-    state: TableState,
-    store: ObjectStore,
-    validation: RewriteValidation,
-    head_snapshot_id: int | None,
-    *,
-    limits: MetadataLimits = DEFAULT_LIMITS,
-) -> None:
-    """Run section 3.3 validation against ``head_snapshot_id``. Reads only newer manifests."""
+def check_rewrite(reader: MetadataReader, validation: RewriteValidation, head_snapshot_id: int | None) -> None:
+    """Run section 3.3 validation against ``head_snapshot_id``. Reads only newer manifests,
+    and of those only what the reader's memo does not hold yet."""
     if head_snapshot_id is None:
         raise ValidationConflictError(
             f"starting snapshot {validation.starting_snapshot_id} is gone: the branch has no snapshot"
         )
-    deltas = added_since(state, store, validation.starting_snapshot_id, head_snapshot_id, limits=limits)
+    deltas = added_since(reader, validation.starting_snapshot_id, head_snapshot_id)
     for delta in deltas:
         check_no_removed_files(delta, validation)
         if validation.check_new_deletes:
-            check_no_new_position_deletes(delta, validation, store)
+            check_no_new_position_deletes(delta, validation, reader.store)
     check_assumed_gone(deltas, validation, head_snapshot_id)

@@ -9,9 +9,11 @@ snapshot's sequence number. A group that fails loses only its own work.
 from __future__ import annotations
 
 import itertools
-from collections.abc import Callable, Collection, Sequence
+from collections import defaultdict
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
+from typing import Any
 
 from tidewater.core.errors import RefusedError, TidewaterError, ValidationConflictError
 from tidewater.core.outcome import GroupOutcome, Outcome, OutcomeKind, summary_kind
@@ -29,18 +31,18 @@ from tidewater.core.types import (
 )
 from tidewater.engine.audit import ACTION_REMOVE_ENTRY, AuditRecord
 from tidewater.engine.context import EngineContext
-from tidewater.engine.dangling import exact_index
 from tidewater.engine.deleter import Deleter
 from tidewater.engine.outcomes import failed_group, failure_kind, failure_reason, may_delete_written_files
 from tidewater.engine.planfile import actions_for, assemble_plan, starting_snapshot_gone
 from tidewater.engine.planner import compaction_actions
-from tidewater.engine.rolling import RollingWriter
+from tidewater.engine.proof import Claim, Reach
+from tidewater.engine.rolling import RollingWriter, RollTarget
 from tidewater.engine.run import DONE, Step
 from tidewater.iceberg.committer import OPERATION_PROPERTY, Committer, refuse_unsupported_format
 from tidewater.iceberg.datafile import PartitionTarget
 from tidewater.iceberg.delete_index import DeleteIndex, equality_sequence_applies, is_global_delete
-from tidewater.iceberg.metadata import load_view
-from tidewater.iceberg.scan import DeleteFileCache, read_data_file
+from tidewater.iceberg.metadata import MetadataReader, SnapshotMemo, load_located_view
+from tidewater.iceberg.scan import DeleteFileCache, ReadOptions, read_data_file
 
 ACTION_ID_PROPERTY = "tidewater.action-id"
 DATA_PATH_PROPERTY = "write.data.path"
@@ -60,42 +62,69 @@ def replacement_sequence_number(starting_view: TableView) -> int:
     return starting_view.sequence_number
 
 
+PartitionKey = tuple[int, tuple[Any, ...]]
+
+
+@dataclass(frozen=True, slots=True)
+class LiveFiles:
+    """The live data files of the starting snapshot, indexed once for every group to ask."""
+
+    by_path: Mapping[str, FileRef]
+    by_partition: Mapping[PartitionKey, Sequence[FileRef]]
+
+    @staticmethod
+    def of(view: TableView) -> LiveFiles:
+        by_partition: dict[PartitionKey, list[FileRef]] = defaultdict(list)
+        for file in view.data_files:
+            by_partition[(file.spec_id, file.partition)].append(file)
+        return LiveFiles(view.data_by_path(), by_partition)
+
+
 def removable_deletes(
-    index: DeleteIndex, view: TableView, group: Sequence[FileRef], already_rewritten: Collection[str]
+    index: DeleteIndex, live: LiveFiles, group: Sequence[FileRef], already_rewritten: Collection[str]
 ) -> tuple[str, ...]:
     """Delete files applied to the group that apply to no live data file outside it.
 
     Files of the same partition are asked through the exact index. A file of another
-    partition can only be reached by a global equality delete, by the sequence number rule.
-    Files this run already rewrote are no longer live and do not count.
+    partition can only be reached by a global equality delete, by the sequence number rule,
+    and the other partitions are walked only when the group has such a delete. Files this
+    run already rewrote are no longer live and do not count.
     """
     applied = {delete.path: delete for file in group for delete in index.deletes_for(file)}
     if not applied:
         return ()
-    group_paths = {file.path for file in group}
+    gone = {file.path for file in group} | set(already_rewritten)
     partitions = {(file.spec_id, file.partition) for file in group}
+    needed: set[str] = set()
+    for key in partitions:
+        for file in live.by_partition.get(key, ()):
+            if file.path not in gone:
+                needed.update(delete.path for delete in index.deletes_for(file))
     global_deletes = [
         delete
         for delete in applied.values()
         if delete.content is FileContent.EQUALITY_DELETES and is_global_delete(delete)
     ]
-    needed: set[str] = set()
-    for file in view.data_files:
-        if file.path in group_paths or file.path in already_rewritten:
-            continue
-        if (file.spec_id, file.partition) in partitions:
-            needed.update(delete.path for delete in index.deletes_for(file))
-        else:
-            needed.update(
-                delete.path
-                for delete in global_deletes
-                if equality_sequence_applies(file.data_sequence_number, delete.data_sequence_number)
-            )
+    if global_deletes:
+        for key, files in live.by_partition.items():
+            if key not in partitions:
+                needed.update(_reached_by(global_deletes, files, gone))
     return tuple(sorted(set(applied) - needed))
 
 
+def _reached_by(global_deletes: Sequence[FileRef], files: Sequence[FileRef], gone: Collection[str]) -> set[str]:
+    """The global equality deletes that still apply to one of ``files``."""
+    return {
+        delete.path
+        for file in files
+        if file.path not in gone
+        for delete in global_deletes
+        if equality_sequence_applies(file.data_sequence_number, delete.data_sequence_number)
+    }
+
+
 def assumed_gone(
-    index: DeleteIndex, view: TableView, removable: Collection[str], already_rewritten: Collection[str]
+    index: DeleteIndex, live: LiveFiles, removable: Collection[str], already_rewritten: Collection[str]
 ) -> frozenset[str]:
     """Files this run already rewrote that one of the dropped delete files applied to.
 
@@ -107,9 +136,9 @@ def assumed_gone(
         return frozenset()
     dropped = set(removable)
     return frozenset(
-        file.path
-        for file in view.data_files
-        if file.path in already_rewritten and any(delete.path in dropped for delete in index.deletes_for(file))
+        path
+        for path in already_rewritten
+        if path in live.by_path and any(delete.path in dropped for delete in index.deletes_for(live.by_path[path]))
     )
 
 
@@ -137,12 +166,19 @@ class _Group:
 
 @dataclass(frozen=True, slots=True)
 class _Start:
-    """What PLAN pinned: the state it loaded and the view of the starting snapshot."""
+    """What PLAN pinned: the state it loaded and the view of the starting snapshot.
+
+    ``live`` and ``manifest_of`` are built once here because every group asks them: the
+    live data files by path and by partition, and the manifest each live file's entry was
+    read from.
+    """
 
     state: TableState
     view: TableView
     index: DeleteIndex
     plan_sha256: str
+    live: LiveFiles
+    manifest_of: Mapping[str, str]
 
 
 class CompactionOperation:
@@ -161,11 +197,14 @@ class CompactionOperation:
         self._run_id = run_id
         self._planned = planned
         self._partitions = partitions
-        self._committer: Committer = ctx.committer()
+        self._memo = SnapshotMemo()
+        self._committer: Committer = ctx.committer(memo=self._memo)
         self._start: _Start | None = None
         self._groups: list[_Group] = []
         self._rewritten: set[str] = set()
         self._aborted: TidewaterError | None = None
+        self._reading: DeleteFileCache | None = None
+        self._reach: Reach | None = None
 
     def first_steps(self) -> Sequence[Step]:
         return [(Phase.PLAN, self._plan)]
@@ -180,7 +219,8 @@ class CompactionOperation:
         state = ctx.catalog.load(self._identifier)
         refuse_unsupported_format(state)
         if self._planned is None:
-            view = load_view(state, ctx.store)
+            located = load_located_view(self._reader(state), state.identifier)
+            view = located.view
             actions: Sequence[Action] = compaction_actions(ctx, view, self._partitions)
             plan_sha256 = assemble_plan(ctx, state, actions).sha256
         else:
@@ -188,14 +228,27 @@ class CompactionOperation:
                 raise RefusedError(
                     f"the plan's starting snapshot {self._planned.starting_snapshot_id} is no longer in the table"
                 )
-            view = load_view(state, ctx.store, snapshot_id=self._planned.starting_snapshot_id)
+            located = load_located_view(self._reader(state), state.identifier, self._planned.starting_snapshot_id)
+            view = located.view
             actions = actions_for(self._planned, self.op)
             plan_sha256 = self._planned.sha256
         if view.snapshot_id is None or not actions:
             return DONE
-        self._start = _Start(state, view, exact_index(view, ctx.store), plan_sha256)
+        index = DeleteIndex(view, resolver=self._position_targets)
+        self._start = _Start(state, view, index, plan_sha256, LiveFiles.of(view), located.manifest_of)
         self._groups = [_Group(number, action) for number, action in enumerate(actions, start=1)]
         return self._steps_from(0)
+
+    def _reader(self, state: TableState) -> MetadataReader:
+        """A reader that leaves the manifest list it reads where the committer finds it."""
+        return MetadataReader(state.metadata, self._ctx.store, memo=self._memo)
+
+    def _position_targets(self, delete_file: FileRef) -> frozenset[str]:
+        """The delete index asks which data files a position delete file names. The answer
+        comes from the cache of the group being read, which keeps the decoded file for the
+        positions the same group needs next, so the file is fetched once."""
+        cache = self._reading if self._reading is not None else DeleteFileCache(self._ctx.store)
+        return cache.targets(delete_file)
 
     def _steps_from(self, position: int) -> Sequence[Step]:
         if position >= len(self._groups):
@@ -212,7 +265,7 @@ class CompactionOperation:
 
     def _resolve_inputs(self, start: _Start, action: Action) -> tuple[FileRef, ...]:
         """The plan names paths; the files themselves come from the starting snapshot."""
-        live = start.view.data_by_path()
+        live = start.live.by_path
         missing = [path for path in action.inputs if path not in live]
         if missing or not action.inputs:
             raise ValidationConflictError(
@@ -227,15 +280,17 @@ class CompactionOperation:
         start = self._start
         if start is None:
             return DONE
+        group.cache = self._reading = DeleteFileCache(self._ctx.store)
         try:
             group.inputs = self._resolve_inputs(start, group.action)
             group.deletes = {file.path: start.index.deletes_for(file) for file in group.inputs}
-            group.cache = DeleteFileCache(self._ctx.store)
             for file in group.inputs:
                 for delete in group.deletes[file.path]:
                     _load_delete(group.cache, delete, file.path)
         except TidewaterError as error:
             return self._failed(position, error)
+        finally:
+            self._reading = None
         return [(Phase.WRITE, partial(self._write, position))]
 
     def _next_path(self, start: _Start, group: _Group, partition: PartitionTarget) -> Callable[[], str]:
@@ -250,36 +305,14 @@ class CompactionOperation:
         start = self._start
         if start is None:
             return DONE
-        ctx = self._ctx
-        schema = start.state.metadata.schema()
         try:
-            partition = output_partition(group.inputs)
-            group.writer = RollingWriter(
-                ctx.store,
-                schema,
-                partition,
-                self._next_path(start, group, partition),
-                target_bytes=ctx.config.target_file_size_bytes,
-                data_sequence_number=replacement_sequence_number(start.view),
-                properties=start.state.metadata.properties,
-            )
-            for file in group.inputs:
-                batches = read_data_file(
-                    ctx.store,
-                    schema,
-                    file,
-                    group.deletes[file.path],
-                    batch_size=ctx.config.row_batch_size,
-                    cache=group.cache,
-                )
-                for batch in batches:
-                    group.writer.write(batch)
-            added = group.writer.finish()
-            removable = removable_deletes(start.index, start.view, group.inputs, self._rewritten)
-            earlier = assumed_gone(start.index, start.view, removable, self._rewritten)
+            added = self._rewrite(start, group)
+            removable = removable_deletes(start.index, start.live, group.inputs, self._rewritten)
+            earlier = assumed_gone(start.index, start.live, removable, self._rewritten)
         except TidewaterError as error:
             return self._failed(position, error)
-        group.cache = None
+        finally:
+            group.cache = None
         group_paths = tuple(file.path for file in group.inputs)
         group.change = SnapshotChange(
             operation="replace",
@@ -296,6 +329,28 @@ class CompactionOperation:
         )
         return [(Phase.VALIDATE, partial(self._validate, position))]
 
+    def _rewrite(self, start: _Start, group: _Group) -> tuple[FileRef, ...]:
+        """Write the group's live rows into files of the target size and return them."""
+        ctx = self._ctx
+        schema = start.state.metadata.schema()
+        partition = output_partition(group.inputs)
+        group.writer = RollingWriter(
+            ctx.store,
+            schema,
+            RollTarget(
+                partition,
+                target_bytes=ctx.config.target_file_size_bytes,
+                data_sequence_number=replacement_sequence_number(start.view),
+                properties=start.state.metadata.properties,
+            ),
+            self._next_path(start, group, partition),
+        )
+        options = ReadOptions(batch_size=ctx.config.row_batch_size, cache=group.cache)
+        for file in group.inputs:
+            for batch in read_data_file(ctx.store, schema, file, group.deletes[file.path], options):
+                group.writer.write(batch)
+        return group.writer.finish()
+
     def _validate(self, position: int) -> Sequence[Step]:
         group = self._groups[position]
         if group.change is None:
@@ -311,13 +366,15 @@ class CompactionOperation:
         start = self._start
         if group.change is None or start is None:
             return DONE
+        change = group.change
+        located = {path: start.manifest_of[path] for path in change.remove if path in start.manifest_of}
         try:
             result = self._committer.commit(
-                self._identifier, group.change, run_id=self._run_id, plan_sha256=start.plan_sha256
+                self._identifier, change, run_id=self._run_id, plan_sha256=start.plan_sha256, located=located
             )
         except TidewaterError as error:
             return self._failed(position, error)
-        self._record_commit(group, group.change, result)
+        self._record_commit(group, change, result)
         return [(Phase.CLEANUP, partial(self._cleanup, position))]
 
     def _record_commit(self, group: _Group, change: SnapshotChange, result: CommitResult) -> None:
@@ -344,13 +401,15 @@ class CompactionOperation:
         group = self._groups[position]
         written = [file.path for file in group.writer.written] if group.writer is not None else []
         if group.failure is not None and written and may_delete_written_files(group.failure):
+            claim = Claim(written, authorized=written, hint=self._reach)
+            deleter = Deleter(self._ctx, self._identifier, self._run_id)
             try:
-                report = Deleter(self._ctx, self._identifier, self._run_id).delete(
-                    written, authorized=written, why="uncommitted replacement file", own_writes=True
-                )
+                report = deleter.delete(claim, why="uncommitted replacement file", own_writes=True)
             except TidewaterError as error:
                 _note(group, f"cleanup failed, {len(written)} file(s) left as orphans: {failure_reason(error)}")
             else:
+                # The next failed group's proof reuses this walk while the table has not moved.
+                self._reach = report.reach
                 group.deleted = report.deleted
                 group.bytes_deleted = report.bytes_deleted
                 if report.rejected:

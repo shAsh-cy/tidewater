@@ -7,6 +7,7 @@ file is either fully present or absent. The returned FileRef carries column metr
 
 from __future__ import annotations
 
+import dataclasses
 import io
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -107,16 +108,7 @@ def write_data_file(  # noqa: PLR0913 - signature fixed by the workstream contra
         record_count=record_count,
         size_bytes=size,
         data_sequence_number=data_sequence_number,
-        metrics=FileMetrics(
-            column_sizes=metrics.column_sizes,
-            value_counts=metrics.value_counts,
-            null_value_counts=metrics.null_value_counts,
-            nan_value_counts=metrics.nan_value_counts,
-            lower_bounds=metrics.lower_bounds,
-            upper_bounds=metrics.upper_bounds,
-            split_offsets=metrics.split_offsets,
-            sort_order_id=sort_order_id,
-        ),
+        metrics=dataclasses.replace(metrics, sort_order_id=sort_order_id),
     )
 
 
@@ -134,29 +126,11 @@ def _position_delete_table(rows: Mapping[str, Sequence[int] | pa.Array]) -> pa.T
     return pa.Table.from_arrays([pa.concat_arrays(paths), pa.concat_arrays(positions)], schema=POSITION_DELETE_SCHEMA)
 
 
-def write_position_delete_file(
-    store: ObjectStore,
-    path: str,
-    rows: Mapping[str, Sequence[int] | pa.Array],
-    target: PartitionTarget = UNPARTITIONED,
-    *,
-    referenced_data_file: str | None = None,
-    compression: str = DEFAULT_COMPRESSION,
-) -> FileRef:
-    """Write a position delete file for ``{data file path: 0-based positions}``.
-
-    ``referenced_data_file`` may be set only when every row targets that one data file. The
-    file path bounds are recorded so that readers and validation can prune by path.
-    """
-    if referenced_data_file is not None and set(rows) != {referenced_data_file}:
-        raise UsageError("referenced_data_file must be the only data file the delete file targets")
-    table = _position_delete_table(rows)
-    if table.num_rows == 0:
-        raise UsageError("a position delete file needs at least one position")
-    _metadata, size = _write_parquet(store, path, POSITION_DELETE_SCHEMA, [table], compression)
+def _position_delete_metrics(table: pa.Table) -> FileMetrics:
+    """Counts and bounds of both columns. The path bounds let readers and validation prune by path."""
     path_range = pc.min_max(table.column(POSITION_DELETE_PATH_COLUMN)).as_py()
     pos_range = pc.min_max(table.column(POSITION_DELETE_POS_COLUMN)).as_py()
-    metrics = FileMetrics(
+    return FileMetrics(
         value_counts={POSITION_DELETE_PATH_ID: table.num_rows, POSITION_DELETE_POS_ID: table.num_rows},
         null_value_counts={POSITION_DELETE_PATH_ID: 0, POSITION_DELETE_POS_ID: 0},
         lower_bounds={
@@ -168,6 +142,27 @@ def write_position_delete_file(
             POSITION_DELETE_POS_ID: pos_range["max"].to_bytes(8, "little", signed=True),
         },
     )
+
+
+def write_position_delete_file(
+    store: ObjectStore,
+    path: str,
+    rows: Mapping[str, Sequence[int] | pa.Array],
+    target: PartitionTarget = UNPARTITIONED,
+    *,
+    referenced_data_file: str | None = None,
+) -> FileRef:
+    """Write a position delete file for ``{data file path: 0-based positions}``.
+
+    ``referenced_data_file`` may be set only when every row targets that one data file. The
+    file path bounds are recorded so that readers and validation can prune by path.
+    """
+    if referenced_data_file is not None and set(rows) != {referenced_data_file}:
+        raise UsageError("referenced_data_file must be the only data file the delete file targets")
+    table = _position_delete_table(rows)
+    if table.num_rows == 0:
+        raise UsageError("a position delete file needs at least one position")
+    _metadata, size = _write_parquet(store, path, POSITION_DELETE_SCHEMA, [table], DEFAULT_COMPRESSION)
     return FileRef(
         path=path,
         content=FileContent.POSITION_DELETES,
@@ -178,8 +173,21 @@ def write_position_delete_file(
         size_bytes=size,
         data_sequence_number=UNASSIGNED_SEQUENCE,
         referenced_data_file=referenced_data_file,
-        metrics=metrics,
+        metrics=_position_delete_metrics(table),
     )
+
+
+def _equality_delete_schema(schema: Schema, equality_ids: Sequence[int], table: pa.Table) -> pa.Schema:
+    """The Arrow fields of ``equality_ids``, each of which must be a column of ``table``."""
+    if not equality_ids:
+        raise UsageError("an equality delete file needs at least one equality field id")
+    by_id = {int(f.metadata[FIELD_ID_KEY]): f for f in compat.arrow_schema(schema)}
+    missing = [
+        field_id for field_id in equality_ids if field_id not in by_id or by_id[field_id].name not in table.column_names
+    ]
+    if missing:
+        raise UsageError(f"equality field ids {missing} are not columns of the schema and the delete rows")
+    return pa.schema([by_id[field_id] for field_id in equality_ids])
 
 
 def write_equality_delete_file(
@@ -197,16 +205,7 @@ def write_equality_delete_file(
     ``table`` columns are matched by name to the table schema's fields. With
     ``UNPARTITIONED`` as the target on a partitioned table this is a global delete.
     """
-    if not equality_ids:
-        raise UsageError("an equality delete file needs at least one equality field id")
-    full = compat.arrow_schema(schema)
-    by_id = {int(f.metadata[FIELD_ID_KEY]): f for f in full}
-    missing = [
-        field_id for field_id in equality_ids if field_id not in by_id or by_id[field_id].name not in table.column_names
-    ]
-    if missing:
-        raise UsageError(f"equality field ids {missing} are not columns of the schema and the delete rows")
-    delete_schema = pa.schema([by_id[field_id] for field_id in equality_ids])
+    delete_schema = _equality_delete_schema(schema, equality_ids, table)
     rows = table.select([f.name for f in delete_schema])
     parquet_metadata, size = _write_parquet(store, path, delete_schema, [rows], compression)
     record_count, metrics = compat.parquet_metrics(

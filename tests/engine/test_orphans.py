@@ -18,6 +18,7 @@ from tidewater.engine.orphans import (
     listing_problem,
     metadata_for_reachability,
     over_fraction,
+    scan,
 )
 from tidewater.engine.run import PhasedRun, drive
 from tidewater.iceberg.reachability import ReachableSet, reachable
@@ -267,6 +268,44 @@ def test_abort_when_another_table_nests_inside_the_location(env: Env) -> None:
     env.meter.reset()
     _phases, outcome = clean(env, identifier)
     assert_aborted(env, identifier, outcome, orphans, "overlaps the location of: db.inner")
+
+
+def test_the_overlap_check_is_left_to_the_proof_when_there_are_candidates(env: Env) -> None:
+    """The pass over the catalog is made once per run (docs/adr/0103). With candidates the
+    deletion proof makes it, and its refusal is the same safety abort, one phase later."""
+    identifier, orphans = table_with_orphans(env)
+    env.raw_catalog.create_table("db.inner", SCHEMA, location=f"{env.location(identifier)}/data/inner")
+    env.clock.advance(GRACE_MS + 1000)
+    env.meter.reset()
+    phases, outcome = clean(env, identifier)
+    assert phases == [Phase.READ, Phase.PLAN, Phase.CLEANUP]
+    assert_aborted(env, identifier, outcome, orphans, "overlaps the location of: db.inner")
+    assert outcome.planned_actions == 0
+    assert env.meter.counts.get(StoreOp.HEAD, 0) == 0
+
+
+def test_the_overlap_check_stays_in_the_scan_when_nothing_would_be_deleted(env: Env) -> None:
+    identifier, orphans = table_with_orphans(env)
+    env.raw_catalog.create_table("db.inner", SCHEMA, location=f"{env.location(identifier)}/data/inner")
+    env.clock.advance(GRACE_MS - 1000)
+    env.meter.reset()
+    phases, outcome = clean(env, identifier)
+    assert phases == [Phase.READ, Phase.PLAN]
+    assert_aborted(env, identifier, outcome, orphans, "overlaps the location of: db.inner")
+
+
+def test_a_dry_scan_makes_the_overlap_check_itself(env: Env) -> None:
+    """``plan`` and ``inspect`` hand their candidates to no proof, so their scan checks."""
+    identifier, _orphans = table_with_orphans(env)
+    env.raw_catalog.create_table("db.inner", SCHEMA, location=f"{env.location(identifier)}/data/inner")
+    env.clock.advance(GRACE_MS + 1000)
+    ctx = env.ctx()
+    found = scan(ctx, identifier, list_storage(ctx, identifier))
+    assert found.candidates
+    assert found.abort_reason is not None
+    assert "overlaps the location of: db.inner" in found.abort_reason
+    left_to_the_proof = scan(ctx, identifier, list_storage(ctx, identifier), proof_follows=True)
+    assert left_to_the_proof.abort_reason is None
 
 
 def test_abort_when_too_large_a_fraction_would_be_deleted(env: Env) -> None:

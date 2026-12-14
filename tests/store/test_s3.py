@@ -37,7 +37,9 @@ def test_split_s3_location() -> None:
     assert split_s3_location("s3://bucket/a/b.parquet") == ("s3", "bucket", "a/b.parquet")
     assert split_s3_location("s3a://bucket/k") == ("s3a", "bucket", "k")
     assert split_s3_location("s3n://bucket") == ("s3n", "bucket", "")
-    for bad in ("file:///x", "/x", "s3:///key", "gs://b/k"):
+    assert split_s3_location("s3://bucket//k") == ("s3", "bucket", "/k")
+    assert split_s3_location("S3A://Bucket/K") == ("S3A", "Bucket", "K")
+    for bad in ("file:///x", "/x", "s3:///key", "gs://b/k", "s3:/bucket/k", "bucket/k", "s3://"):
         with pytest.raises(PermanentStoreError):
             split_s3_location(bad)
 

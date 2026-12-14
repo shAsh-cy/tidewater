@@ -1,8 +1,7 @@
 diff --git a/src/tidewater/iceberg/committer.py b/src/tidewater/iceberg/committer.py
-index ac21079..22c4fec 100644
 --- a/src/tidewater/iceberg/committer.py
 +++ b/src/tidewater/iceberg/committer.py
-@@ -245,9 +245,7 @@ class Committer:
+@@ -276,9 +276,7 @@
          except AmbiguousCommitError:
              raise
          except Exception as err:
@@ -11,5 +10,5 @@ index ac21079..22c4fec 100644
 -            raise still_ambiguous(identifier, err) from err
 +            raise
  
-     def _commit_loop(
-         self, identifier: str, change: SnapshotChange, run_id: str, plan_sha256: str, unresolved: dict[str, _Attempt]
+     def _commit_loop(self, identifier: str, request: _Request, unresolved: dict[str, _Attempt]) -> CommitResult:
+         """The retry loop. ``unresolved`` collects the attempts whose outcome is unknown."""

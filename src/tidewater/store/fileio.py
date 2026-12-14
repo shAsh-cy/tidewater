@@ -16,17 +16,32 @@ from pyiceberg.typedef import EMPTY_DICT, Properties
 from tidewater.core.errors import ObjectNotFoundError
 from tidewater.core.protocols import ObjectStore
 
-DEFAULT_READ_AHEAD_BYTES = 1 << 20
+DEFAULT_READ_AHEAD_BYTES = 32 << 20
+"""The least a reader fetches for a read outside what it holds, and the largest object it
+fetches whole. The cost model predicts GET requests from the same number."""
+FIRST_FETCH_BYTES = 1 << 20
+"""What is fetched when a reader is opened: the head of an object of unknown size, or the
+tail (where Parquet keeps its footer) of an object too large to fetch whole."""
 
 
 class RangeReader(io.RawIOBase):
     """A seekable binary reader over ``ObjectStore.get_range``.
 
-    One window of bytes is kept. A read outside the window fetches at least ``read_ahead``
-    bytes, so a file smaller than ``read_ahead`` costs one GET and no HEAD.
+    One window of bytes is kept. Opening the reader fetches the first window, so a missing
+    object raises there. A read outside the window fetches at least ``read_ahead`` bytes.
+
+    ``size`` is what the caller believes the object's size to be, for example from a
+    manifest entry. It decides only what is fetched first: the whole object when it is at
+    most ``read_ahead`` bytes, otherwise its tail, where Parquet keeps the footer. Each of
+    these asks for one byte more than the size allows, so the answer itself shows where the
+    object ends, and a correct size costs no HEAD. A wrong size is never used as the size:
+    the reader then learns it with a HEAD, as it does when no size was given and the
+    object is larger than the first window.
     """
 
-    def __init__(self, store: ObjectStore, path: str, read_ahead: int = DEFAULT_READ_AHEAD_BYTES) -> None:
+    def __init__(
+        self, store: ObjectStore, path: str, read_ahead: int = DEFAULT_READ_AHEAD_BYTES, size: int | None = None
+    ) -> None:
         super().__init__()
         self._store = store
         self._path = path
@@ -35,7 +50,13 @@ class RangeReader(io.RawIOBase):
         self._size: int | None = None
         self._window_start = 0
         self._window = b""
-        self._fill(0, 0)
+        first = min(self._read_ahead, FIRST_FETCH_BYTES)
+        if size is None:
+            self._fetch(0, first)
+        elif size <= self._read_ahead:
+            self._fetch(0, max(0, size) + 1)
+        else:
+            self._fetch(size - first, first + 1)
 
     def readable(self) -> bool:
         return True
@@ -90,27 +111,30 @@ class RangeReader(io.RawIOBase):
         if self._size is not None and self._position >= self._size:
             return b""
         if not self._window_start <= self._position < self._window_start + len(self._window):
-            self._fill(self._position, length)
+            self._fetch(self._position, max(length, self._read_ahead))
         start = self._position - self._window_start
         chunk = self._window[start : start + length]
         self._position += len(chunk)
         return chunk
 
-    def _fill(self, offset: int, length: int) -> None:
-        wanted = max(length, self._read_ahead)
+    def _fetch(self, offset: int, wanted: int) -> None:
         data = self._store.get_range(self._path, offset, wanted)
         self._window_start = offset
         self._window = data
         if len(data) < wanted and (data or offset == 0):
+            # The store returned less than was asked for, so the object ends here.
             self._size = offset + len(data)
 
 
-def open_input(store: ObjectStore, path: str, *, read_ahead: int = DEFAULT_READ_AHEAD_BYTES) -> RangeReader:
+def open_input(
+    store: ObjectStore, path: str, *, read_ahead: int = DEFAULT_READ_AHEAD_BYTES, size: int | None = None
+) -> RangeReader:
     """A seekable binary file over ``store``, usable by ``pyarrow.parquet.ParquetFile``.
 
-    Raises ObjectNotFoundError when the object does not exist.
+    Pass the ``size`` a manifest entry records and the reader needs no HEAD. Raises
+    ObjectNotFoundError when the object does not exist.
     """
-    return RangeReader(store, path, read_ahead)
+    return RangeReader(store, path, read_ahead, size)
 
 
 class StoreInputFile(InputFile):
@@ -159,6 +183,8 @@ class _StoreOutputStream(io.BytesIO):
         self._store = store
         self._location = location
         self._abandoned = False
+        self.stored_bytes: int | None = None
+        """The length of the object once it has been stored."""
 
     def __exit__(
         self, exc_type: type[BaseException] | None, exc: BaseException | None, traceback: TracebackType | None
@@ -176,17 +202,25 @@ class _StoreOutputStream(io.BytesIO):
             return
         self._abandoned = True
         try:
-            self._store.put(self._location, self.getvalue())
+            data = self.getvalue()
+            self._store.put(self._location, data)
+            self.stored_bytes = len(data)
         finally:
             super().close()
 
 
 class StoreOutputFile(OutputFile):
+    """An OutputFile that remembers the stream it handed out, so the length of what that
+    stream stored is known without asking the store."""
+
     def __init__(self, location: str, store: ObjectStore) -> None:
         super().__init__(location)
         self._store = store
+        self._stream: _StoreOutputStream | None = None
 
     def __len__(self) -> int:
+        if self._stream is not None and self._stream.stored_bytes is not None:
+            return self._stream.stored_bytes
         return self._store.head(self.location).size_bytes
 
     def exists(self) -> bool:
@@ -198,7 +232,8 @@ class StoreOutputFile(OutputFile):
     def create(self, overwrite: bool = False) -> OutputStream:
         if not overwrite and self._store.exists(self.location):
             raise FileExistsError(self.location)
-        return _StoreOutputStream(self._store, self.location)
+        self._stream = _StoreOutputStream(self._store, self.location)
+        return self._stream
 
 
 class StoreFileIO(FileIO):

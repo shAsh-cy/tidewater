@@ -14,23 +14,27 @@ the PyIceberg code path that would.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from tidewater.engine.audit import ACTION_DELETE_OBJECT, AuditRecord
 from tidewater.engine.context import EngineContext
-from tidewater.engine.proof import Reach, Rejection, prove
+from tidewater.engine.proof import Claim, Reach, Rejection, prove
 
 
 @dataclass(frozen=True, slots=True)
 class DeleteReport:
-    """What one delete call did. At most one of ``deleted``, ``would_delete`` and ``rejected`` is filled."""
+    """What one delete call did. At most one of ``deleted``, ``would_delete`` and ``rejected`` is filled.
+
+    ``reach`` is the reachable set the proof judged by; a run that deletes again passes it
+    on as the next claim's hint.
+    """
 
     deleted: tuple[str, ...] = ()
     bytes_deleted: int = 0
     would_delete: tuple[str, ...] = ()
     would_delete_bytes: int = 0
     rejected: tuple[Rejection, ...] = ()
+    reach: Reach | None = None
 
     def rejection_summary(self) -> str:
         first = self.rejected[0]
@@ -49,25 +53,16 @@ class Deleter:
         self._identifier = identifier
         self._run_id = run_id
 
-    def delete(
-        self,
-        paths: Sequence[str],
-        *,
-        authorized: Collection[str],
-        why: str,
-        grace_ms: int | None = None,
-        hint: Reach | None = None,
-        own_writes: bool = False,
-    ) -> DeleteReport:
+    def delete(self, claim: Claim, *, why: str, own_writes: bool = False) -> DeleteReport:
         ctx = self._ctx
-        proof = prove(ctx, self._identifier, paths, authorized=authorized, grace_ms=grace_ms, hint=hint)
+        proof = prove(ctx, self._identifier, claim)
         if proof.rejected:
-            return DeleteReport(rejected=proof.rejected)
+            return DeleteReport(rejected=proof.rejected, reach=proof.reach)
         survivors = proof.survivors
         total = sum(info.size_bytes for info in survivors)
         survivor_paths = tuple(info.path for info in survivors)
         if not delete_permitted(allow_delete=ctx.config.allow_delete, own_writes=own_writes):
-            return DeleteReport(would_delete=survivor_paths, would_delete_bytes=total)
+            return DeleteReport(would_delete=survivor_paths, would_delete_bytes=total, reach=proof.reach)
         now_ms = ctx.clock.now_ms()
         ctx.audit.append(
             self._identifier,
@@ -80,4 +75,4 @@ class Deleter:
         )
         for info in survivors:
             ctx.store.delete(info.path)
-        return DeleteReport(deleted=survivor_paths, bytes_deleted=total)
+        return DeleteReport(deleted=survivor_paths, bytes_deleted=total, reach=proof.reach)

@@ -18,8 +18,9 @@ the real error as its cause, because the earlier request may still be applied
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from types import MappingProxyType
 
 from pyiceberg.table.refs import SnapshotRef, SnapshotRefType
 from pyiceberg.table.snapshots import Snapshot
@@ -45,7 +46,7 @@ from tidewater.core.errors import (
 from tidewater.core.protocols import Catalog, Clock, IdSource, Meter, ObjectStore, Stage, TableState
 from tidewater.core.types import CommitResult, SnapshotChange
 from tidewater.iceberg import compat
-from tidewater.iceberg.metadata import DEFAULT_LIMITS, MetadataLimits
+from tidewater.iceberg.metadata import DEFAULT_LIMITS, MetadataLimits, MetadataReader, SnapshotMemo
 from tidewater.iceberg.snapshot_build import BuiltSnapshot, SnapshotBuilder, snapshot_timestamp_ms
 from tidewater.iceberg.validation import check_rewrite
 
@@ -71,6 +72,28 @@ class RetryPolicy:
     min_wait_ms: int = 100
     max_wait_ms: int = 10_000
     total_timeout_ms: int = 60_000
+
+
+@dataclass(frozen=True, slots=True)
+class CommitSettings:
+    """How a committer retries, what it stamps on snapshots and how much metadata it reads."""
+
+    retry: RetryPolicy = field(default_factory=RetryPolicy)
+    version: str = tidewater.__version__
+    limits: MetadataLimits = DEFAULT_LIMITS
+
+
+NOT_LOCATED: Mapping[str, str] = MappingProxyType({})
+
+
+@dataclass(frozen=True, slots=True)
+class _Request:
+    """One ``commit`` call: the change and what is stamped on or known about it."""
+
+    change: SnapshotChange
+    run_id: str
+    plan_sha256: str
+    located: Mapping[str, str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +175,8 @@ class _Attempt:
     built: BuiltSnapshot
     requirements: tuple[TableRequirement, ...]
     updates: tuple[TableUpdate, ...]
+    tracked: bool = False
+    """True when the caller located removed paths, so later calls may name the same manifests."""
 
 
 def branch_head(state: TableState, branch: str) -> Snapshot | None:
@@ -199,40 +224,45 @@ def _ref_update(branch: str, snapshot_id: int, existing: SnapshotRef | None) -> 
     )
 
 
+@dataclass(slots=True)
 class Committer:
-    """Commits SnapshotChanges and metadata-only changes with validation and bounded retry."""
+    """Commits SnapshotChanges and metadata-only changes with validation and bounded retry.
 
-    def __init__(
-        self,
-        catalog: Catalog,
-        store: ObjectStore,
-        clock: Clock,
-        ids: IdSource,
-        meter: Meter,
-        retry: RetryPolicy | None = None,
-        version: str = tidewater.__version__,
-        *,
-        limits: MetadataLimits = DEFAULT_LIMITS,
-    ) -> None:
-        self._catalog = catalog
-        self._store = store
-        self._clock = clock
-        self._ids = ids
-        self._meter = meter
-        self._retry = retry if retry is not None else RetryPolicy()
-        self._version = version
-        self._limits = limits
+    ``memo`` holds what earlier calls read about committed snapshots, so a run that
+    validates and commits many changes against the same starting snapshot reads each
+    snapshot's delta once (docs/adr/0100). Use one committer, or one memo, per run.
+    """
+
+    catalog: Catalog
+    store: ObjectStore
+    clock: Clock
+    ids: IdSource
+    meter: Meter
+    settings: CommitSettings = field(default_factory=CommitSettings)
+    memo: SnapshotMemo = field(default_factory=SnapshotMemo)
 
     def validate(self, identifier: str, change: SnapshotChange) -> None:
         """Run section 3.3 validation against the current head. Writes nothing.
 
         Raises ValidationConflictError naming the conflicting snapshot and paths.
         """
-        state = self._catalog.load(identifier)
-        self._validate(state, change)
+        state = self.catalog.load(identifier)
+        self._validate(self._reader(state), state, change)
 
-    def commit(self, identifier: str, change: SnapshotChange, *, run_id: str, plan_sha256: str = "") -> CommitResult:
+    def commit(
+        self,
+        identifier: str,
+        change: SnapshotChange,
+        *,
+        run_id: str,
+        plan_sha256: str = "",
+        located: Mapping[str, str] = NOT_LOCATED,
+    ) -> CommitResult:
         """Commit ``change`` as one snapshot on ``change.branch``.
+
+        ``located`` maps removed paths to the manifest the caller read their entries from.
+        It is a hint: only those manifests are opened to find the paths, and a path it does
+        not cover, or covers wrongly, is searched for in every manifest.
 
         Raises ValidationConflictError (never retried), RetriesExhaustedError,
         AmbiguousCommitError (outcome unknown), RefusedError (format other than v2),
@@ -240,8 +270,9 @@ class Committer:
         call ended ambiguously, every error is raised as AmbiguousCommitError.
         """
         unresolved: dict[str, _Attempt] = {}
+        request = _Request(change, run_id, plan_sha256, located)
         try:
-            return self._commit_loop(identifier, change, run_id, plan_sha256, unresolved)
+            return self._commit_loop(identifier, request, unresolved)
         except AmbiguousCommitError:
             raise
         except Exception as err:
@@ -249,23 +280,22 @@ class Committer:
                 raise
             raise still_ambiguous(identifier, err) from err
 
-    def _commit_loop(
-        self, identifier: str, change: SnapshotChange, run_id: str, plan_sha256: str, unresolved: dict[str, _Attempt]
-    ) -> CommitResult:
+    def _commit_loop(self, identifier: str, request: _Request, unresolved: dict[str, _Attempt]) -> CommitResult:
         """The retry loop. ``unresolved`` collects the attempts whose outcome is unknown."""
+        change = request.change
         operation = change.summary.get(OPERATION_PROPERTY, change.operation)
-        budget = _RetryBudget(self._retry, self._clock, self._ids)
+        budget = _RetryBudget(self.settings.retry, self.clock, self.ids)
         while True:
             attempt_number = budget.start_attempt()
-            with self._meter.scope(operation, Stage.MANIFEST):
+            with self.meter.scope(operation, Stage.MANIFEST):
                 state = self._load(identifier, after_ambiguity=bool(unresolved))
                 landed = self._landed(state, unresolved, attempt_number)
                 if landed is not None:
                     return landed
-                attempt = self._prepare(state, change, run_id, plan_sha256, attempt_number)
+                attempt = self._prepare(state, request, attempt_number)
             try:
-                with self._meter.scope(operation, Stage.COMMIT):
-                    self._catalog.commit(identifier, attempt.requirements, attempt.updates)
+                with self.meter.scope(operation, Stage.COMMIT):
+                    self.catalog.commit(identifier, attempt.requirements, attempt.updates)
             except AmbiguousCommitError as err:
                 unresolved[attempt.attempt_id] = attempt
                 landed = self._landed(self._load(identifier, after_ambiguity=True), unresolved, attempt_number)
@@ -303,10 +333,10 @@ class Committer:
     def _metadata_loop(
         self, identifier: str, build: MetadataChangeBuilder, operation: str, seen: _AmbiguitySeen
     ) -> MetadataCommitResult:
-        budget = _RetryBudget(self._retry, self._clock, self._ids)
+        budget = _RetryBudget(self.settings.retry, self.clock, self.ids)
         while True:
             attempts = budget.start_attempt()
-            with self._meter.scope(operation, Stage.MANIFEST):
+            with self.meter.scope(operation, Stage.MANIFEST):
                 state = self._load(identifier, after_ambiguity=seen.ambiguous)
                 planned = build(state)
             if planned is None:
@@ -314,8 +344,8 @@ class Committer:
                     state, attempts, committed=seen.ambiguous, resolved_ambiguity=seen.ambiguous
                 )
             try:
-                with self._meter.scope(operation, Stage.COMMIT):
-                    committed = self._catalog.commit(identifier, planned[0], planned[1])
+                with self.meter.scope(operation, Stage.COMMIT):
+                    committed = self.catalog.commit(identifier, planned[0], planned[1])
             except AmbiguousCommitError as err:
                 seen.ambiguous = True
                 reloaded = self._load(identifier, after_ambiguity=True)
@@ -330,47 +360,45 @@ class Committer:
     def _load(self, identifier: str, *, after_ambiguity: bool) -> TableState:
         """Load the table. After an ambiguous attempt a failed load leaves the outcome unknown."""
         if not after_ambiguity:
-            return self._catalog.load(identifier)
+            return self.catalog.load(identifier)
         try:
-            return self._catalog.load(identifier)
+            return self.catalog.load(identifier)
         except Exception as err:
             raise AmbiguousCommitError(
                 f"{identifier}: cannot reload after an ambiguous commit: {type(err).__name__}: {err}"
             ) from err
 
-    def _validate(self, state: TableState, change: SnapshotChange) -> None:
+    def _reader(self, state: TableState) -> MetadataReader:
+        return MetadataReader(state.metadata, self.store, self.settings.limits, self.memo)
+
+    def _validate(self, reader: MetadataReader, state: TableState, change: SnapshotChange) -> None:
         if change.validation is None:
             return
         head = branch_head(state, change.branch)
-        check_rewrite(
-            state,
-            self._store,
-            change.validation,
-            head.snapshot_id if head is not None else None,
-            limits=self._limits,
-        )
+        check_rewrite(reader, change.validation, head.snapshot_id if head is not None else None)
 
-    def _prepare(
-        self, state: TableState, change: SnapshotChange, run_id: str, plan_sha256: str, attempt_number: int
-    ) -> _Attempt:
+    def _prepare(self, state: TableState, request: _Request, attempt_number: int) -> _Attempt:
         """Validate against ``state`` and write the attempt's manifests. Runs on every attempt."""
+        change = request.change
         refuse_unsupported_format(state)
         parent = branch_head(state, change.branch)
-        self._validate(state, change)
-        attempt_id = self._ids.attempt_id()
-        builder = SnapshotBuilder(state, self._store, self._ids, self._new_snapshot_id(state), self._limits)
+        reader = self._reader(state)
+        self._validate(reader, state, change)
+        attempt_id = self.ids.attempt_id()
+        located = {path: self.memo.current_manifest(manifest) for path, manifest in request.located.items()}
+        builder = SnapshotBuilder(reader, self.ids, self._new_snapshot_id(state), located)
         properties = {
             **change.summary,
-            RUN_ID_PROPERTY: run_id,
-            PLAN_SHA256_PROPERTY: plan_sha256,
+            RUN_ID_PROPERTY: request.run_id,
+            PLAN_SHA256_PROPERTY: request.plan_sha256,
             ATTEMPT_ID_PROPERTY: attempt_id,
-            VERSION_PROPERTY: self._version,
+            VERSION_PROPERTY: self.settings.version,
         }
         try:
             built = builder.build(
                 change,
                 parent,
-                timestamp_ms=snapshot_timestamp_ms(self._clock.now_ms(), parent),
+                timestamp_ms=snapshot_timestamp_ms(self.clock.now_ms(), parent),
                 attempt_number=attempt_number,
                 properties=properties,
             )
@@ -386,11 +414,11 @@ class Committer:
             AddSnapshotUpdate(snapshot=built.snapshot),
             _ref_update(change.branch, built.snapshot.snapshot_id, state.metadata.refs.get(change.branch)),
         )
-        return _Attempt(attempt_id=attempt_id, built=built, requirements=requirements, updates=updates)
+        return _Attempt(attempt_id, built, requirements, updates, tracked=bool(request.located))
 
     def _new_snapshot_id(self, state: TableState) -> int:
         while True:
-            candidate = self._ids.snapshot_id()
+            candidate = self.ids.snapshot_id()
             if state.metadata.snapshot_by_id(candidate) is None:
                 return candidate
 
@@ -407,6 +435,8 @@ class Committer:
     def _result(
         self, attempt: _Attempt, snapshot: Snapshot, attempts: int, *, resolved_ambiguity: bool
     ) -> CommitResult:
+        if attempt.tracked:
+            self.memo.moved.update(attempt.built.rewritten)
         return CommitResult(
             snapshot_id=snapshot.snapshot_id,
             sequence_number=snapshot.sequence_number or 0,
@@ -427,7 +457,7 @@ class Committer:
     def _delete_unreferenced(self, paths: Sequence[str]) -> None:
         for path in paths:
             try:
-                self._store.delete(path)
+                self.store.delete(path)
             except StoreError as err:
                 # The file stays behind as an orphan; orphan cleanup removes it later.
                 logger.warning("could not delete unreferenced metadata file %s: %s", path, type(err).__name__)

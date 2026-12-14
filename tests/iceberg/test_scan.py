@@ -1,5 +1,6 @@
 import io
 from dataclasses import replace
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -9,8 +10,10 @@ from pyiceberg.types import DoubleType, LongType, NestedField, StringType
 
 from tests.iceberg.support import DAY1, SCHEMA, arrow_rows, keys_of, rows_on
 from tests.iceberg.v3_support import write_puffin
+from tests.store.recording import RecordingMeter
 from tidewater.core.errors import ObjectNotFoundError, RefusedError, UntrustedMetadataError
 from tidewater.core.fakes import InMemoryStore
+from tidewater.core.protocols import ObjectStore
 from tidewater.core.types import FileContent, FileRef
 from tidewater.iceberg.datafile import (
     write_data_file,
@@ -21,22 +24,24 @@ from tidewater.iceberg.delete_index import position_delete_targets, read_delete_
 from tidewater.iceberg.scan import (
     DeleteCounts,
     DeleteFileCache,
+    ReadOptions,
     batch_positions,
     equality_mask,
     field_ids,
     position_mask,
     read_data_file,
 )
+from tidewater.store.decorators import CountingStore
 
 DATA = "mem://t/data/a.parquet"
 
 
-def stored_data(store: InMemoryStore, keys: list[int], path: str = DATA) -> FileRef:
+def stored_data(store: ObjectStore, keys: list[int], path: str = DATA) -> FileRef:
     return write_data_file(store, path, SCHEMA, 0, (), "", [arrow_rows(rows_on(DAY1, keys))])
 
 
-def read_keys(store: InMemoryStore, data_file: FileRef, deletes: list[FileRef], **options: object) -> list[int]:
-    batches = list(read_data_file(store, SCHEMA, data_file, deletes, **options))  # type: ignore[arg-type]  # test passthrough
+def read_keys(store: ObjectStore, data_file: FileRef, deletes: list[FileRef], **options: Any) -> list[int]:
+    batches = list(read_data_file(store, SCHEMA, data_file, deletes, ReadOptions(**options)))
     return [k for batch in batches for k in batch.column("k").to_pylist()]
 
 
@@ -126,7 +131,7 @@ def test_equality_delete_on_two_columns_is_null_safe() -> None:
     delete_rows = pa.table({"k": pa.array([1, 2, 4], pa.int64()), "v": pa.array(["b", None, None], pa.large_string())})
     eq = write_equality_delete_file(store, "mem://t/data/eq.parquet", SCHEMA, [1, 3], delete_rows)
     counts = DeleteCounts()
-    batches = list(read_data_file(store, SCHEMA, data_file, [eq], counts=counts))
+    batches = list(read_data_file(store, SCHEMA, data_file, [eq], ReadOptions(counts=counts)))
     assert [
         (k, v) for b in batches for k, v in zip(b.column("k").to_pylist(), b.column("v").to_pylist(), strict=True)
     ] == [
@@ -340,3 +345,22 @@ def test_a_deletion_vector_larger_than_the_limit_is_refused_before_it_is_fetched
         DeleteFileCache(store).positions(vector, DATA)
     with pytest.raises(UntrustedMetadataError, match="the limit is 8"):
         DeleteFileCache(store, max_deletion_vector_bytes=8).positions(replace(vector, content_size_bytes=9), DATA)
+
+
+def test_the_cache_names_the_targets_of_a_position_delete_from_the_one_read() -> None:
+    """Compaction asks which data files a delete file names and then which positions it
+    deletes in them. Both answers come from one read of the file."""
+    meter = RecordingMeter()
+    store = CountingStore(InMemoryStore(), meter)
+    first = stored_data(store, list(range(4)), "mem://t/data/a.parquet")
+    delete = write_position_delete_file(
+        store, "mem://t/data/pd.parquet", {"mem://t/data/a.parquet": [0, 2], "mem://t/data/b.parquet": [3]}
+    )
+    cache = DeleteFileCache(store)
+    meter.records.clear()
+
+    assert cache.targets(delete) == frozenset({"mem://t/data/a.parquet", "mem://t/data/b.parquet"})
+    assert read_keys(store, first, [delete], cache=cache) == [1, 3]
+    assert cache.targets(delete) == frozenset({"mem://t/data/a.parquet", "mem://t/data/b.parquet"})
+
+    assert [path for op, path, *_ in meter.records if path == delete.path] == [delete.path]

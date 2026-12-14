@@ -185,3 +185,73 @@ def test_bytes_input_file() -> None:
     with source.open() as stream:
         stream.seek(2)
         assert stream.read() == b"cdef"
+
+
+PAYLOAD = bytes(range(256)) * 40
+
+
+def big() -> tuple[CountingStore, RecordingMeter]:
+    store, meter = counted()
+    store.put("mem://t/big", PAYLOAD)
+    meter.records.clear()
+    return store, meter
+
+
+def test_a_known_size_within_the_read_ahead_is_one_get_of_the_whole_object() -> None:
+    store, meter = big()
+    reader = open_input(store, "mem://t/big", size=len(PAYLOAD))
+    assert reader.seek(-8, io.SEEK_END) == len(PAYLOAD) - 8
+    assert reader.read(8) == PAYLOAD[-8:]
+    reader.seek(0)
+    assert reader.readall() == PAYLOAD
+    assert reader.read(1) == b""
+    assert meter.ops() == [StoreOp.GET]
+    assert meter.records[0][2] == len(PAYLOAD)
+
+
+def test_a_known_size_above_the_read_ahead_starts_with_the_tail_and_needs_no_head() -> None:
+    store, meter = big()
+    reader = RangeReader(store, "mem://t/big", read_ahead=100, size=len(PAYLOAD))
+    assert reader.size() == len(PAYLOAD)
+    reader.seek(-8, io.SEEK_END)
+    assert reader.read(8) == PAYLOAD[-8:]
+    assert meter.ops() == [StoreOp.GET]
+    assert meter.records[0][2] == 100
+    reader.seek(1000)
+    assert reader.read(150) == PAYLOAD[1000:1150]
+    assert meter.ops() == [StoreOp.GET, StoreOp.GET]
+
+
+@pytest.mark.parametrize("declared", [len(PAYLOAD) - 1, len(PAYLOAD) + 1, 1, 10 * len(PAYLOAD), 0, -5])
+@pytest.mark.parametrize("read_ahead", [100, 1 << 20])
+def test_a_wrong_declared_size_is_never_taken_for_the_size(declared: int, read_ahead: int) -> None:
+    """The size in a manifest entry is metadata and may be wrong. The reader must still
+    return the object's own bytes and its own length."""
+    store, meter = big()
+    reader = RangeReader(store, "mem://t/big", read_ahead=read_ahead, size=declared)
+    assert reader.seek(0, io.SEEK_END) == len(PAYLOAD)
+    reader.seek(-8, io.SEEK_END)
+    assert reader.read(8) == PAYLOAD[-8:]
+    reader.seek(0)
+    assert reader.readall() == PAYLOAD
+    assert meter.count(StoreOp.HEAD) <= 1
+
+
+def test_a_missing_object_raises_at_open_with_a_known_size_too() -> None:
+    store, _meter = counted()
+    for size in (10, 1 << 30):
+        with pytest.raises(ObjectNotFoundError):
+            RangeReader(store, "mem://t/none", read_ahead=100, size=size)
+
+
+def test_a_written_file_reports_its_length_without_a_head() -> None:
+    store, meter = counted()
+    file_io = StoreFileIO(store)
+    output = file_io.new_output("mem://t/out.bin")
+    with output.create(overwrite=True) as stream:
+        stream.write(b"twelve bytes")
+    meter.records.clear()
+    assert len(output) == 12
+    assert meter.ops() == []
+    assert len(file_io.new_output("mem://t/out.bin")) == 12
+    assert meter.ops() == [StoreOp.HEAD]
