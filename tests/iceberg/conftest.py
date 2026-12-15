@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.iceberg.support import Env
+from tests.support.env import Env
 
 
 @pytest.fixture

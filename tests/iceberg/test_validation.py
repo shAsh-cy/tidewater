@@ -2,10 +2,12 @@ from dataclasses import replace
 
 import pytest
 
-from tests.iceberg.support import DAY1, Env, day_target, rows_on
+from tests.support.env import Env
+from tests.support.tables import DAY1, rows_on
 from tidewater.core.errors import ValidationConflictError
 from tidewater.core.types import FileContent, FileRef, RewriteValidation, SnapshotChange
 from tidewater.iceberg.datafile import write_position_delete_file
+from tidewater.iceberg.days import day_target
 from tidewater.iceberg.metadata import MetadataReader, SnapshotDelta
 from tidewater.iceberg.validation import (
     bounds_may_include,

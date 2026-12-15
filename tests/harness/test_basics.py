@@ -10,6 +10,7 @@ from tidewater.core.errors import UsageError
 from tidewater.harness import canonical, workloads
 from tidewater.harness.model import Model
 from tidewater.harness.rng import SeededRng, derive_seed
+from tidewater.iceberg.days import DAY_FIELD_NAME, DAY_SPEC
 
 
 def rows(keys: list[int], rev: int = 0, day: int = 0) -> pa.Table:
@@ -116,7 +117,7 @@ class TestWorkloads:
     def test_schema_and_spec(self) -> None:
         schema = workloads.table_schema()
         assert [field.name for field in schema.fields] == list(canonical.COLUMNS)
-        assert workloads.partition_spec().fields[0].name == workloads.PARTITION_FIELD_NAME
+        assert DAY_SPEC.fields[0].name == DAY_FIELD_NAME == "ts_day"
 
 
 class TestModel:

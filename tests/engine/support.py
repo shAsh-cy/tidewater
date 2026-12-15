@@ -1,65 +1,30 @@
-"""Shared setup for the engine tests: a real SqlCatalog on SQLite, a local store with a
-virtual clock, seeded ids, and two independent readers for cross-checks."""
+"""Setup of the engine tests: the warehouse of ``tests.support.env`` with an engine on top,
+a store that fails on its nth request, and helpers that step a run."""
 
 from __future__ import annotations
-
-__all__ = [
-    "DAY1",
-    "DAY2",
-    "DAY_MS",
-    "DAY_SPEC",
-    "HOUR_MS",
-    "SCHEMA",
-    "Env",
-    "FailNth",
-    "Row",
-    "ScriptedCatalog",
-    "SimulatedCrash",
-    "arrow_rows",
-    "day_target",
-    "duckdb_scan",
-    "finish",
-    "keys_of",
-    "rows_on",
-    "step_through",
-]
 
 import datetime as dt
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from tests.iceberg.support import (
-    DAY1,
-    DAY2,
-    DAY_SPEC,
-    SCHEMA,
-    Row,
-    ScriptedCatalog,
-    arrow_rows,
-    day_target,
-    duckdb_scan,
-    keys_of,
-    read_view,
-    rows_on,
-)
-from tests.iceberg.support import Env as TableEnv
+from tests.support.env import Env as TableEnv
+from tests.support.tables import Row, duckdb_scan, keys_of, read_view, rows_on
 from tidewater.core.deterministic import SeededIds
 from tidewater.core.outcome import Outcome
 from tidewater.core.protocols import Catalog, MaintenanceRequest, ObjectStore, StoreOp, drive
 from tidewater.core.types import FileRef, OpKind, Phase, SnapshotChange
-from tidewater.core.units import DAY_MS, HOUR_MS
 from tidewater.engine.audit import MemoryAuditLog
 from tidewater.engine.config import EngineConfig
 from tidewater.engine.context import EngineContext
 from tidewater.engine.engine import TidewaterEngine
 from tidewater.engine.run import PhasedRun
-from tidewater.harness.faults import SimulatedCrash
 from tidewater.iceberg.committer import Committer
 from tidewater.iceberg.datafile import (
     UNPARTITIONED,
     PartitionTarget,
 )
+from tidewater.iceberg.days import day_target
 from tidewater.iceberg.metadata import load_view
 
 

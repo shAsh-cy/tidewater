@@ -6,6 +6,7 @@ Every builder validates its result against ``report/schema.json`` before returni
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from enum import StrEnum
 from typing import Any, NotRequired, TypedDict, Unpack
 
 from tidewater.core.units import MIB
@@ -14,14 +15,25 @@ from tidewater.harness.run import RunResult
 from tidewater.report import SCHEMA_VERSION
 from tidewater.report.validate import validate_document
 
-TIER_MODEL = "model"
-TIER_ENGINE = "engine"
-STATUS_PASS = "pass"  # noqa: S105 - a matrix cell status, not a credential
-STATUS_FINDING = "finding"
-STATUS_OBSERVED = "observed"
-STATUS_NOT_EXERCISED = "not_exercised"
-STATUS_UNSUPPORTED = "unsupported"
-STATUS_NOT_RUN = "not_run"
+
+class Tier(StrEnum):
+    """Which harness ran: the model tier in one process, or the engine tier on the local stack."""
+
+    MODEL = "model"
+    ENGINE = "engine"
+
+
+class CellStatus(StrEnum):
+    """The status of one cell of the conformance matrix, as the report schema spells it."""
+
+    PASS = "pass"  # noqa: S105 - a matrix cell status, not a credential
+    FINDING = "finding"
+    OBSERVED = "observed"
+    NOT_EXERCISED = "not_exercised"
+    UNSUPPORTED = "unsupported"
+    NOT_RUN = "not_run"
+
+
 FINDING_PENDING = "pending report"
 DEFAULT_TARGET_FILE_SIZE_BYTES = 64 * MIB
 
@@ -31,7 +43,7 @@ def _validated(document: dict[str, Any]) -> dict[str, Any]:
     return document
 
 
-def playback_document(result: RunResult, scenario: str, *, tier: str = TIER_MODEL) -> dict[str, Any]:
+def playback_document(result: RunResult, scenario: str, *, tier: Tier = Tier.MODEL) -> dict[str, Any]:
     """The step timeline of one run and the violation it ended with, if any."""
     violation = result.violation
     return _validated(
@@ -70,7 +82,7 @@ def scenario_document(result: RunResult, **about: Unpack[ScenarioFields]) -> dic
             "title": about["title"],
             "description": about["description"],
             "engine": result.engine,
-            "tier": about.get("tier", TIER_MODEL),
+            "tier": about.get("tier", Tier.MODEL),
             "target_file_size_bytes": about.get("target_file_size_bytes", DEFAULT_TARGET_FILE_SIZE_BYTES),
             "focus_partition": about["focus_partition"],
             "frames": list(result.frames),
@@ -81,21 +93,21 @@ def scenario_document(result: RunResult, **about: Unpack[ScenarioFields]) -> dic
 class CellDetails(TypedDict, total=False):
     """What a matrix cell may say beside its status and reason."""
 
-    tier: str
+    tier: Tier
     invariant: str | None
     seeds: int | None
     playback: str | None
 
 
-def cell(engine: str, scenario: str, status: str, reason: str, **details: Unpack[CellDetails]) -> dict[str, Any]:
+def cell(engine: str, scenario: str, status: CellStatus, reason: str, **details: Unpack[CellDetails]) -> dict[str, Any]:
     document: dict[str, Any] = {
         "engine": engine,
         "scenario": scenario,
-        "tier": details.get("tier", TIER_MODEL),
+        "tier": details.get("tier", Tier.MODEL),
         "status": status,
         "reason": public_text(reason),
         "invariant": details.get("invariant"),
-        "finding_status": FINDING_PENDING if status == STATUS_FINDING else None,
+        "finding_status": FINDING_PENDING if status == CellStatus.FINDING else None,
         "playback": details.get("playback"),
     }
     if details.get("seeds") is not None:

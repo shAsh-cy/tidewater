@@ -13,9 +13,7 @@ from types import MappingProxyType
 
 import pyarrow as pa
 import pyarrow.compute as pc
-from pyiceberg.partitioning import PartitionField, PartitionSpec
 from pyiceberg.schema import Schema
-from pyiceberg.transforms import DayTransform
 from pyiceberg.types import DecimalType, IntegerType, LongType, NestedField, StringType, StructType, TimestampType
 
 from tidewater.core.errors import UsageError
@@ -24,7 +22,6 @@ from tidewater.harness.canonical import CANONICAL_SCHEMA
 SECONDS_PER_DAY = 86_400
 BASE_DAY = 20_423
 """Day ordinal (days since 1970-01-01) of 2025-12-01, the first partition a workload writes."""
-PARTITION_FIELD_NAME = "ts_day"
 TABLE_PROPERTIES: Mapping[str, str] = MappingProxyType({"format-version": "2"})
 
 OP_APPEND = "append"
@@ -58,12 +55,6 @@ def table_schema() -> Schema:
             required=False,
         ),
         NestedField(8, "rev", IntegerType(), required=True),
-    )
-
-
-def partition_spec() -> PartitionSpec:
-    return PartitionSpec(
-        PartitionField(source_id=2, field_id=1000, transform=DayTransform(), name=PARTITION_FIELD_NAME)
     )
 
 

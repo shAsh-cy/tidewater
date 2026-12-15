@@ -4,7 +4,8 @@ import dataclasses
 
 import pytest
 
-from tests.engine.support import DAY1, DAY2, Env
+from tests.engine.support import Env
+from tests.support.tables import DAY1, DAY2
 from tidewater.core.errors import RefusedError, SafetyAbortError
 from tidewater.core.protocols import StoreOp
 from tidewater.core.types import FileContent, FileRef, OpKind, SnapshotChange

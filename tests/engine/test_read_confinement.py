@@ -5,7 +5,8 @@ from __future__ import annotations
 import pytest
 from pyiceberg.table.update import AddSnapshotUpdate, SetSnapshotRefUpdate
 
-from tests.engine.support import DAY1, Env, rows_on
+from tests.engine.support import Env
+from tests.support.tables import DAY1, rows_on
 from tidewater.core.errors import PathSafetyError
 from tidewater.core.outcome import OutcomeKind
 from tidewater.core.protocols import StoreOp

@@ -27,7 +27,7 @@ import pyarrow as pa
 from pyiceberg.catalog import Catalog, load_catalog
 
 from bench.costdoc import OperationEntry, combined_payback, predicted_requests
-from bench.model import DAY_SPEC, SCHEMA, day_of, generate_rows
+from bench.model import SCHEMA, day_of, generate_rows
 from bench.raw import RawLog
 from bench.rewrite import group_minimum
 from bench.stats import summarize
@@ -49,6 +49,7 @@ from tidewater.engine.context import EngineContext
 from tidewater.engine.engine import TidewaterEngine
 from tidewater.engine.priced_cost import default_price_tables
 from tidewater.iceberg import compat
+from tidewater.iceberg.days import DAY_SPEC
 from tidewater.iceberg.metadata import load_view
 from tidewater.meter.cost import CostModel
 from tidewater.meter.meter import RequestMeter, requests_from_events

@@ -3,7 +3,8 @@ from __future__ import annotations
 import dataclasses
 from typing import cast
 
-from tests.engine.support import DAY1, SCHEMA, Env, rows_on
+from tests.engine.support import Env
+from tests.support.tables import DAY1, SCHEMA, rows_on
 from tidewater.core.protocols import ObjectStore, StoreOp
 from tidewater.core.types import FileRef, ObjectInfo
 from tidewater.core.units import DAY_MS

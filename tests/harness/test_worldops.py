@@ -32,6 +32,7 @@ from tidewater.harness.invariants import ObservedRun, find_leaks, i8_honest_outc
 from tidewater.harness.reference import reference_engine
 from tidewater.harness.run import invariants_of
 from tidewater.harness.scenarios import SCENARIOS, missing_facts
+from tidewater.harness.timeline import Lane
 from tidewater.harness.world import TABLE, EngineHandles, World
 
 EXPIRE = {"older_than_age_ms": 0, "retain_last": 1, "allow_delete": True}
@@ -216,7 +217,7 @@ class TestRefs:
         world.ref_times[123] = world.clock.now_ms() - 2 * DAY_MS
         world.refs["young"] = worldops.TrackedRef(456, 0, max_age_ms=DAY_MS)
         world.ref_times[456] = world.clock.now_ms() - HOUR_MS
-        found = worldops.check_refs(world, world.state(), 7, "writer", "committed")
+        found = worldops.check_refs(world, world.state(), 7, Lane.WRITER, "committed")
         assert [(v.invariant, "'young'" in v.summary) for v in found] == [("I2", True)]
         assert world.refs == {}
 

@@ -3,12 +3,14 @@ from dataclasses import replace
 import pytest
 from pyiceberg.table.update import SetSnapshotRefUpdate
 
-from tests.iceberg.support import DAY1, DAY2, SCHEMA, Env, arrow_rows, day_target, keys_of, read_view, rows_on
-from tests.iceberg.v3_support import add_v3_snapshot, deletion_vector_ref, empty_v3_state, write_puffin
+from tests.support.env import Env
+from tests.support.tables import DAY1, DAY2, SCHEMA, arrow_rows, keys_of, read_view, rows_on
+from tests.support.v3 import add_v3_snapshot, deletion_vector_ref, empty_v3_state, write_puffin
 from tidewater.core.errors import UntrustedMetadataError, UsageError, ValidationConflictError
 from tidewater.core.protocols import StoreOp
 from tidewater.core.types import FileContent, SnapshotChange
 from tidewater.iceberg.datafile import write_data_file
+from tidewater.iceberg.days import day_target
 from tidewater.iceberg.metadata import (
     MetadataLimits,
     MetadataReader,

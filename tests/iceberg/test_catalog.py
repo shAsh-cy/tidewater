@@ -10,7 +10,8 @@ from pyiceberg.table.update import (
     SetPropertiesUpdate,
 )
 
-from tests.iceberg.support import DAY1, Env, day_target, rows_on
+from tests.support.env import Env
+from tests.support.tables import DAY1, rows_on
 from tidewater.core.errors import (
     AmbiguousCommitError,
     CommitConflictError,
@@ -21,6 +22,7 @@ from tidewater.core.errors import (
 from tidewater.core.protocols import Catalog
 from tidewater.core.types import SnapshotChange
 from tidewater.iceberg.catalog import is_missing_snapshot_error
+from tidewater.iceberg.days import day_target
 
 
 def assert_ref(snapshot_id: int | None, ref: str = "main") -> AssertRefSnapshotId:

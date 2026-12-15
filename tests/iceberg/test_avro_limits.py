@@ -8,7 +8,8 @@ from dataclasses import replace
 import pytest
 from pyiceberg.manifest import ManifestFile
 
-from tests.iceberg.support import DAY1, Env, day_target, rows_on
+from tests.support.env import Env
+from tests.support.tables import DAY1, rows_on
 from tidewater.core.errors import UntrustedMetadataError
 from tidewater.core.protocols import TableState
 from tidewater.iceberg import compat
@@ -21,6 +22,7 @@ from tidewater.iceberg.avro_limits import (
     read_header,
     read_long,
 )
+from tidewater.iceberg.days import day_target
 from tidewater.iceberg.metadata import MetadataLimits, MetadataReader
 
 SYNC = b"s" * SYNC_BYTES

@@ -25,7 +25,14 @@ report depends on core only
 ## Python
 
 - Python 3.13 through uv, `src/` layout, exact pins in `pyproject.toml`, `uv.lock` committed.
-- `ruff` formats and lints (rule set in `pyproject.toml`, mccabe complexity at most 10).
+- `ruff` formats and lints (rule set in `pyproject.toml`). In `src`, `bench` and `tools` a
+  function has a cyclomatic complexity of at most 10 and takes at most five parameters, with
+  no `noqa` for either. Parameters that travel together become a frozen dataclass; a list of
+  optional settings becomes one typed dictionary (ADRs 0096 and 0120).
+- A function body is at most 40 lines, not counting the docstring, blank lines and comment
+  lines. `tools/check_function_length.py` checks it and has no allow-list.
+- No dead code: `vulture src bench tools --min-confidence 80` reports nothing. Code that only
+  tests call belongs under `tests/`.
 - `mypy --strict`. A `type: ignore` needs an error code and a reason comment on the same line.
 - Interfaces are `typing.Protocol`s in `core` or at the package root of the owning layer.
   Dependencies are constructed at the edge (`cli`, harness setup) and passed in.
@@ -35,8 +42,11 @@ report depends on core only
 - Logging is structured, carries no secrets, and carries no table data values at info level.
 - Wall-clock time, randomness, UUIDs and modification times come from injected sources
   (`Clock`, `IdSource`). Nondeterminism in the model tier is a bug and gets a regression test.
+  `tools/check_determinism.py` fails on a reference to the wall clock or to loose randomness
+  in model-tier code unless `tools/determinism_allowlist.txt` lists it with a reason (ADR 0092).
 - PyIceberg is pinned exactly. Only `tidewater/iceberg/compat.py` may touch PyIceberg private
   APIs, and each one has a probe reported by `tidewater doctor`.
+  `tools/check_private_imports.py` fails on a private PyIceberg import anywhere else.
 - No per-row Python loops on the data path; use Arrow compute or DuckDB.
 
 ## TypeScript and React
@@ -47,6 +57,10 @@ report depends on core only
 - No `useEffect` for derived data; derive in selectors. `useEffect` is only for subscriptions to
   things outside React (canvas renderer lifecycle, resize observer), and each use carries a
   one-line reason comment.
+- ESLint holds this policy (ADR 0081): a hook other than `useStore` fails unless
+  `web/eslint/hook-allow-list.js` lists that hook for that file with a reason, and an effect
+  without a reason comment fails. A new hook call means a new entry in that file, in the same
+  change.
 - Renderers are plain TypeScript classes, not components.
 - Types for report documents are generated from `src/tidewater/report/schema.json`
   (`make types`). Never write them by hand.
@@ -55,10 +69,17 @@ report depends on core only
 ## Shared rules
 
 - No duplicated logic. Shared formatting, color scales and number formatting live in one module
-  per language. `jscpd` gates duplication under 3 percent across `src/` and `web/src/`.
+  per language. `jscpd` gates duplication under 3 percent across `src/`, `web/src/`, `tests/`,
+  `bench/` and `tools/`.
+- Setup and doubles that the tests of more than one package share live in `tests/support/`.
+  The package itself has no module of test doubles: a class that production code is built
+  from lives with the things it is one of (ADRs 0121 and 0122).
 - Tests: pytest with branch coverage, Hypothesis, vitest, Playwright. Coverage is gated at
-  80 percent for Python and for TypeScript separately. Aim for 90 percent in `core`, `iceberg`
-  and `engine`.
+  80 percent for Python and for TypeScript separately, and for Python per package as well:
+  `tools/check_coverage.py` reads the report of the gate's test run and fails unless `core`,
+  `iceberg` and `engine` are each at 90 percent or more and every other package of
+  `src/tidewater` at 80 or more. Coverage is raised by testing behaviour, never by testing
+  private helpers to move a number.
 - Never weaken, skip or delete a test to get a green gate. Never write a number by hand into
   README, docs or UI: figures come from generated files under `evidence/`.
 - Tests make no network calls except to services the harness itself starts on localhost.

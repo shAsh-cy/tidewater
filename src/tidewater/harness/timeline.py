@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Any, TypedDict, Unpack
 
 from tidewater.harness.invariants import Violation
@@ -12,9 +13,15 @@ from tidewater.harness.manifests import SnapshotFiles
 from tidewater.harness.publictext import public_text
 from tidewater.harness.readers import FileScan
 
-LANE_WRITER = "writer"
-LANE_MAINTAINER = "maintainer"
-LANE_STORAGE = "storage"
+
+class Lane(StrEnum):
+    """Who acted in a step of the timeline."""
+
+    WRITER = "writer"
+    MAINTAINER = "maintainer"
+    STORAGE = "storage"
+
+
 OUTCOME_OK = "ok"
 OUTCOME_CRASHED = "crashed"
 OUTCOME_FAILED = "failed"
@@ -25,7 +32,7 @@ OUTCOME_COMMITTED = "committed"
 class Effect:
     """What one operation did, filled in while it runs and turned into a ``Step`` afterwards."""
 
-    lane: str
+    lane: Lane
     op: str
     by: str
     outcome: str = OUTCOME_OK

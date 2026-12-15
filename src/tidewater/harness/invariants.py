@@ -39,7 +39,7 @@ from tidewater.harness.manifests import (
     SnapshotFiles,
 )
 from tidewater.harness.readers import PanelRead
-from tidewater.harness.workloads import PARTITION_FIELD_NAME
+from tidewater.iceberg.days import DAY_FIELD_NAME
 
 NOT_APPLICABLE: Mapping[InvariantId, str] = {
     InvariantId.I6: "not applicable: Tidewater refuses to rewrite format v3 tables (docs/adr/0005)",
@@ -296,7 +296,7 @@ class FileInspector:
         found = [f"{entry.path}: {problem}" for problem in physical_schema_problems(file.schema_arrow, schema)]
         if table.num_rows != entry.record_count:
             found.append(f"{entry.path}: entry says {entry.record_count} rows, the file holds {table.num_rows}")
-        expected = dict(entry.partition).get(PARTITION_FIELD_NAME)
+        expected = dict(entry.partition).get(DAY_FIELD_NAME)
         if table.num_rows and expected is not None:
             days = pc.min_max(table.column("ts").cast(pa.date32()).cast(pa.int32())).as_py()
             if days["min"] != expected or days["max"] != expected:

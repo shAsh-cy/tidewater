@@ -7,11 +7,13 @@ from pyiceberg.table.update import (
     SetStatisticsUpdate,
 )
 
-from tests.iceberg.support import DAY1, DAY2, SCHEMA, Env, arrow_rows, day_target, rows_on
-from tests.iceberg.v3_support import add_v3_snapshot, deletion_vector_ref, empty_v3_state, write_puffin
+from tests.support.env import Env
+from tests.support.tables import DAY1, DAY2, SCHEMA, arrow_rows, rows_on
+from tests.support.v3 import add_v3_snapshot, deletion_vector_ref, empty_v3_state, write_puffin
 from tidewater.core.errors import UsageError
 from tidewater.core.types import SnapshotChange
 from tidewater.iceberg.datafile import write_data_file
+from tidewater.iceberg.days import day_target
 from tidewater.iceberg.paths import normalize_location
 from tidewater.iceberg.reachability import ReachableSet, reachable, snapshot_reachable, snapshots_to_walk
 

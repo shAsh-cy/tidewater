@@ -7,7 +7,8 @@ import pyarrow.parquet as pq
 import pytest
 from pyiceberg.io import FileIO
 
-from tests.store.recording import RecordingMeter, ScriptedFaults
+from tests.support.faults import ScriptedFaults
+from tests.support.meters import RecordingMeter
 from tidewater.core.errors import ObjectNotFoundError, TransientStoreError
 from tidewater.core.protocols import StoreOp
 from tidewater.store.decorators import CountingStore, FaultyStore

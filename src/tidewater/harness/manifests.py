@@ -18,6 +18,7 @@ import fastavro
 from pyiceberg.table.snapshots import Snapshot
 
 from tidewater.core.protocols import ObjectStore
+from tidewater.iceberg.days import day_ordinal
 
 STATUS_EXISTING = 0
 STATUS_ADDED = 1
@@ -25,7 +26,6 @@ STATUS_DELETED = 2
 CONTENT_DATA = 0
 CONTENT_POSITION_DELETES = 1
 CONTENT_EQUALITY_DELETES = 2
-_EPOCH = dt.date(1970, 1, 1)
 
 PartitionValues = tuple[tuple[str, Any], ...]
 
@@ -82,7 +82,7 @@ def _plain(value: Any) -> Any:
     if isinstance(value, dt.datetime):
         return value.isoformat()
     if isinstance(value, dt.date):
-        return (value - _EPOCH).days
+        return day_ordinal(value)
     return value
 
 

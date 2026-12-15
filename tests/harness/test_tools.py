@@ -289,7 +289,7 @@ class TestCheck:
 
     def test_engine_factory_argument_and_engine_tier(self, tmp_path: Path) -> None:
         options = CheckOptions(CORRECT_SPECS, out_dir=tmp_path / "out", scale=2)
-        result = run_check(correct_engine, ["branch-and-tag"], 0, documents.TIER_ENGINE, options=options)
+        result = run_check(correct_engine, ["branch-and-tag"], 0, documents.Tier.ENGINE, options=options)
         assert result.exit_code == 0
         (cell,) = result.cells()
         assert cell["status"] == "not_run"
@@ -297,8 +297,8 @@ class TestCheck:
         validate_document(result.matrix_document())
 
     def test_misuse(self, tmp_path: Path) -> None:
-        with pytest.raises(UsageError):
-            run_check(None, None, 0, "cloud", options=CheckOptions(CORRECT_SPECS, out_dir=tmp_path))
+        with pytest.raises(ValueError, match="'cloud' is not a valid Tier"):
+            documents.Tier("cloud")
         with pytest.raises(UsageError):
             run_check(None, None, 0, options=CheckOptions((), out_dir=tmp_path))
         with pytest.raises(UsageError):
@@ -401,10 +401,10 @@ class TestDocuments:
         assert "generated_at" not in document
 
     def test_cells(self) -> None:
-        passing = documents.cell("e", "s", documents.STATUS_PASS, "fine", seeds=3)
+        passing = documents.cell("e", "s", documents.CellStatus.PASS, "fine", seeds=3)
         assert passing["finding_status"] is None
         assert passing["seeds"] == 3
-        finding = documents.cell("e", "s", documents.STATUS_FINDING, "bad", invariant="I5", playback="e-s")
+        finding = documents.cell("e", "s", documents.CellStatus.FINDING, "bad", invariant="I5", playback="e-s")
         assert finding["finding_status"] == documents.FINDING_PENDING
         assert "seeds" not in finding
         matrix = documents.matrix_document(

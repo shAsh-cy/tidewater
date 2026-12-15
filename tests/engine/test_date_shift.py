@@ -16,7 +16,8 @@ from typing import Any, cast
 import pytest
 import time_machine
 
-from tests.engine.support import DAY1, Env, rows_on
+from tests.engine.support import Env
+from tests.support.tables import DAY1, rows_on
 from tidewater.core.deterministic import ManualClock
 from tidewater.core.errors import RefusedError
 from tidewater.core.outcome import OutcomeKind

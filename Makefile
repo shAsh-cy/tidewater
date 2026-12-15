@@ -56,7 +56,7 @@ test-web:
 	cd web && $(NPM) run test
 
 dup:
-	cd web && npx jscpd --config ../.jscpd.json ../src ./src
+	cd web && npx jscpd --config ../.jscpd.json ../src ./src ../tests ../bench ../tools
 
 check-fast: lint typecheck test-py test-web dup
 	@echo "check-fast: ok"

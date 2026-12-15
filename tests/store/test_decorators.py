@@ -1,6 +1,7 @@
 import pytest
 
-from tests.store.recording import RecordingMeter, ScriptedFaults
+from tests.support.faults import ScriptedFaults
+from tests.support.meters import RecordingMeter
 from tidewater.core.deterministic import ManualClock
 from tidewater.core.errors import ObjectNotFoundError, PermanentStoreError, TransientStoreError
 from tidewater.core.protocols import ObjectStore, StoreOp

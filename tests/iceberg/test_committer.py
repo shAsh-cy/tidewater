@@ -14,21 +14,11 @@ from pyiceberg.table.update import (
     TableUpdate,
 )
 
-from tests.iceberg.support import (
-    DAY1,
-    DAY2,
-    Env,
-    Script,
-    ScriptedCatalog,
-    arrow_rows,
-    day_target,
-    duckdb_scan,
-    keys_of,
-    read_view,
-    rows_on,
-)
-from tests.iceberg.v3_support import empty_v3_state
-from tests.store.recording import ScriptedFaults
+from tests.support.catalogs import Script, ScriptedCatalog
+from tests.support.env import Env
+from tests.support.faults import ScriptedFaults
+from tests.support.tables import DAY1, DAY2, arrow_rows, duckdb_scan, keys_of, read_view, rows_on
+from tests.support.v3 import empty_v3_state
 from tidewater.core.deterministic import SeededIds
 from tidewater.core.errors import (
     AmbiguousCommitError,
@@ -51,6 +41,7 @@ from tidewater.iceberg.committer import (
     find_attempt,
 )
 from tidewater.iceberg.datafile import UNPARTITIONED, PartitionTarget, write_data_file
+from tidewater.iceberg.days import day_target
 from tidewater.iceberg.delete_index import DeleteIndex
 from tidewater.iceberg.metadata import MetadataReader, load_located_view
 from tidewater.iceberg.scan import read_data_file

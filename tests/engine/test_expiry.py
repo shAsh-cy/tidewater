@@ -13,7 +13,9 @@ from pyiceberg.table.update import (
     SetPropertiesUpdate,
 )
 
-from tests.engine.support import DAY1, SCHEMA, Env, ScriptedCatalog, finish, rows_on, step_through
+from tests.engine.support import Env, finish, step_through
+from tests.support.catalogs import ScriptedCatalog
+from tests.support.tables import DAY1, SCHEMA, rows_on
 from tidewater.core.errors import TransientStoreError, UsageError
 from tidewater.core.outcome import OutcomeKind
 from tidewater.core.protocols import StoreOp, TableState

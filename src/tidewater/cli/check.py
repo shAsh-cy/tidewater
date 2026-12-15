@@ -27,7 +27,7 @@ ALL_ENGINES = "all"
 def register(subparsers: Subparsers) -> None:
     parser = subparsers.add_parser("check", help="run conformance scenarios and seeded schedules against an engine")
     parser.add_argument("--engine", default=REFERENCE_ENGINE, help="engine name, a comma-separated list, or all")
-    parser.add_argument("--tier", choices=[documents.TIER_MODEL, documents.TIER_ENGINE], default=documents.TIER_MODEL)
+    parser.add_argument("--tier", choices=[documents.Tier.MODEL, documents.Tier.ENGINE], default=documents.Tier.MODEL)
     parser.add_argument("--scenario", action="append", metavar="NAME", help="scenario to run (repeatable; default all)")
     parser.add_argument("--seeds", type=int, default=0, help="seeded schedules to run after the scenarios (model tier)")
     parser.add_argument("--faults", action="store_true", help="inject faults in seeded schedules (model tier)")
@@ -64,7 +64,7 @@ def engine_names(text: str) -> tuple[str, ...]:
 def run(args: argparse.Namespace) -> int:
     names = engine_names(args.engine)
     scenarios = tuple(args.scenario) if args.scenario else None
-    if args.tier == documents.TIER_ENGINE:
+    if args.tier == documents.Tier.ENGINE:
         return _engine_tier(args, names, scenarios)
     if names != (REFERENCE_ENGINE,):
         raise UsageError("the model tier runs the reference engine only; use --tier engine for other engines")
@@ -87,7 +87,7 @@ def _model_tier(args: argparse.Namespace, scenarios: tuple[str, ...] | None) -> 
         target_file_size_bytes=size.target_file_size_bytes,
         faults=args.faults,
     )
-    result = run_check(None, scenarios, args.seeds, documents.TIER_MODEL, options=options)
+    result = run_check(None, scenarios, args.seeds, documents.Tier.MODEL, options=options)
     for line in model_lines(result):
         print(line)
     if args.publish:
@@ -154,7 +154,7 @@ def _engine_tier(args: argparse.Namespace, names: tuple[str, ...], scenarios: tu
 def engine_lines(result: EngineCheckResult) -> list[str]:
     lines = [f"  {cell.engine} / {cell.scenario.name}: {cell.status} ({cell.reason})" for cell in result.cells]
     lines.append(f"{len(result.findings)} of {len(result.cells)} cells are findings")
-    for status in (documents.STATUS_OBSERVED, documents.STATUS_NOT_EXERCISED):
+    for status in (documents.CellStatus.OBSERVED, documents.CellStatus.NOT_EXERCISED):
         count = sum(1 for cell in result.cells if cell.status == status)
         if count:
             lines.append(f"{count} of {len(result.cells)} cells are {status}, which is not a pass")

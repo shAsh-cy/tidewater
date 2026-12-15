@@ -5,29 +5,19 @@ import hashlib
 
 import pytest
 
-from tests.engine.support import (
-    DAY1,
-    DAY2,
-    DAY_SPEC,
-    SCHEMA,
-    Env,
-    FailNth,
-    ScriptedCatalog,
-    SimulatedCrash,
-    arrow_rows,
-    day_target,
-    finish,
-    rows_on,
-    step_through,
-)
+from tests.engine.support import Env, FailNth, finish, step_through
+from tests.support.catalogs import ScriptedCatalog
+from tests.support.tables import DAY1, DAY2, SCHEMA, arrow_rows, rows_on
 from tidewater.core.errors import TransientStoreError, ValidationConflictError
 from tidewater.core.outcome import OutcomeKind
 from tidewater.core.protocols import StoreOp
 from tidewater.core.types import FileContent, FileRef, OpKind, Phase, SnapshotChange
 from tidewater.engine.compaction import LiveFiles, assumed_gone, output_partition, replacement_sequence_number
 from tidewater.engine.rolling import RollingWriter, RollTarget, should_roll
+from tidewater.harness.faults import SimulatedCrash
 from tidewater.iceberg import compat
 from tidewater.iceberg.datafile import UNPARTITIONED, PartitionTarget
+from tidewater.iceberg.days import DAY_SPEC, day_target
 from tidewater.iceberg.delete_index import DeleteIndex
 from tidewater.store.decorators import FaultyStore
 from tidewater.store.memory import InMemoryStore

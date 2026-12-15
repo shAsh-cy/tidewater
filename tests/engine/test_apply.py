@@ -4,7 +4,8 @@ import dataclasses
 
 import pytest
 
-from tests.engine.support import DAY1, DAY2, Env, day_target, rows_on
+from tests.engine.support import Env
+from tests.support.tables import DAY1, DAY2, rows_on
 from tidewater.core.errors import RefusedError, UsageError
 from tidewater.core.outcome import Outcome, OutcomeKind
 from tidewater.core.plan import Plan
@@ -18,6 +19,7 @@ from tidewater.engine.planfile import check_applicable, location_changed, plan_t
 from tidewater.engine.planner import plan
 from tidewater.engine.priced_cost import PricedCostPredictor
 from tidewater.iceberg import compat
+from tidewater.iceberg.days import day_target
 
 ALL_OPS = tuple(OpKind)
 

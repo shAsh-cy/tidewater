@@ -50,7 +50,7 @@ from tidewater.harness.scenarios import (
     one_commit_fault,
     scenario_named,
 )
-from tidewater.harness.timeline import LANE_MAINTAINER
+from tidewater.harness.timeline import Lane
 from tidewater.harness.world import WorldConfig
 from tidewater.meter.meter import RequestMeter
 from tidewater.report.documents import write_document
@@ -74,10 +74,10 @@ CRASH_NOTE = (
     "run is tested here, not a crashed one (docs/adr/0036)"
 )
 _RANK: Mapping[str, int] = {
-    documents.STATUS_PASS: 0,
-    documents.STATUS_NOT_EXERCISED: 1,
-    documents.STATUS_OBSERVED: 2,
-    documents.STATUS_FINDING: 3,
+    documents.CellStatus.PASS: 0,
+    documents.CellStatus.NOT_EXERCISED: 1,
+    documents.CellStatus.OBSERVED: 2,
+    documents.CellStatus.FINDING: 3,
 }
 
 
@@ -102,7 +102,7 @@ class EngineCheckOptions:
 class Judgement:
     """What a series of runs of one script says."""
 
-    status: str
+    status: documents.CellStatus
     reason: str
     shown: RunResult
     """The run whose playback is kept: the first violating run, or the first run."""
@@ -146,7 +146,7 @@ class EngineCell:
 
     engine: str
     scenario: Scenario
-    status: str
+    status: documents.CellStatus
     reason: str
     result: RunResult | None = None
     """The run the playback shows: the first violating run, or the first run."""
@@ -167,7 +167,7 @@ class EngineCell:
             self.scenario.name,
             self.status,
             self.reason,
-            tier=documents.TIER_ENGINE,
+            tier=documents.Tier.ENGINE,
             invariant=self.invariant,
             seeds=self.runs,
             playback=self.playback_name if self.result is not None else None,
@@ -190,7 +190,7 @@ class EngineCheckResult:
 
     @property
     def findings(self) -> list[EngineCell]:
-        return [cell for cell in self.cells if cell.status == documents.STATUS_FINDING]
+        return [cell for cell in self.cells if cell.status == documents.CellStatus.FINDING]
 
     @property
     def exit_code(self) -> int:
@@ -240,7 +240,7 @@ class EngineCheckResult:
 
     def playbacks(self) -> dict[str, dict[str, Any]]:
         return {
-            cell.playback_name: documents.playback_document(cell.result, cell.scenario.name, tier=documents.TIER_ENGINE)
+            cell.playback_name: documents.playback_document(cell.result, cell.scenario.name, tier=documents.Tier.ENGINE)
             for cell in self.cells
             if cell.result is not None
         }
@@ -269,14 +269,14 @@ def maintenance_outcomes(result: RunResult) -> dict[str, int]:
     """How the maintenance runs of one scenario ended, by outcome."""
     counts: dict[str, int] = {}
     for step in result.steps:
-        if step["lane"] == LANE_MAINTAINER and step["outcome"] != "ok":
+        if step["lane"] == Lane.MAINTAINER and step["outcome"] != "ok":
             counts[str(step["outcome"])] = counts.get(str(step["outcome"]), 0) + 1
     return counts
 
 
 def unsupported_operations(result: RunResult) -> list[str]:
     unsupported = OutcomeKind.UNSUPPORTED.value
-    return sorted({str(s["op"]) for s in result.steps if s["lane"] == LANE_MAINTAINER and s["outcome"] == unsupported})
+    return sorted({str(s["op"]) for s in result.steps if s["lane"] == Lane.MAINTAINER and s["outcome"] == unsupported})
 
 
 def supported_needs(scenario: Scenario, result: RunResult) -> list[str]:
@@ -299,19 +299,19 @@ def judge(results: Sequence[RunResult], needs: Sequence[str], reproductions: int
     same = [r for r in results if r.violation is not None and r.violation.invariant == violation.invariant]
     if violating is first and len(same) >= reproductions:
         reason = f"{violation.invariant} in {len(same)} of {len(results)} runs: {violation.summary}"
-        return Judgement(documents.STATUS_FINDING, reason, first, violation.invariant)
+        return Judgement(documents.CellStatus.FINDING, reason, first, violation.invariant)
     reason = (
         f"{violation.invariant} was violated in {len(same)} of {len(results)} run(s) and did not repeat "
         f"{reproductions} times in a row, so it is not a finding: {violation.summary}"
     )
-    return Judgement(documents.STATUS_OBSERVED, reason, violating, violation.invariant)
+    return Judgement(documents.CellStatus.OBSERVED, reason, violating, violation.invariant)
 
 
 def _clean(result: RunResult, needs: Sequence[str]) -> Judgement:
     outcomes = maintenance_outcomes(result)
     operations = ", ".join(unsupported_operations(result))
     if outcomes and set(outcomes) == {OutcomeKind.UNSUPPORTED.value}:
-        return Judgement(documents.STATUS_UNSUPPORTED, f"the engine offers none of: {operations}", result)
+        return Judgement(documents.CellStatus.UNSUPPORTED, f"the engine offers none of: {operations}", result)
     tally = ", ".join(f"{count} {outcome}" for outcome, count in sorted(outcomes.items()))
     reason = f"no invariant violated in {len(result.steps)} steps; maintenance runs ended: {tally or 'none'}"
     if operations:
@@ -321,31 +321,31 @@ def _clean(result: RunResult, needs: Sequence[str]) -> Judgement:
     missing = tuple(missing_facts_of(result, needs))
     if missing:
         told = f"the subject of the scenario did not occur: {missing_words(missing)}; {reason}"
-        return Judgement(documents.STATUS_NOT_EXERCISED, told, result, missing=missing)
-    return Judgement(documents.STATUS_PASS, reason, result)
+        return Judgement(documents.CellStatus.NOT_EXERCISED, told, result, missing=missing)
+    return Judgement(documents.CellStatus.PASS, reason, result)
 
 
 def missing_facts_of(result: RunResult, needs: Sequence[str]) -> list[str]:
     return missing_facts(needs, result.facts)
 
 
-def judge_fault(runs: FaultRuns) -> tuple[str, str]:
+def judge_fault(runs: FaultRuns) -> tuple[documents.CellStatus, str]:
     """The status one fault's runs give the cell.
 
     A repeated violation is a finding only after an answer that leaves the commit state
     unknown. After an answer the client may read as a failure it is an observation.
     """
     status = runs.judgement.status
-    if not runs.fired and status in (documents.STATUS_PASS, documents.STATUS_NOT_EXERCISED):
-        return documents.STATUS_NOT_EXERCISED, runs.line()
-    if status == documents.STATUS_FINDING and runs.fault.meaning != MEANING_UNKNOWN:
+    if not runs.fired and status in (documents.CellStatus.PASS, documents.CellStatus.NOT_EXERCISED):
+        return documents.CellStatus.NOT_EXERCISED, runs.line()
+    if status == documents.CellStatus.FINDING and runs.fault.meaning != MEANING_UNKNOWN:
         return (
-            documents.STATUS_OBSERVED,
+            documents.CellStatus.OBSERVED,
             f"{runs.line()} (the REST specification lets a client treat this answer as a failed commit, so "
             "this fault alone is an observation and does not make the cell a finding)",
         )
-    if status in (documents.STATUS_UNSUPPORTED, documents.STATUS_NOT_EXERCISED):
-        return documents.STATUS_PASS, runs.line()
+    if status in (documents.CellStatus.UNSUPPORTED, documents.CellStatus.NOT_EXERCISED):
+        return documents.CellStatus.PASS, runs.line()
     return status, runs.line()
 
 
@@ -391,10 +391,10 @@ class _Matrix:
         try:
             results = self._series(engine, scenario.script(self._options.sizing))
         except EnvironmentProblemError as err:
-            return EngineCell(engine, scenario, documents.STATUS_NOT_RUN, f"the engine could not be run: {err}")
+            return EngineCell(engine, scenario, documents.CellStatus.NOT_RUN, f"the engine could not be run: {err}")
         judgement = judge(results, supported_needs(scenario, results[0]), self._options.reproductions)
         faults: tuple[FaultRuns, ...] = ()
-        if scenario.name == FAULTS_SEPARATELY and judgement.status != documents.STATUS_UNSUPPORTED:
+        if scenario.name == FAULTS_SEPARATELY and judgement.status != documents.CellStatus.UNSUPPORTED:
             faults = tuple(self._fault(engine, fault) for fault in COMMIT_FAULTS)
         status, reason, shown, invariant = _combined(judgement, faults)
         seconds = round((time.perf_counter_ns() - started) / 1e9, 1)
@@ -405,7 +405,9 @@ class _Matrix:
         )
 
 
-def _combined(judgement: Judgement, faults: Sequence[FaultRuns]) -> tuple[str, str, RunResult, str | None]:
+def _combined(
+    judgement: Judgement, faults: Sequence[FaultRuns]
+) -> tuple[documents.CellStatus, str, RunResult, str | None]:
     """The cell's status: the most serious of the whole scenario and each fault alone."""
     status, reason, shown, invariant = judgement.status, judgement.reason, judgement.shown, judgement.invariant
     lines = []
@@ -440,7 +442,7 @@ def run_engine_check(options: EngineCheckOptions | None = None, *, stack: Stack 
             done = {(cell.engine, cell.scenario.name) for cell in result.cells}
             reason = f"the local stack is not available: {type(err).__name__}: {err}"
             result.cells.extend(
-                EngineCell(engine, scenario, documents.STATUS_NOT_RUN, reason)
+                EngineCell(engine, scenario, documents.CellStatus.NOT_RUN, reason)
                 for engine in chosen.engines
                 for scenario in scenarios
                 if (engine, scenario.name) not in done

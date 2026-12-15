@@ -68,7 +68,7 @@ from tidewater.harness.reference import reference_engine
 from tidewater.harness.rng import derive_seed
 from tidewater.harness.run import RunResult, Script, result_of
 from tidewater.harness.testwriter import HarnessWriter
-from tidewater.harness.timeline import LANE_STORAGE, Effect
+from tidewater.harness.timeline import Effect, Lane
 from tidewater.harness.workloads import OP_APPEND
 from tidewater.harness.world import (
     TABLE,
@@ -525,7 +525,7 @@ class EngineWorld(World):
 
     def _other_tier(self, op: str, args: Mapping[str, Any]) -> Effect:
         del args
-        return Effect(LANE_STORAGE, op, "harness").skip("model tier only: the stack's catalog holds one table per run")
+        return Effect(Lane.STORAGE, op, "harness").skip("model tier only: the stack's catalog holds one table per run")
 
     # --- maintenance -------------------------------------------------------------------------
 

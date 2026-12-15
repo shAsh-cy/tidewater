@@ -16,8 +16,9 @@ from pyiceberg.table.update import (
     update_table_metadata,
 )
 
-from tests.engine.support import SCHEMA, Env, Row, arrow_rows
-from tests.iceberg.v3_support import V3Commit, empty_v3_state, v3_snapshot_state
+from tests.engine.support import Env
+from tests.support.tables import SCHEMA, Row, arrow_rows
+from tests.support.v3 import V3Commit, empty_v3_state, v3_snapshot_state
 from tidewater.core.protocols import ObjectStore, TableState
 from tidewater.core.types import FileRef
 from tidewater.iceberg.datafile import write_data_file

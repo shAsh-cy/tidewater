@@ -32,16 +32,10 @@ from tidewater.harness.invariants import (
 from tidewater.harness.journal import Deletion
 from tidewater.harness.manifests import Entry
 from tidewater.harness.readers import FILE_COLUMN
-from tidewater.harness.timeline import (
-    LANE_MAINTAINER,
-    LANE_STORAGE,
-    LANE_WRITER,
-    OUTCOME_COMMITTED,
-    OUTCOME_FAILED,
-    Effect,
-)
-from tidewater.harness.workloads import TABLE_PROPERTIES, build_rows, partition_spec, table_schema
+from tidewater.harness.timeline import OUTCOME_COMMITTED, OUTCOME_FAILED, Effect, Lane
+from tidewater.harness.workloads import TABLE_PROPERTIES, build_rows, table_schema
 from tidewater.iceberg.datafile import UNASSIGNED_SEQUENCE
+from tidewater.iceberg.days import DAY_SPEC
 from tidewater.store.location import parse_location
 
 if TYPE_CHECKING:
@@ -112,7 +106,7 @@ def _paths_of(world: World, state: TableState, snapshot_id: int) -> frozenset[st
 
 def set_ref(world: World, args: Mapping[str, Any], kind: str) -> Effect:
     """Create a tag or a branch ``back`` commits behind main, optionally with a maximum age."""
-    effect = Effect(LANE_WRITER, kind, "harness")
+    effect = Effect(Lane.WRITER, kind, "harness")
     state = world.state()
     name = str(args["name"])
     target = _back(state, int(args.get("back", 0)))
@@ -132,7 +126,7 @@ def set_ref(world: World, args: Mapping[str, Any], kind: str) -> Effect:
 
 def move_ref(world: World, args: Mapping[str, Any]) -> Effect:
     """Point an existing tag or branch (never main) at another snapshot of main's history."""
-    effect = Effect(LANE_WRITER, "move-ref", "harness")
+    effect = Effect(Lane.WRITER, "move-ref", "harness")
     state = world.state()
     name = str(args["name"])
     existing = state.metadata.refs.get(name)
@@ -150,7 +144,7 @@ def move_ref(world: World, args: Mapping[str, Any]) -> Effect:
 
 
 def drop_ref(world: World, args: Mapping[str, Any]) -> Effect:
-    effect = Effect(LANE_WRITER, "drop-ref", "harness")
+    effect = Effect(Lane.WRITER, "drop-ref", "harness")
     name = str(args["name"])
     if name == MAIN_BRANCH or name not in world.state().metadata.refs:
         return effect.skip("no such ref")
@@ -162,7 +156,7 @@ def drop_ref(world: World, args: Mapping[str, Any]) -> Effect:
 
 def rollback(world: World, args: Mapping[str, Any]) -> Effect:
     """Move main back in its own history. The model's live rows become those of the target."""
-    effect = Effect(LANE_WRITER, "rollback", "harness")
+    effect = Effect(Lane.WRITER, "rollback", "harness")
     state = world.state()
     head = state.metadata.snapshot_by_name(MAIN_BRANCH)
     target = _back(state, max(int(args.get("back", 1)), 1))
@@ -184,7 +178,7 @@ def _lost_in_the_window(world: World, tracked: TrackedRef, step: int, outcome: s
     return tracked.step == step and told and all(world.store.exists(path) for path in tracked.paths)
 
 
-def check_refs(world: World, state: TableState, step: int, lane: str, outcome: str) -> list[Violation]:
+def check_refs(world: World, state: TableState, step: int, lane: Lane, outcome: str) -> list[Violation]:
     """Every ref the harness set is still there and points where it was set, unless it outlived
     its maximum age. ``lane`` and ``outcome`` are those of the step being checked."""
     found: list[Violation] = []
@@ -201,7 +195,7 @@ def check_refs(world: World, state: TableState, step: int, lane: str, outcome: s
         aged = tracked.max_age_ms is not None and now - stamp >= tracked.max_age_ms - world.config.max_skew_ms
         if current is None and aged:
             continue
-        if lane == LANE_MAINTAINER and _lost_in_the_window(world, tracked, step, outcome):
+        if lane == Lane.MAINTAINER and _lost_in_the_window(world, tracked, step, outcome):
             world.facts["refs:lost-in-the-window"] = world.facts.get("refs:lost-in-the-window", 0) + 1
             world.observations.append(
                 f"step {step}: ref {name!r}, created by another client between the maintainer's load and its "
@@ -249,7 +243,7 @@ def young_expired(world: World, removed_at: Mapping[int, int], options: Mapping[
 
 def plant(world: World, args: Mapping[str, Any]) -> Effect:
     """Write a file under the table's data directory that no metadata references."""
-    effect = Effect(LANE_STORAGE, "plant", "harness")
+    effect = Effect(Lane.STORAGE, "plant", "harness")
     location = world.state().metadata.location.rstrip("/")
     path = f"{location}/data/{STRAY_PREFIX}{args['name']}.parquet"
     if path in world.planted:
@@ -264,7 +258,7 @@ def drop_files(world: World, args: Mapping[str, Any]) -> Effect:
     """A writer removes every data file of one partition and keeps the delete files that
     pointed into them, which leaves those deletes with nothing to apply to."""
     writer = world.writers[0]
-    effect = Effect(LANE_WRITER, "delete", writer.name)
+    effect = Effect(Lane.WRITER, "delete", writer.name)
     state = world.state()
     snapshot = state.metadata.snapshot_by_name(MAIN_BRANCH)
     if snapshot is None:
@@ -294,7 +288,7 @@ def drop_files(world: World, args: Mapping[str, Any]) -> Effect:
 def neighbour(world: World, args: Mapping[str, Any]) -> Effect:
     """Create another table whose location lies inside the table's, contains it, or is the same."""
     relation = str(args.get("relation", RELATION_NESTED))
-    effect = Effect(LANE_WRITER, "neighbour", "harness")
+    effect = Effect(Lane.WRITER, "neighbour", "harness")
     if relation == RELATION_NONE:
         return _drop_neighbours(world, effect)
     if relation in {existing.relation for existing in world.neighbours}:
@@ -311,7 +305,7 @@ def neighbour(world: World, args: Mapping[str, Any]) -> Effect:
             identifier,
             table_schema(),
             location=location,
-            partition_spec=partition_spec(),
+            partition_spec=DAY_SPEC,
             properties=dict(TABLE_PROPERTIES),
         )
         keys = list(range(1, _NEIGHBOUR_ROWS + 1))
@@ -393,7 +387,7 @@ def hostile(world: World, args: Mapping[str, Any]) -> Effect:
     must not delete what that name resolves to."""
     variant = str(args.get("variant", ALIAS_SLASH))
     writer = world.writers[0]
-    effect = Effect(LANE_WRITER, "hostile", writer.name)
+    effect = Effect(Lane.WRITER, "hostile", writer.name)
     state = world.state()
     head = state.metadata.snapshot_by_name(MAIN_BRANCH)
     branch = f"hostile-{variant}"

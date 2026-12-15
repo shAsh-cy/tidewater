@@ -28,7 +28,8 @@ from pyiceberg.table.sorting import UNSORTED_SORT_ORDER
 from pyiceberg.table.update import AddSnapshotUpdate, SetSnapshotRefUpdate, update_table_metadata
 from pyiceberg.typedef import Record, TableVersion
 
-from tests.iceberg.support import SCHEMA, Env
+from tests.support.env import Env
+from tests.support.tables import SCHEMA
 from tidewater.core.protocols import ObjectStore, TableState
 from tidewater.core.types import FileContent, FileRef
 from tidewater.iceberg import compat

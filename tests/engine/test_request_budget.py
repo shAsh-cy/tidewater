@@ -21,12 +21,14 @@ from typing import Any
 
 from pyiceberg.table.update import TableRequirement, TableUpdate
 
-from tests.engine.support import DAY1, DAY2, Env, day_target, finish, rows_on
+from tests.engine.support import Env, finish
+from tests.support.tables import DAY1, DAY2, rows_on
 from tidewater.core.errors import PermanentStoreError
 from tidewater.core.outcome import Outcome, OutcomeKind
 from tidewater.core.protocols import Catalog, StoreOp, TableState
 from tidewater.core.types import OpKind, SnapshotChange
 from tidewater.core.units import DAY_MS
+from tidewater.iceberg.days import day_target
 from tidewater.store.decorators import FaultyStore
 
 DAY3 = DAY2.replace(day=3)

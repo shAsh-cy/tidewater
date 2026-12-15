@@ -6,8 +6,9 @@ from pathlib import Path
 import pytest
 
 import tidewater
-from tests.engine.support import DAY1, DAY2, Env, finish, rows_on
+from tests.engine.support import Env, finish
 from tests.engine.v3_support import v3_catalog
+from tests.support.tables import DAY1, DAY2, rows_on
 from tidewater.core.errors import RefusedError, UsageError
 from tidewater.core.outcome import OutcomeKind
 from tidewater.core.protocols import MaintenanceEngine, MaintenanceRequest, StoreOp

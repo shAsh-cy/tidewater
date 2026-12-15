@@ -89,7 +89,7 @@ EXIT_NOT_EXERCISED = 1
 class CheckResult:
     engine: str
     engine_version: str
-    tier: str
+    tier: documents.Tier
     scenarios: list[CheckedRun] = field(default_factory=list)
     seeded: list[CheckedRun] = field(default_factory=list)
     not_run: dict[str, str] = field(default_factory=dict)
@@ -114,7 +114,7 @@ class CheckResult:
         """Matrix cells: one per scenario, plus one for all seeded runs together."""
         cells = [self._cell(run, seeds=1) for run in self.scenarios]
         cells.extend(
-            documents.cell(self.engine, name, documents.STATUS_NOT_RUN, reason, tier=self.tier)
+            documents.cell(self.engine, name, documents.CellStatus.NOT_RUN, reason, tier=self.tier)
             for name, reason in self.not_run.items()
         )
         if self.seeded:
@@ -127,7 +127,7 @@ class CheckResult:
         violation = run.result.violation
         if violation is None:
             reason = f"no invariant violated in {len(run.result.steps)} steps"
-            status = documents.STATUS_NOT_EXERCISED if run.missing else documents.STATUS_PASS
+            status = documents.CellStatus.NOT_EXERCISED if run.missing else documents.CellStatus.PASS
             if run.missing:
                 reason = f"the subject of the scenario did not occur ({', '.join(run.missing)}); {reason}"
             cell = documents.cell(self.engine, scenario, status, reason, tier=self.tier, seeds=seeds)
@@ -140,7 +140,7 @@ class CheckResult:
         return documents.cell(
             self.engine,
             scenario,
-            documents.STATUS_FINDING,
+            documents.CellStatus.FINDING,
             f"{fired}: {violation.summary}",
             tier=self.tier,
             invariant=violation.invariant,
@@ -241,7 +241,7 @@ def run_check(
     engine_factory: EngineFactory | None,
     scenarios: Sequence[str] | None,
     seeds: int,
-    tier: str = documents.TIER_MODEL,
+    tier: documents.Tier = documents.Tier.MODEL,
     *,
     options: CheckOptions,
 ) -> CheckResult:
@@ -251,8 +251,6 @@ def run_check(
     ``options.engine_specs``. The first engine is the one under test; a second one, when
     given, is the other maintainer of the two-maintainers scenario.
     """
-    if tier not in (documents.TIER_MODEL, documents.TIER_ENGINE):
-        raise UsageError(f"unknown tier {tier!r}")
     engines = [load_factory(spec) for spec in options.engine_specs]
     if engine_factory is not None:
         engines = [engine_factory, *engines[1:]]
@@ -269,8 +267,10 @@ def run_check(
             Retention(options.out_dir / "failures").passed(work_dir)
 
 
-def _run(runner: _Runner, chosen: Sequence[Scenario], seeds: int, tier: str, *, options: CheckOptions) -> CheckResult:
-    if tier == documents.TIER_ENGINE:
+def _run(
+    runner: _Runner, chosen: Sequence[Scenario], seeds: int, tier: documents.Tier, *, options: CheckOptions
+) -> CheckResult:
+    if tier == documents.Tier.ENGINE:
         probe = runner.run("probe", None, 0, _idle, frames=False)
         result = CheckResult(probe.result.engine, probe.result.engine_version, tier)
         result.not_run = {scenario.name: ENGINE_TIER_REASON for scenario in chosen}

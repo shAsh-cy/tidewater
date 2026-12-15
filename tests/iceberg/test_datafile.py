@@ -2,7 +2,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from tests.iceberg.support import DAY1, SCHEMA, arrow_rows, day_target, rows_on
+from tests.support.tables import DAY1, SCHEMA, arrow_rows, rows_on
 from tidewater.core.errors import UsageError
 from tidewater.core.types import FileContent
 from tidewater.iceberg.datafile import (
@@ -14,6 +14,7 @@ from tidewater.iceberg.datafile import (
     write_equality_delete_file,
     write_position_delete_file,
 )
+from tidewater.iceberg.days import day_target
 from tidewater.iceberg.scan import field_ids
 from tidewater.store.fileio import open_input
 from tidewater.store.memory import InMemoryStore

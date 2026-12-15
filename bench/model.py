@@ -19,9 +19,7 @@ from typing import Any
 
 import duckdb
 import pyarrow as pa
-from pyiceberg.partitioning import PartitionField, PartitionSpec
 from pyiceberg.schema import Schema
-from pyiceberg.transforms import DayTransform
 from pyiceberg.types import DoubleType, LongType, NestedField, StringType, TimestampType
 
 from tidewater.core.deterministic import ManualClock, SeededIds
@@ -34,6 +32,7 @@ from tidewater.iceberg import compat
 from tidewater.iceberg.catalog import PyIcebergCatalog
 from tidewater.iceberg.committer import Committer
 from tidewater.iceberg.datafile import PartitionTarget, write_data_file, write_position_delete_file
+from tidewater.iceberg.days import DAY_SPEC, day_target
 from tidewater.iceberg.metadata import load_view
 from tidewater.meter.cost import CostModel
 from tidewater.meter.meter import RequestMeter
@@ -46,8 +45,6 @@ SCHEMA = Schema(
     NestedField(3, "v", StringType(), required=False),
     NestedField(4, "amount", DoubleType(), required=False),
 )
-DAY_SPEC = PartitionSpec(PartitionField(source_id=2, field_id=1000, transform=DayTransform(), name="ts_day"))
-EPOCH = dt.date(1970, 1, 1)
 FIRST_DAY = dt.date(2026, 11, 1)
 NAMESPACE = "db"
 ROW_SCHEMA = pa.schema(
@@ -69,10 +66,6 @@ ROW_SQL = (
 
 def day_of(index: int) -> dt.date:
     return FIRST_DAY + dt.timedelta(days=index)
-
-
-def day_target(day: dt.date) -> PartitionTarget:
-    return PartitionTarget(spec_id=0, partition=((day - EPOCH).days,), partition_path=f"ts_day={day.isoformat()}")
 
 
 def generate_rows(connection: Any, day: dt.date, start: int, count: int) -> pa.Table:

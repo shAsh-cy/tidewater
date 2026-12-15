@@ -6,7 +6,8 @@ from typing import Any
 
 import pytest
 
-from tests.engine.support import DAY1, SCHEMA, Env, FailNth, SimulatedCrash, finish, rows_on, step_through
+from tests.engine.support import Env, FailNth, finish, step_through
+from tests.support.tables import DAY1, SCHEMA, rows_on
 from tidewater.core.errors import TransientStoreError, UsageError
 from tidewater.core.outcome import Outcome, OutcomeKind
 from tidewater.core.protocols import ObjectStore, StoreOp, TableState, drive
@@ -22,6 +23,7 @@ from tidewater.engine.orphans import (
     scan,
 )
 from tidewater.engine.run import PhasedRun
+from tidewater.harness.faults import SimulatedCrash
 from tidewater.iceberg.reachability import ReachableSet, reachable
 from tidewater.store.decorators import FaultyStore
 

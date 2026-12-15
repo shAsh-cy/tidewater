@@ -21,8 +21,8 @@ def test_tidewater_passes_a_race_and_a_refused_commit_on_the_stack(tmp_path: Pat
     with live_stack(tmp_path) as live:
         result = run_engine_check(options, stack=live.stack)
     assert [(cell.scenario.name, cell.status) for cell in result.cells] == [
-        ("race-the-merge", documents.STATUS_PASS),
-        ("crash-mid-rewrite", documents.STATUS_PASS),
+        ("race-the-merge", documents.CellStatus.PASS),
+        ("crash-mid-rewrite", documents.CellStatus.PASS),
     ]
     race = result.cells[0].result
     assert race is not None
@@ -44,7 +44,7 @@ def test_tidewater_passes_a_race_and_a_refused_commit_on_the_stack(tmp_path: Pat
     validate_document(result.matrix_document())
     for playback in result.playbacks().values():
         validate_document(playback)
-        assert playback["tier"] == documents.TIER_ENGINE
+        assert playback["tier"] == documents.Tier.ENGINE
 
 
 def test_each_commit_fault_fires_alone_and_tidewater_survives_them(tmp_path: Path) -> None:
@@ -52,7 +52,7 @@ def test_each_commit_fault_fires_alone_and_tidewater_survives_them(tmp_path: Pat
     with live_stack(tmp_path) as live:
         result = run_engine_check(options, stack=live.stack)
     (cell,) = result.cells
-    assert cell.status == documents.STATUS_PASS, cell.reason
+    assert cell.status == documents.CellStatus.PASS, cell.reason
     assert [(runs.fault.name, runs.fired, runs.violated) for runs in cell.faults] == [
         ("applied-500", True, 0),
         ("applied-504", True, 0),

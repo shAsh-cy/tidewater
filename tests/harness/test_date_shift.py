@@ -63,7 +63,7 @@ def smoke_set(root: Path, moment: datetime) -> dict[str, Any]:
     shutil.rmtree(root, ignore_errors=True)
     with time_machine.travel(moment, tick=False):
         options = CheckOptions(REFERENCE, out_dir=root / "out", work_dir=root / "work", faults=True)
-        clean = run_check(None, None, SEEDS, documents.TIER_MODEL, options=options)
+        clean = run_check(None, None, SEEDS, documents.Tier.MODEL, options=options)
         wrong_options = CheckOptions(WRONG, out_dir=root / "wrong", work_dir=root / "wrong-work", minimize_tests=10)
         wrong = run_check(None, ["race-the-merge"], 0, options=wrong_options)
     return {

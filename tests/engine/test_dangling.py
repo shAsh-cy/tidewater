@@ -2,12 +2,14 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from tests.engine.support import DAY1, DAY2, Env, day_target, finish, rows_on, step_through
+from tests.engine.support import Env, finish, step_through
+from tests.support.tables import DAY1, DAY2, rows_on
 from tidewater.core.outcome import OutcomeKind
 from tidewater.core.types import FileRef, OpKind, Phase, SnapshotChange
 from tidewater.engine.dangling import dangling_files, exact_index
 from tidewater.iceberg import compat
 from tidewater.iceberg.datafile import PartitionTarget, write_position_delete_file
+from tidewater.iceberg.days import day_target
 from tidewater.iceberg.delete_index import DeleteIndex
 
 

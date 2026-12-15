@@ -73,14 +73,12 @@ from tidewater.harness.readers import DuckDBReader, PyIcebergReader, ReferenceRe
 from tidewater.harness.rng import derive_seed
 from tidewater.harness.testwriter import REASON_NO_ROWS, HarnessWriter, PreparedWrite, find_op_snapshot
 from tidewater.harness.timeline import (
-    LANE_MAINTAINER,
-    LANE_STORAGE,
-    LANE_WRITER,
     OUTCOME_COMMITTED,
     OUTCOME_CRASHED,
     OUTCOME_FAILED,
     Effect,
     FrameBuilder,
+    Lane,
     SnapshotCounts,
     step_document,
 )
@@ -89,11 +87,11 @@ from tidewater.harness.workloads import (
     TABLE_PROPERTIES,
     build_rows,
     day_ordinals,
-    partition_spec,
     table_schema,
 )
 from tidewater.iceberg import compat
 from tidewater.iceberg.catalog import PyIcebergCatalog
+from tidewater.iceberg.days import DAY_SPEC
 from tidewater.meter.null import NullMeter
 from tidewater.store.decorators import CountingStore, FaultyStore, VirtualClockStore
 from tidewater.store.local import LocalStore
@@ -244,7 +242,7 @@ def _rows_of(args: Mapping[str, Any]) -> pa.Table:
 def create_table(raw_catalog: Any) -> None:
     """The namespace and the table under test, the same in both tiers."""
     raw_catalog.create_namespace("db")
-    raw_catalog.create_table(TABLE, table_schema(), partition_spec=partition_spec(), properties=dict(TABLE_PROPERTIES))
+    raw_catalog.create_table(TABLE, table_schema(), partition_spec=DAY_SPEC, properties=dict(TABLE_PROPERTIES))
 
 
 def _sequence_in(state: TableState, snapshot_id: int) -> int:
@@ -338,7 +336,7 @@ class World:
         self._next_key = 1
         self.step_index = 0
         self._notes: list[str] = []
-        self._lane = LANE_STORAGE
+        self._lane = Lane.STORAGE
         self._outcome = ""
 
     def _handler_table(self) -> dict[str, Callable[[Mapping[str, Any]], Effect]]:
@@ -467,7 +465,7 @@ class World:
         state: TableState | None = None
         try:
             effect = self._handlers[op.kind](op.args)
-            by_maintainer = effect.lane == LANE_MAINTAINER
+            by_maintainer = effect.lane == Lane.MAINTAINER
             self._lane, self._outcome = effect.lane, effect.outcome
             self._before_check()
             state = self.state()
@@ -475,7 +473,7 @@ class World:
             violations = [*effect.violations, *found]
             counts = self._counts(state, effect.snapshot_id)
         except TableLostError as err:
-            effect = Effect(LANE_STORAGE, "read", "harness", outcome=OUTCOME_FAILED, reason=str(err))
+            effect = Effect(Lane.STORAGE, "read", "harness", outcome=OUTCOME_FAILED, reason=str(err))
             violations = [Violation(InvariantId.I3.value, index, str(err))]
             counts = SnapshotCounts()
         if self._notes:
@@ -594,7 +592,7 @@ class World:
 
     def _append(self, args: Mapping[str, Any]) -> Effect:
         writer = self._writer_for(op_kinds.OP_APPEND, args)
-        effect = Effect(LANE_WRITER, "append", writer.name)
+        effect = Effect(Lane.WRITER, "append", writer.name)
         rows = _rows_of(args)
         if set(rows.column(KEY).to_pylist()) & set(self.model.live_keys()):
             return effect.skip("keys already live")
@@ -614,7 +612,7 @@ class World:
 
     def _stage(self, args: Mapping[str, Any]) -> Effect:
         writer = self.writers[0]
-        effect = Effect(LANE_WRITER, "append", writer.name, reason="staged: files written, commit pending")
+        effect = Effect(Lane.WRITER, "append", writer.name, reason="staged: files written, commit pending")
         staged_id = int(args["id"])
         rows = _rows_of(args)
         if staged_id in self._staged or set(rows.column(KEY).to_pylist()) & set(self.model.live_keys()):
@@ -626,7 +624,7 @@ class World:
 
     def _commit_staged(self, args: Mapping[str, Any]) -> Effect:
         writer = self.writers[0]
-        effect = Effect(LANE_WRITER, "append", writer.name)
+        effect = Effect(Lane.WRITER, "append", writer.name)
         staged = self._staged.pop(int(args["id"]), None)
         if staged is None:
             return effect.skip("nothing staged under this id")
@@ -639,7 +637,7 @@ class World:
 
     def _delete(self, args: Mapping[str, Any]) -> Effect:
         writer = self._writer_for(op_kinds.OP_DELETE, args)
-        effect = Effect(LANE_WRITER, "delete", writer.name)
+        effect = Effect(Lane.WRITER, "delete", writer.name)
         keys = self._live(args)
         if not keys:
             return effect.skip("no live key to delete")
@@ -655,7 +653,7 @@ class World:
 
     def _upsert(self, args: Mapping[str, Any]) -> Effect:
         writer = self._writer_for(op_kinds.OP_UPSERT, args)
-        effect = Effect(LANE_WRITER, "upsert", writer.name)
+        effect = Effect(Lane.WRITER, "upsert", writer.name)
         keys = self._live(args)
         if not keys:
             return effect.skip("no live key to upsert")
@@ -687,7 +685,7 @@ class World:
         rows = _rows_of({"first_key": first_key, "rows": count})
         if set(rows.column(KEY).to_pylist()) & set(self.model.live_keys()):
             return
-        effect = Effect(LANE_WRITER, "append", writer.name)
+        effect = Effect(Lane.WRITER, "append", writer.name)
         self._appended(writer, writer.append_files(TABLE, rows, 1), rows, effect)
         self._notes.append(f"conflict injected: {writer.name} committed snapshot {effect.snapshot_id} first")
 
@@ -702,7 +700,7 @@ class World:
         keys = self._live({"keys": delete_keys})
         if not keys:
             return
-        effect = Effect(LANE_WRITER, "delete", writer.name)
+        effect = Effect(Lane.WRITER, "delete", writer.name)
         result = writer.delete(TABLE, keys, DeleteMode.POSITION)
         snapshot_id = self.committed(writer, result, effect) if result.reason != REASON_NO_ROWS else None
         if snapshot_id is not None:
@@ -713,7 +711,7 @@ class World:
 
     def _advance(self, args: Mapping[str, Any]) -> Effect:
         amount = int(args["ms"])
-        effect = Effect(LANE_STORAGE, "advance-clock", "harness", amount_ms=amount)
+        effect = Effect(Lane.STORAGE, "advance-clock", "harness", amount_ms=amount)
         started = [run.started_ms for run in self._runs.values()] + [staged.at_ms for staged in self._staged.values()]
         too_long = bool(started) and self.clock.now_ms() + amount - min(started) > self.config.grace_ms // 2
         if too_long and not args.get("force"):
@@ -731,7 +729,7 @@ class World:
     def _arm(self, args: Mapping[str, Any]) -> Effect:
         kind = FaultKind(args["fault"])
         maintainer = self._maintainers[int(args.get("engine", 0)) % len(self._maintainers)]
-        effect = Effect(LANE_STORAGE, _FAULT_STEP_OPS[kind], maintainer.engine.name)
+        effect = Effect(Lane.STORAGE, _FAULT_STEP_OPS[kind], maintainer.engine.name)
         return self._arm_fault(kind, maintainer, args, effect)
 
     def _arm_fault(self, kind: FaultKind, maintainer: Maintainer, args: Mapping[str, Any], effect: Effect) -> Effect:
@@ -766,14 +764,14 @@ class World:
 
     def _read(self, args: Mapping[str, Any]) -> Effect:
         del args
-        return Effect(LANE_STORAGE, "read", "harness", force_check=True)
+        return Effect(Lane.STORAGE, "read", "harness", force_check=True)
 
     # --- maintenance ---------------------------------------------------------------------
 
     def _start(self, args: Mapping[str, Any]) -> Effect:
         maintainer = self._maintainers[int(args.get("engine", 0)) % len(self._maintainers)]
         kind = OpKind(args["op"])
-        effect = Effect(LANE_MAINTAINER, kind.value, maintainer.engine.name, reason="started")
+        effect = Effect(Lane.MAINTAINER, kind.value, maintainer.engine.name, reason="started")
         run_id = int(args["run"])
         if run_id in self._runs:
             return effect.skip("a run with this id is in flight")
@@ -844,8 +842,8 @@ class World:
     def _drive(self, args: Mapping[str, Any], *, to_end: bool) -> Effect:
         run = self._runs.get(int(args["run"]))
         if run is None:
-            return Effect(LANE_MAINTAINER, "read", "harness").skip("no such run in flight")
-        effect = Effect(LANE_MAINTAINER, run.request.op.value, run.maintainer.engine.name)
+            return Effect(Lane.MAINTAINER, "read", "harness").skip("no such run in flight")
+        effect = Effect(Lane.MAINTAINER, run.request.op.value, run.maintainer.engine.name)
         seen = _snapshot_ids(self.state())
         while not self._one_phase(run, effect, seen) and to_end:
             pass

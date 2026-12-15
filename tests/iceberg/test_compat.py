@@ -4,11 +4,13 @@ from hypothesis import strategies as st
 from pyiceberg.partitioning import UNPARTITIONED_PARTITION_SPEC
 from pyiceberg.typedef import Record
 
-from tests.iceberg.support import DAY1, DAY_SPEC, SCHEMA, Env, arrow_rows, day_target, rows_on
+from tests.support.env import Env
+from tests.support.tables import DAY1, SCHEMA, arrow_rows, rows_on
 from tidewater.core.errors import EnvironmentProblemError, RefusedError, UntrustedMetadataError, UsageError
 from tidewater.core.protocols import StoreOp
 from tidewater.core.types import FileContent, FileMetrics, FileRef
 from tidewater.iceberg import compat
+from tidewater.iceberg.days import DAY_SPEC, day_target
 from tidewater.store.fileio import StoreFileIO
 from tidewater.store.memory import InMemoryStore
 
