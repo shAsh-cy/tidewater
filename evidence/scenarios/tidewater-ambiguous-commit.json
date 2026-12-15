@@ -1,37 +1,11 @@
 {
- "schema_version": "1.0",
- "kind": "scenario",
- "name": "ambiguous-commit",
- "title": "Ambiguous commit",
  "description": "The commit lands and the client sees a timeout: once with the catalog reachable afterwards, once with the catalog gone until the run gives up.",
  "engine": "tidewater",
- "tier": "model",
- "target_file_size_bytes": 196608,
  "focus_partition": "ts_day=2025-12-01",
  "frames": [
   {
-   "step": {
-    "index": 0,
-    "lane": "writer",
-    "op": "append",
-    "by": "w0",
-    "phase": null,
-    "outcome": "committed",
-    "reason": "",
-    "partition": null,
-    "snapshot_id": "2101732272116196176",
-    "snapshot_seq": 1,
-    "sim_time_ms": 1796342400000,
-    "added_data_files": 20,
-    "added_delete_files": 0,
-    "removed_data_files": 0,
-    "removed_delete_files": 0,
-    "deleted_objects": 0,
-    "violation": false
-   },
    "partitions": [
     {
-     "partition": "ts_day=2025-12-01",
      "files": [
       [
        1,
@@ -103,10 +77,10 @@
        0,
        0
       ]
-     ]
+     ],
+     "partition": "ts_day=2025-12-01"
     },
     {
-     "partition": "ts_day=2025-12-02",
      "files": [
       [
        2,
@@ -178,42 +152,42 @@
        0,
        0
       ]
-     ]
+     ],
+     "partition": "ts_day=2025-12-02"
     }
    ],
+   "step": {
+    "added_data_files": 20,
+    "added_delete_files": 0,
+    "by": "w0",
+    "deleted_objects": 0,
+    "index": 0,
+    "lane": "writer",
+    "op": "append",
+    "outcome": "committed",
+    "partition": null,
+    "phase": null,
+    "reason": "",
+    "removed_data_files": 0,
+    "removed_delete_files": 0,
+    "sim_time_ms": 1796342400000,
+    "snapshot_id": "2101732272116196176",
+    "snapshot_seq": 1,
+    "violation": false
+   },
    "totals": {
-    "data_files": 20,
-    "delete_files": 0,
-    "manifests": 1,
     "bytes": 222404,
     "class_a": 0,
     "class_b": 0,
-    "free_ops": 0
+    "data_files": 20,
+    "delete_files": 0,
+    "free_ops": 0,
+    "manifests": 1
    }
   },
   {
-   "step": {
-    "index": 1,
-    "lane": "writer",
-    "op": "append",
-    "by": "w0",
-    "phase": null,
-    "outcome": "committed",
-    "reason": "",
-    "partition": null,
-    "snapshot_id": "4979912136861848597",
-    "snapshot_seq": 2,
-    "sim_time_ms": 1796342400000,
-    "added_data_files": 4,
-    "added_delete_files": 0,
-    "removed_data_files": 0,
-    "removed_delete_files": 0,
-    "deleted_objects": 0,
-    "violation": false
-   },
    "partitions": [
     {
-     "partition": "ts_day=2025-12-01",
      "files": [
       [
        1,
@@ -299,10 +273,10 @@
        0,
        0
       ]
-     ]
+     ],
+     "partition": "ts_day=2025-12-01"
     },
     {
-     "partition": "ts_day=2025-12-02",
      "files": [
       [
        2,
@@ -388,42 +362,42 @@
        0,
        0
       ]
-     ]
+     ],
+     "partition": "ts_day=2025-12-02"
     }
    ],
+   "step": {
+    "added_data_files": 4,
+    "added_delete_files": 0,
+    "by": "w0",
+    "deleted_objects": 0,
+    "index": 1,
+    "lane": "writer",
+    "op": "append",
+    "outcome": "committed",
+    "partition": null,
+    "phase": null,
+    "reason": "",
+    "removed_data_files": 0,
+    "removed_delete_files": 0,
+    "sim_time_ms": 1796342400000,
+    "snapshot_id": "4979912136861848597",
+    "snapshot_seq": 2,
+    "violation": false
+   },
    "totals": {
-    "data_files": 24,
-    "delete_files": 0,
-    "manifests": 2,
     "bytes": 312314,
     "class_a": 0,
     "class_b": 0,
-    "free_ops": 0
+    "data_files": 24,
+    "delete_files": 0,
+    "free_ops": 0,
+    "manifests": 2
    }
   },
   {
-   "step": {
-    "index": 4,
-    "lane": "maintainer",
-    "op": "compact",
-    "by": "tidewater",
-    "phase": "cleanup",
-    "outcome": "committed",
-    "reason": "2 of 2 group(s) committed",
-    "partition": null,
-    "snapshot_id": "7352335699780024137",
-    "snapshot_seq": 4,
-    "sim_time_ms": 1796342400000,
-    "added_data_files": 1,
-    "added_delete_files": 0,
-    "removed_data_files": 12,
-    "removed_delete_files": 0,
-    "deleted_objects": 0,
-    "violation": false
-   },
    "partitions": [
     {
-     "partition": "ts_day=2025-12-01",
      "files": [
       [
        25,
@@ -432,10 +406,10 @@
        0,
        0
       ]
-     ]
+     ],
+     "partition": "ts_day=2025-12-01"
     },
     {
-     "partition": "ts_day=2025-12-02",
      "files": [
       [
        26,
@@ -444,42 +418,42 @@
        0,
        0
       ]
-     ]
+     ],
+     "partition": "ts_day=2025-12-02"
     }
    ],
+   "step": {
+    "added_data_files": 1,
+    "added_delete_files": 0,
+    "by": "tidewater",
+    "deleted_objects": 0,
+    "index": 4,
+    "lane": "maintainer",
+    "op": "compact",
+    "outcome": "committed",
+    "partition": null,
+    "phase": "cleanup",
+    "reason": "2 of 2 group(s) committed",
+    "removed_data_files": 12,
+    "removed_delete_files": 0,
+    "sim_time_ms": 1796342400000,
+    "snapshot_id": "7352335699780024137",
+    "snapshot_seq": 4,
+    "violation": false
+   },
    "totals": {
-    "data_files": 2,
-    "delete_files": 0,
-    "manifests": 4,
     "bytes": 278867,
     "class_a": 10,
-    "class_b": 57,
-    "free_ops": 0
+    "class_b": 43,
+    "data_files": 2,
+    "delete_files": 0,
+    "free_ops": 0,
+    "manifests": 4
    }
   },
   {
-   "step": {
-    "index": 5,
-    "lane": "writer",
-    "op": "append",
-    "by": "w0",
-    "phase": null,
-    "outcome": "committed",
-    "reason": "",
-    "partition": null,
-    "snapshot_id": "3415698093191311907",
-    "snapshot_seq": 5,
-    "sim_time_ms": 1796342400000,
-    "added_data_files": 20,
-    "added_delete_files": 0,
-    "removed_data_files": 0,
-    "removed_delete_files": 0,
-    "deleted_objects": 0,
-    "violation": false
-   },
    "partitions": [
     {
-     "partition": "ts_day=2025-12-01",
      "files": [
       [
        25,
@@ -558,10 +532,10 @@
        0,
        0
       ]
-     ]
+     ],
+     "partition": "ts_day=2025-12-01"
     },
     {
-     "partition": "ts_day=2025-12-02",
      "files": [
       [
        26,
@@ -640,42 +614,42 @@
        0,
        0
       ]
-     ]
+     ],
+     "partition": "ts_day=2025-12-02"
     }
    ],
+   "step": {
+    "added_data_files": 20,
+    "added_delete_files": 0,
+    "by": "w0",
+    "deleted_objects": 0,
+    "index": 5,
+    "lane": "writer",
+    "op": "append",
+    "outcome": "committed",
+    "partition": null,
+    "phase": null,
+    "reason": "",
+    "removed_data_files": 0,
+    "removed_delete_files": 0,
+    "sim_time_ms": 1796342400000,
+    "snapshot_id": "3415698093191311907",
+    "snapshot_seq": 5,
+    "violation": false
+   },
    "totals": {
-    "data_files": 22,
-    "delete_files": 0,
-    "manifests": 3,
     "bytes": 422098,
     "class_a": 10,
-    "class_b": 57,
-    "free_ops": 0
+    "class_b": 43,
+    "data_files": 22,
+    "delete_files": 0,
+    "free_ops": 0,
+    "manifests": 3
    }
   },
   {
-   "step": {
-    "index": 6,
-    "lane": "writer",
-    "op": "delete",
-    "by": "w0",
-    "phase": null,
-    "outcome": "committed",
-    "reason": "",
-    "partition": null,
-    "snapshot_id": "2020266127046819635",
-    "snapshot_seq": 6,
-    "sim_time_ms": 1796342400000,
-    "added_data_files": 0,
-    "added_delete_files": 1,
-    "removed_data_files": 0,
-    "removed_delete_files": 0,
-    "deleted_objects": 0,
-    "violation": false
-   },
    "partitions": [
     {
-     "partition": "ts_day=2025-12-01",
      "files": [
       [
        25,
@@ -754,10 +728,10 @@
        0,
        0
       ]
-     ]
+     ],
+     "partition": "ts_day=2025-12-01"
     },
     {
-     "partition": "ts_day=2025-12-02",
      "files": [
       [
        26,
@@ -836,42 +810,42 @@
        0,
        0
       ]
-     ]
+     ],
+     "partition": "ts_day=2025-12-02"
     }
    ],
+   "step": {
+    "added_data_files": 0,
+    "added_delete_files": 1,
+    "by": "w0",
+    "deleted_objects": 0,
+    "index": 6,
+    "lane": "writer",
+    "op": "delete",
+    "outcome": "committed",
+    "partition": null,
+    "phase": null,
+    "reason": "",
+    "removed_data_files": 0,
+    "removed_delete_files": 0,
+    "sim_time_ms": 1796342400000,
+    "snapshot_id": "2020266127046819635",
+    "snapshot_seq": 6,
+    "violation": false
+   },
    "totals": {
+    "bytes": 423597,
+    "class_a": 10,
+    "class_b": 43,
     "data_files": 22,
     "delete_files": 1,
-    "manifests": 4,
-    "bytes": 423713,
-    "class_a": 10,
-    "class_b": 57,
-    "free_ops": 0
+    "free_ops": 0,
+    "manifests": 4
    }
   },
   {
-   "step": {
-    "index": 9,
-    "lane": "maintainer",
-    "op": "compact",
-    "by": "tidewater",
-    "phase": "cleanup",
-    "outcome": "failed",
-    "reason": "3 of 4 group(s) committed; first problem: commit outcome unknown, nothing was deleted: db.t: cannot reload after an ambiguous commit: TransientStoreError: injected: the catalog is unreachable",
-    "partition": null,
-    "snapshot_id": "616397007185200725",
-    "snapshot_seq": 10,
-    "sim_time_ms": 1796342400000,
-    "added_data_files": 1,
-    "added_delete_files": 0,
-    "removed_data_files": 2,
-    "removed_delete_files": 0,
-    "deleted_objects": 0,
-    "violation": false
-   },
    "partitions": [
     {
-     "partition": "ts_day=2025-12-01",
      "files": [
       [
        47,
@@ -894,10 +868,10 @@
        0,
        0
       ]
-     ]
+     ],
+     "partition": "ts_day=2025-12-01"
     },
     {
-     "partition": "ts_day=2025-12-02",
      "files": [
       [
        50,
@@ -927,18 +901,44 @@
        0,
        0
       ]
-     ]
+     ],
+     "partition": "ts_day=2025-12-02"
     }
    ],
+   "step": {
+    "added_data_files": 1,
+    "added_delete_files": 0,
+    "by": "tidewater",
+    "deleted_objects": 0,
+    "index": 9,
+    "lane": "maintainer",
+    "op": "compact",
+    "outcome": "failed",
+    "partition": null,
+    "phase": "cleanup",
+    "reason": "3 of 4 group(s) committed; first problem: commit outcome unknown, nothing was deleted: db.t: cannot reload after an ambiguous commit: TransientStoreError: injected: the catalog is unreachable",
+    "removed_data_files": 2,
+    "removed_delete_files": 0,
+    "sim_time_ms": 1796342400000,
+    "snapshot_id": "616397007185200725",
+    "snapshot_seq": 10,
+    "violation": false
+   },
    "totals": {
-    "data_files": 7,
-    "delete_files": 0,
-    "manifests": 5,
     "bytes": 428323,
     "class_a": 32,
-    "class_b": 182,
-    "free_ops": 0
+    "class_b": 110,
+    "data_files": 7,
+    "delete_files": 0,
+    "free_ops": 0,
+    "manifests": 5
    }
   }
- ]
+ ],
+ "kind": "scenario",
+ "name": "ambiguous-commit",
+ "schema_version": "1.0",
+ "target_file_size_bytes": 196608,
+ "tier": "model",
+ "title": "Ambiguous commit"
 }

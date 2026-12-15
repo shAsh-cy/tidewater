@@ -12,14 +12,14 @@
    "engine": "none",
    "manifests_after": 2,
    "query_ms_after": {
-    "max": 182.241464,
-    "median": 121.199636,
-    "min": 80.01475500000001
+    "max": 217.93348799999998,
+    "median": 159.67600099999999,
+    "min": 133.156217
    },
    "query_ms_before": {
-    "max": 182.241464,
-    "median": 121.199636,
-    "min": 80.01475500000001
+    "max": 217.93348799999998,
+    "median": 159.67600099999999,
+    "min": 133.156217
    },
    "status": "ran",
    "wall_s": {
@@ -29,7 +29,7 @@
    }
   },
   {
-   "bytes_rewritten": 5406841.0,
+   "bytes_rewritten": 5407011.0,
    "class_a": 24.0,
    "class_b": 1194.0,
    "data_files_after": 4,
@@ -40,52 +40,52 @@
    "engine": "pyiceberg",
    "manifests_after": 2,
    "query_ms_after": {
-    "max": 40.244469,
-    "median": 39.934474,
-    "min": 33.951687
+    "max": 71.018697,
+    "median": 48.521486,
+    "min": 42.479529
    },
    "query_ms_before": {
-    "max": 129.905609,
-    "median": 89.184822,
-    "min": 81.144334
+    "max": 200.390631,
+    "median": 172.499422,
+    "min": 133.95106800000002
    },
    "status": "ran",
    "wall_s": {
-    "max": 4.146751958,
-    "median": 3.429619766,
-    "min": 3.154106306
+    "max": 8.674571928,
+    "median": 3.563744054,
+    "min": 3.389039905
    }
   },
   {
-   "bytes_rewritten": 4903740.0,
+   "bytes_rewritten": 4903748.0,
    "class_a": 20.0,
-   "class_b": 467.0,
+   "class_b": 409.0,
    "data_files_after": 4,
    "data_files_before": 196,
    "delete_files_after": 0,
    "delete_files_before": 196,
-   "dollars_r2": 0.00025812000000000003,
+   "dollars_r2": 0.00023724,
    "engine": "tidewater",
    "manifests_after": 6,
    "query_ms_after": {
-    "max": 48.877645,
-    "median": 40.731927,
-    "min": 35.588731
+    "max": 71.284667,
+    "median": 57.36687,
+    "min": 52.974284999999995
    },
    "query_ms_before": {
-    "max": 109.171424,
-    "median": 86.54381500000001,
-    "min": 80.51527300000001
+    "max": 263.202586,
+    "median": 165.051073,
+    "min": 121.515003
    },
    "status": "ran",
    "wall_s": {
-    "max": 4.020265317,
-    "median": 3.367046819,
-    "min": 3.182407174
+    "max": 4.557674301,
+    "median": 3.812960229,
+    "min": 3.182695476
    }
   },
   {
-   "bytes_rewritten": 5404647.0,
+   "bytes_rewritten": 5404657.0,
    "class_a": 21.0,
    "class_b": 2382.0,
    "data_files_after": 4,
@@ -96,24 +96,24 @@
    "engine": "zamboni",
    "manifests_after": 3,
    "query_ms_after": {
-    "max": 41.697799,
-    "median": 35.952981,
-    "min": 30.788800000000002
+    "max": 50.134839,
+    "median": 41.818123,
+    "min": 38.564408
    },
    "query_ms_before": {
-    "max": 153.527977,
-    "median": 110.94006700000001,
-    "min": 81.97973300000001
+    "max": 193.352911,
+    "median": 148.77615500000002,
+    "min": 119.419991
    },
    "status": "ran",
    "wall_s": {
-    "max": 14.739275003,
-    "median": 9.034162088,
-    "min": 8.467128272
+    "max": 15.795771478,
+    "median": 14.298449076,
+    "min": 11.034200439
    }
   },
   {
-   "bytes_rewritten": 3813326.0,
+   "bytes_rewritten": 3813321.0,
    "class_a": 8.0,
    "class_b": 2559.0,
    "data_files_after": 4,
@@ -124,20 +124,20 @@
    "engine": "iceberg-go",
    "manifests_after": 3,
    "query_ms_after": {
-    "max": 40.182106000000005,
-    "median": 37.422808,
-    "min": 31.673184
+    "max": 49.561359,
+    "median": 47.163095999999996,
+    "min": 37.487048
    },
    "query_ms_before": {
-    "max": 130.82765799999999,
-    "median": 82.623179,
-    "min": 74.75204199999999
+    "max": 197.411298,
+    "median": 171.66548500000002,
+    "min": 114.36117899999999
    },
    "status": "ran",
    "wall_s": {
-    "max": 5.546227356,
-    "median": 4.951941849,
-    "min": 4.46054636
+    "max": 8.593638914,
+    "median": 6.77869599,
+    "min": 6.009897533
    }
   },
   {
@@ -146,40 +146,40 @@
    "status": "not_run"
   }
  ],
- "generated_at": "2026-12-05T07:08:59Z",
+ "generated_at": "2026-12-15T06:18:14Z",
  "kind": "benchmarks",
  "machine": {
   "cores": 6,
   "cpu": "AMD Ryzen 7 7840HS w/ Radeon 780M Graphics",
-  "disk": "ext4 on /dev/sdd (mounted at /), 908 GiB free",
+  "disk": "ext4 on /dev/sdd (mounted at /), 808 GiB free",
   "memory_gb": 11.68,
   "os": "Linux 6.6.87.2-microsoft-standard-WSL2"
  },
  "results": [
   {
    "floor": {
-    "max": 0.646005082,
-    "median": 0.530242479,
-    "min": 0.454017242
+    "max": 0.749342208,
+    "median": 0.608538427,
+    "min": 0.532779159
    },
    "id": "rewrite.no_deletes",
    "label": "Rewrite time per group, no deletes (decode, delete application and encode run in one streaming loop and are one stage)",
    "met": false,
-   "ratio_to_floor": 2.017937180397046,
+   "ratio_to_floor": 1.895343402857943,
    "stages": {
-    "cleanup": 2.4121e-05,
-    "commit": 0.031865709000000006,
-    "decode_delete_encode": 0.9654201570000001,
-    "manifest_write": 0.020150540999999998,
-    "plan": 0.01008351,
-    "read": 0.028831814,
-    "upload": 0.071889655,
-    "validate": 0.002063153
+    "cleanup": 2.9306e-05,
+    "commit": 0.053789078,
+    "decode_delete_encode": 1.040989969,
+    "manifest_write": 0.015173369999999999,
+    "plan": 0.008407193,
+    "read": 0.026979415,
+    "upload": 0.082058525,
+    "validate": 0.00225852
    },
    "stat": {
-    "max": 1.109093503,
-    "median": 1.069996013,
-    "min": 1.019446137
+    "max": 1.6515338529999999,
+    "median": 1.153389293,
+    "min": 1.0303146220000001
    },
    "suite": "rewrite",
    "target_ratio": 1.3,
@@ -194,11 +194,11 @@
    "id": "rewrite.requests_no_deletes",
    "label": "Class A plus Class B requests per compaction, no deletes; the floor is the computed minimum",
    "met": true,
-   "ratio_to_floor": 1.0943396226415094,
+   "ratio_to_floor": 1.0377358490566038,
    "stat": {
-    "max": 58.0,
-    "median": 58.0,
-    "min": 58.0
+    "max": 55.0,
+    "median": 55.0,
+    "min": 55.0
    },
    "suite": "rewrite",
    "target_ratio": 1.5,
@@ -206,28 +206,28 @@
   },
   {
    "floor": {
-    "max": 0.523342991,
-    "median": 0.507963959,
-    "min": 0.481489905
+    "max": 0.688574056,
+    "median": 0.577329742,
+    "min": 0.481172504
    },
    "id": "rewrite.with_deletes",
    "label": "Rewrite time per group, every tenth row deleted; the floor copies the same files without deletes (decode, delete application and encode run in one streaming loop and are one stage)",
    "met": null,
-   "ratio_to_floor": 2.337395846621473,
+   "ratio_to_floor": 2.2379816489689874,
    "stages": {
-    "cleanup": 3.388e-05,
-    "commit": 0.025358807,
-    "decode_delete_encode": 1.085321382,
-    "manifest_write": 0.024098209000000002,
-    "plan": 0.014120676,
-    "read": 0.030994176,
-    "upload": 0.058928641,
-    "validate": 0.001837499
+    "cleanup": 2.3325e-05,
+    "commit": 0.056901358,
+    "decode_delete_encode": 1.1988110019999998,
+    "manifest_write": 0.01934846,
+    "plan": 0.006640568,
+    "read": 0.028133112,
+    "upload": 0.068918415,
+    "validate": 0.001710131
    },
    "stat": {
-    "max": 3.256342427,
-    "median": 1.1873128480000001,
-    "min": 1.120504911
+    "max": 1.45782256,
+    "median": 1.292053368,
+    "min": 1.151720224
    },
    "suite": "rewrite",
    "target_ratio": null,
@@ -242,11 +242,11 @@
    "id": "rewrite.requests_with_deletes",
    "label": "Class A plus Class B requests per compaction, every tenth row deleted; the floor copies the same files without deletes; the floor is the computed minimum",
    "met": true,
-   "ratio_to_floor": 1.1851851851851851,
+   "ratio_to_floor": 1.0925925925925926,
    "stat": {
-    "max": 64.0,
-    "median": 64.0,
-    "min": 64.0
+    "max": 59.0,
+    "median": 59.0,
+    "min": 59.0
    },
    "suite": "rewrite",
    "target_ratio": 1.5,
@@ -254,18 +254,18 @@
   },
   {
    "floor": {
-    "max": 0.299177842,
-    "median": 0.212663578,
-    "min": 0.181097305
+    "max": 0.201477819,
+    "median": 0.112743339,
+    "min": 0.091126816
    },
    "id": "plan.time",
    "label": "Plan time for compaction over 2000 data files in 88 manifests; the floor reads and decodes every manifest and does nothing else",
-   "met": false,
-   "ratio_to_floor": 1.9901840878460157,
+   "met": true,
+   "ratio_to_floor": 1.3534276645824725,
    "stat": {
-    "max": 0.467060897,
-    "median": 0.423239669,
-    "min": 0.374407424
+    "max": 0.178639011,
+    "median": 0.152589954,
+    "min": 0.131798268
    },
    "suite": "plan",
    "target_ratio": 1.5,
@@ -273,18 +273,18 @@
   },
   {
    "floor": {
-    "max": 0.557823971,
-    "median": 0.504155683,
-    "min": 0.414196831
+    "max": 0.391914511,
+    "median": 0.372213656,
+    "min": 0.276325335
    },
    "id": "orphans.scan",
    "label": "Orphan scan over 2373 listed objects (100 orphans found); the floor lists the prefix and reads the reachable set",
    "met": true,
-   "ratio_to_floor": 1.0327212358330193,
+   "ratio_to_floor": 0.9364806486304738,
    "stat": {
-    "max": 0.538270406,
-    "median": 0.52065228,
-    "min": 0.450899453
+    "max": 0.353037172,
+    "median": 0.348570886,
+    "min": 0.341117999
    },
    "suite": "orphans",
    "target_ratio": 1.3,
@@ -297,9 +297,9 @@
    "met": false,
    "ratio_to_floor": null,
    "stat": {
-    "max": 5.0355224609375,
-    "median": 4.863525390625,
-    "min": 4.5054931640625
+    "max": 3.7855224609375,
+    "median": 3.49755859375,
+    "min": 3.2135009765625
    },
    "suite": "memory",
    "target_ratio": 3.0,
@@ -312,9 +312,9 @@
    "met": null,
    "ratio_to_floor": null,
    "stat": {
-    "max": 160.640625,
-    "median": 160.375,
-    "min": 158.64453125
+    "max": 158.81640625,
+    "median": 158.6484375,
+    "min": 158.31640625
    },
    "suite": "memory",
    "target_ratio": null,
@@ -327,9 +327,9 @@
    "met": null,
    "ratio_to_floor": null,
    "stat": {
-    "max": 321.51953125,
-    "median": 316.0078125,
-    "min": 304.52734375
+    "max": 279.73046875,
+    "median": 270.6796875,
+    "min": 261.6484375
    },
    "suite": "memory",
    "target_ratio": null,

@@ -1,7 +1,4 @@
 {
- "schema_version": "1.0",
- "kind": "mutants",
- "searches_per_mutant": 20,
  "budget_steps": 90,
  "control": {
   "searches": 20,
@@ -29,28 +26,30 @@
    }
   ]
  },
+ "generated_at": "2026-12-15T19:13:33Z",
+ "kind": "mutants",
  "mutants": [
   {
-   "id": "B01",
-   "name": "skip-position-delete-validation",
-   "mistake": "Skip validation of new position deletes against the rewrite group",
+   "counterexample": "mutants/B01.json",
+   "detected": 10,
    "expected": [
     "I5"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 10,
    "fired": [
     "I1",
     "I5",
     "I2"
    ],
+   "id": "B01",
+   "median_seconds_to_detect": 2.202,
+   "median_steps_to_detect": 29.0,
+   "mistake": "Skip validation of new position deletes against the rewrite group",
+   "name": "skip-position-delete-validation",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -58,10 +57,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 1,
      "steps": 10
     },
     {
-     "seed": 2,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -69,18 +68,18 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 2,
      "steps": 8
     },
     {
-     "seed": 3,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 3,
      "steps": 93
     },
     {
-     "seed": 4,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -89,10 +88,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 4,
      "steps": 19
     },
     {
-     "seed": 5,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -101,18 +100,18 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 5,
      "steps": 29
     },
     {
-     "seed": 6,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 6,
      "steps": 95
     },
     {
-     "seed": 7,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -120,18 +119,18 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 7,
      "steps": 41
     },
     {
-     "seed": 8,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 8,
      "steps": 101
     },
     {
-     "seed": 9,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -140,10 +139,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 9,
      "steps": 10
     },
     {
-     "seed": 10,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -152,18 +151,18 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 10,
      "steps": 59
     },
     {
-     "seed": 11,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 11,
      "steps": 97
     },
     {
-     "seed": 12,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -172,10 +171,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 12,
      "steps": 41
     },
     {
-     "seed": 13,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -183,58 +182,58 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 13,
      "steps": 29
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 15,
      "steps": 93
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 17,
      "steps": 99
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 18,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 19,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -243,34 +242,34 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 20,
      "steps": 60
     }
    ],
-   "median_steps_to_detect": 29.0,
-   "median_seconds_to_detect": 2.555,
-   "counterexample": "mutants/B01.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B02",
-   "name": "new-sequence-number-for-replacements",
-   "mistake": "Commit replacement files with a new sequence number instead of the starting one",
+   "counterexample": "mutants/B02.json",
+   "detected": 7,
    "expected": [
     "I5"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 7,
    "fired": [
     "I1",
     "I5",
     "I2"
    ],
+   "id": "B02",
+   "median_seconds_to_detect": 4.481,
+   "median_steps_to_detect": 63,
+   "mistake": "Commit replacement files with a new sequence number instead of the starting one",
+   "name": "new-sequence-number-for-replacements",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -278,26 +277,26 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 1,
      "steps": 63
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 2,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 3,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 4,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -305,50 +304,50 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 4,
      "steps": 80
     },
     {
-     "seed": 5,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 5,
      "steps": 101
     },
     {
-     "seed": 6,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 6,
      "steps": 95
     },
     {
-     "seed": 7,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 7,
      "steps": 94
     },
     {
-     "seed": 8,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 8,
      "steps": 101
     },
     {
-     "seed": 9,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 9,
      "steps": 91
     },
     {
-     "seed": 10,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -356,18 +355,18 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 10,
      "steps": 67
     },
     {
-     "seed": 11,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 11,
      "steps": 97
     },
     {
-     "seed": 12,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -375,26 +374,26 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 12,
      "steps": 9
     },
     {
-     "seed": 13,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 13,
      "steps": 95
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -403,26 +402,26 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 15,
      "steps": 62
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 17,
      "steps": 99
     },
     {
-     "seed": 18,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -431,18 +430,18 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 18,
      "steps": 92
     },
     {
-     "seed": 19,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 19,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -450,237 +449,237 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 20,
      "steps": 60
     }
    ],
-   "median_steps_to_detect": 63,
-   "median_seconds_to_detect": 7.671,
-   "counterexample": "mutants/B02.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B03",
-   "name": "orphans-ignore-grace",
-   "mistake": "Orphan cleanup ignores the grace window",
+   "counterexample": "mutants/B03.json",
+   "detected": 6,
    "expected": [
     "I3",
     "I4"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 6,
    "fired": [
     "I4"
    ],
+   "id": "B03",
+   "median_seconds_to_detect": 2.037,
+   "median_steps_to_detect": 31.5,
+   "mistake": "Orphan cleanup ignores the grace window",
+   "name": "orphans-ignore-grace",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 1,
      "steps": 94
     },
     {
-     "seed": 2,
      "counted": "detected",
      "invariants": [
       "I4"
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 2,
      "steps": 20
     },
     {
-     "seed": 3,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 3,
      "steps": 93
     },
     {
-     "seed": 4,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 4,
      "steps": 94
     },
     {
-     "seed": 5,
      "counted": "detected",
      "invariants": [
       "I4"
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 5,
      "steps": 8
     },
     {
-     "seed": 6,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 6,
      "steps": 95
     },
     {
-     "seed": 7,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 7,
      "steps": 94
     },
     {
-     "seed": 8,
      "counted": "detected",
      "invariants": [
       "I4"
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 8,
      "steps": 53
     },
     {
-     "seed": 9,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 9,
      "steps": 91
     },
     {
-     "seed": 10,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 10,
      "steps": 99
     },
     {
-     "seed": 11,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 11,
      "steps": 97
     },
     {
-     "seed": 12,
      "counted": "detected",
      "invariants": [
       "I4"
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 12,
      "steps": 89
     },
     {
-     "seed": 13,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 13,
      "steps": 95
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "detected",
      "invariants": [
       "I4"
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 15,
      "steps": 43
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 17,
      "steps": 99
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 18,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 19,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "detected",
      "invariants": [
       "I4"
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 20,
      "steps": 19
     }
    ],
-   "median_steps_to_detect": 31.5,
-   "median_seconds_to_detect": 4.319,
-   "counterexample": "mutants/B03.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B04",
-   "name": "reachable-from-main-only",
-   "mistake": "Reachable set computed from main only",
+   "counterexample": "mutants/B04.json",
+   "detected": 16,
    "expected": [
     "I2",
     "I3"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 16,
    "fired": [
     "I2",
     "I3"
    ],
+   "id": "B04",
+   "median_seconds_to_detect": 3.53,
+   "median_steps_to_detect": 50.5,
+   "mistake": "Reachable set computed from main only",
+   "name": "reachable-from-main-only",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 1,
      "steps": 94
     },
     {
-     "seed": 2,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -688,10 +687,10 @@
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 2,
      "steps": 37
     },
     {
-     "seed": 3,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -699,10 +698,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 3,
      "steps": 12
     },
     {
-     "seed": 4,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -710,10 +709,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 4,
      "steps": 53
     },
     {
-     "seed": 5,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -721,10 +720,10 @@
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 5,
      "steps": 48
     },
     {
-     "seed": 6,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -732,10 +731,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 6,
      "steps": 44
     },
     {
-     "seed": 7,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -743,10 +742,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 7,
      "steps": 23
     },
     {
-     "seed": 8,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -754,10 +753,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 8,
      "steps": 25
     },
     {
-     "seed": 9,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -765,10 +764,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 9,
      "steps": 54
     },
     {
-     "seed": 10,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -776,10 +775,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 10,
      "steps": 32
     },
     {
-     "seed": 11,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -787,10 +786,10 @@
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 11,
      "steps": 30
     },
     {
-     "seed": 12,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -798,10 +797,10 @@
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 12,
      "steps": 64
     },
     {
-     "seed": 13,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -809,18 +808,18 @@
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 13,
      "steps": 69
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -828,18 +827,18 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 15,
      "steps": 79
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -847,10 +846,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 17,
      "steps": 81
     },
     {
-     "seed": 18,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -858,10 +857,10 @@
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 18,
      "steps": 83
     },
     {
-     "seed": 19,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -869,414 +868,414 @@
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 19,
      "steps": 54
     },
     {
-     "seed": 20,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 20,
      "steps": 94
     }
    ],
-   "median_steps_to_detect": 50.5,
-   "median_seconds_to_detect": 7.994,
-   "counterexample": "mutants/B04.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B05",
-   "name": "expiry-deletes-shared-files",
-   "mistake": "Expiry deletes a file still referenced through a manifest shared with a retained snapshot",
+   "counterexample": null,
+   "decision": "Masked by the engine's deletion proof (docs/adr/0035): every delete is checked again against the table metadata as re-read at delete time, so this one mistake cannot remove a referenced file and no invariant is violated. The searches do catch it once the proof's reachability condition is removed as well; see the entry B05+P01.",
+   "detected": 0,
    "expected": [
     "I2",
     "I3"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 0,
    "fired": [],
+   "id": "B05",
+   "median_seconds_to_detect": null,
+   "median_steps_to_detect": null,
+   "mistake": "Expiry deletes a file still referenced through a manifest shared with a retained snapshot",
+   "name": "expiry-deletes-shared-files",
    "other": 0,
    "other_fired": [],
    "required": 0,
    "results": [
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 1,
+     "steps": 94
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 94
-    },
-    {
      "seed": 2,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 3,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 4,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 4,
      "steps": 94
     },
     {
-     "seed": 5,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 5,
      "steps": 101
     },
     {
-     "seed": 6,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 6,
      "steps": 95
     },
     {
-     "seed": 7,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 7,
      "steps": 94
     },
     {
-     "seed": 8,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 8,
      "steps": 101
     },
     {
-     "seed": 9,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 9,
      "steps": 91
     },
     {
-     "seed": 10,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 10,
      "steps": 99
     },
     {
-     "seed": 11,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 11,
      "steps": 97
     },
     {
-     "seed": 12,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 12,
      "steps": 91
     },
     {
-     "seed": 13,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 13,
      "steps": 95
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 15,
      "steps": 93
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 17,
      "steps": 99
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 18,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 19,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 20,
      "steps": 94
     }
    ],
-   "median_steps_to_detect": null,
-   "median_seconds_to_detect": null,
-   "counterexample": null,
-   "decision": "Masked by the engine's deletion proof (docs/adr/0035): every delete is checked again against the table metadata as re-read at delete time, so this one mistake cannot remove a referenced file and no invariant is violated. The searches do catch it once the proof's reachability condition is removed as well; see the entry B05+P01."
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B06",
-   "name": "reachable-set-before-listing",
-   "mistake": "Orphan cleanup computes the reachable set before listing",
+   "counterexample": null,
+   "decision": "Masked by the engine's deletion proof (docs/adr/0035): every delete is checked again against the table metadata as re-read at delete time, so this one mistake cannot remove a referenced file and no invariant is violated. The searches do catch it once the proof's reachability condition is removed as well; see the entry B06+P01.",
+   "detected": 0,
    "expected": [
     "I3"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 0,
    "fired": [],
+   "id": "B06",
+   "median_seconds_to_detect": null,
+   "median_steps_to_detect": null,
+   "mistake": "Orphan cleanup computes the reachable set before listing",
+   "name": "reachable-set-before-listing",
    "other": 0,
    "other_fired": [],
    "required": 0,
    "results": [
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 1,
+     "steps": 94
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 94
-    },
-    {
      "seed": 2,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 3,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 4,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 4,
      "steps": 94
     },
     {
-     "seed": 5,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 5,
      "steps": 101
     },
     {
-     "seed": 6,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 6,
      "steps": 95
     },
     {
-     "seed": 7,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 7,
      "steps": 94
     },
     {
-     "seed": 8,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 8,
      "steps": 101
     },
     {
-     "seed": 9,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 9,
      "steps": 91
     },
     {
-     "seed": 10,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 10,
      "steps": 99
     },
     {
-     "seed": 11,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 11,
      "steps": 97
     },
     {
-     "seed": 12,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 12,
      "steps": 91
     },
     {
-     "seed": 13,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 13,
      "steps": 95
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 15,
      "steps": 93
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 17,
      "steps": 99
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 18,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 19,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 20,
      "steps": 94
     }
    ],
-   "median_steps_to_detect": null,
-   "median_seconds_to_detect": null,
-   "counterexample": null,
-   "decision": "Masked by the engine's deletion proof (docs/adr/0035): every delete is checked again against the table metadata as re-read at delete time, so this one mistake cannot remove a referenced file and no invariant is violated. The searches do catch it once the proof's reachability condition is removed as well; see the entry B06+P01."
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B07",
-   "name": "equality-delete-applies-to-same-sequence",
-   "mistake": "Equality-delete applicability uses <= instead of <",
+   "counterexample": "mutants/B07.json",
+   "detected": 16,
    "expected": [
     "I1"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 16,
    "fired": [
     "I1",
     "I2"
    ],
+   "id": "B07",
+   "median_seconds_to_detect": 4.643,
+   "median_steps_to_detect": 52.5,
+   "mistake": "Equality-delete applicability uses <= instead of <",
+   "name": "equality-delete-applies-to-same-sequence",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "detected",
      "invariants": [
       "I1"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 1,
      "steps": 10
     },
     {
-     "seed": 2,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1284,10 +1283,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 2,
      "steps": 58
     },
     {
-     "seed": 3,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1295,10 +1294,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 3,
      "steps": 47
     },
     {
-     "seed": 4,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1306,10 +1305,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 4,
      "steps": 88
     },
     {
-     "seed": 5,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1317,10 +1316,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 5,
      "steps": 95
     },
     {
-     "seed": 6,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1328,84 +1327,84 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 6,
      "steps": 41
     },
     {
-     "seed": 7,
      "counted": "detected",
      "invariants": [
       "I1"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 7,
      "steps": 41
     },
     {
-     "seed": 8,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 8,
      "steps": 101
     },
     {
-     "seed": 9,
      "counted": "detected",
      "invariants": [
       "I1"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 9,
      "steps": 24
     },
     {
-     "seed": 10,
      "counted": "detected",
      "invariants": [
       "I1"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 10,
      "steps": 29
     },
     {
-     "seed": 11,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 11,
      "steps": 97
     },
     {
-     "seed": 12,
      "counted": "detected",
      "invariants": [
       "I1"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 12,
      "steps": 41
     },
     {
-     "seed": 13,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 13,
      "steps": 95
     },
     {
-     "seed": 14,
      "counted": "detected",
      "invariants": [
       "I1"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 14,
      "steps": 61
     },
     {
-     "seed": 15,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1413,28 +1412,28 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 15,
      "steps": 62
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "detected",
      "invariants": [
       "I1"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 17,
      "steps": 62
     },
     {
-     "seed": 18,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1442,10 +1441,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 18,
      "steps": 92
     },
     {
-     "seed": 19,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1453,44 +1452,44 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 19,
      "steps": 34
     },
     {
-     "seed": 20,
      "counted": "detected",
      "invariants": [
       "I1"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 20,
      "steps": 64
     }
    ],
-   "median_steps_to_detect": 52.5,
-   "median_seconds_to_detect": 5.818,
-   "counterexample": "mutants/B07.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B08",
-   "name": "positions-off-by-one",
-   "mistake": "Off-by-one when applying positions (1-based)",
+   "counterexample": "mutants/B08.json",
+   "detected": 18,
    "expected": [
     "I1"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 18,
    "fired": [
     "I1",
     "I5",
     "I2"
    ],
+   "id": "B08",
+   "median_seconds_to_detect": 2.585,
+   "median_steps_to_detect": 25.0,
+   "mistake": "Off-by-one when applying positions (1-based)",
+   "name": "positions-off-by-one",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -1498,10 +1497,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 1,
      "steps": 16
     },
     {
-     "seed": 2,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -1509,10 +1508,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 2,
      "steps": 23
     },
     {
-     "seed": 3,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -1521,10 +1520,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 3,
      "steps": 9
     },
     {
-     "seed": 4,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -1533,33 +1532,33 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 4,
      "steps": 32
     },
     {
+     "counted": "detected",
+     "invariants": [
+      "I5",
+      "I1"
+     ],
+     "lane": "maintainer",
+     "op": "compact",
      "seed": 5,
+     "steps": 41
+    },
+    {
      "counted": "detected",
      "invariants": [
       "I5",
+      "I2",
       "I1"
      ],
      "lane": "maintainer",
      "op": "compact",
-     "steps": 41
-    },
-    {
      "seed": 6,
-     "counted": "detected",
-     "invariants": [
-      "I5",
-      "I2",
-      "I1"
-     ],
-     "lane": "maintainer",
-     "op": "compact",
      "steps": 41
     },
     {
-     "seed": 7,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -1568,10 +1567,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 7,
      "steps": 20
     },
     {
-     "seed": 8,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -1580,10 +1579,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 8,
      "steps": 22
     },
     {
-     "seed": 9,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -1592,10 +1591,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 9,
      "steps": 24
     },
     {
-     "seed": 10,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -1603,10 +1602,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 10,
      "steps": 29
     },
     {
-     "seed": 11,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -1615,10 +1614,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 11,
      "steps": 12
     },
     {
-     "seed": 12,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -1626,10 +1625,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 12,
      "steps": 41
     },
     {
-     "seed": 13,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -1638,10 +1637,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 13,
      "steps": 48
     },
     {
-     "seed": 14,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -1649,10 +1648,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 14,
      "steps": 26
     },
     {
-     "seed": 15,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -1661,18 +1660,18 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 15,
      "steps": 20
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -1681,10 +1680,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 17,
      "steps": 62
     },
     {
-     "seed": 18,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -1692,18 +1691,18 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 18,
      "steps": 28
     },
     {
-     "seed": 19,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 19,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -1711,43 +1710,43 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 20,
      "steps": 22
     }
    ],
-   "median_steps_to_detect": 25.0,
-   "median_seconds_to_detect": 3.87,
-   "counterexample": "mutants/B08.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B09",
-   "name": "last-batch-dropped",
-   "mistake": "Last record batch of a bin dropped on flush",
+   "counterexample": "mutants/B09.json",
+   "detected": 20,
    "expected": [
     "I1"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 20,
    "fired": [
     "I1",
     "I2"
    ],
+   "id": "B09",
+   "median_seconds_to_detect": 1.32,
+   "median_steps_to_detect": 10.5,
+   "mistake": "Last record batch of a bin dropped on flush",
+   "name": "last-batch-dropped",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "detected",
      "invariants": [
       "I1"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 1,
      "steps": 10
     },
     {
-     "seed": 2,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1755,10 +1754,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 2,
      "steps": 17
     },
     {
-     "seed": 3,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1766,20 +1765,20 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 3,
      "steps": 9
     },
     {
-     "seed": 4,
      "counted": "detected",
      "invariants": [
       "I1"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 4,
      "steps": 30
     },
     {
-     "seed": 5,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1787,20 +1786,20 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 5,
      "steps": 5
     },
     {
-     "seed": 6,
      "counted": "detected",
      "invariants": [
       "I1"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 6,
      "steps": 11
     },
     {
-     "seed": 7,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1808,20 +1807,20 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 7,
      "steps": 6
     },
     {
-     "seed": 8,
      "counted": "detected",
      "invariants": [
       "I1"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 8,
      "steps": 96
     },
     {
-     "seed": 9,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1829,10 +1828,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 9,
      "steps": 24
     },
     {
-     "seed": 10,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1840,10 +1839,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 10,
      "steps": 11
     },
     {
-     "seed": 11,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1851,20 +1850,20 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 11,
      "steps": 12
     },
     {
-     "seed": 12,
      "counted": "detected",
      "invariants": [
       "I1"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 12,
      "steps": 9
     },
     {
-     "seed": 13,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1872,20 +1871,20 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 13,
      "steps": 4
     },
     {
-     "seed": 14,
      "counted": "detected",
      "invariants": [
       "I1"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 14,
      "steps": 8
     },
     {
-     "seed": 15,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1893,20 +1892,20 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 15,
      "steps": 20
     },
     {
-     "seed": 16,
      "counted": "detected",
      "invariants": [
       "I1"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 16,
      "steps": 6
     },
     {
-     "seed": 17,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1914,10 +1913,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 17,
      "steps": 5
     },
     {
-     "seed": 18,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1925,10 +1924,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 18,
      "steps": 12
     },
     {
-     "seed": 19,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1936,10 +1935,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 19,
      "steps": 11
     },
     {
-     "seed": 20,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -1947,145 +1946,145 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 20,
      "steps": 7
     }
    ],
-   "median_steps_to_detect": 10.5,
-   "median_seconds_to_detect": 1.771,
-   "counterexample": "mutants/B09.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B10",
-   "name": "wrong-partition-value",
-   "mistake": "Rows written under the wrong partition value",
+   "counterexample": "mutants/B10.json",
+   "detected": 20,
    "expected": [
     "I1",
     "I7"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 20,
    "fired": [
     "I7",
     "I1",
     "I5"
    ],
+   "id": "B10",
+   "median_seconds_to_detect": 1.538,
+   "median_steps_to_detect": 11.0,
+   "mistake": "Rows written under the wrong partition value",
+   "name": "wrong-partition-value",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 1,
      "steps": 10
     },
     {
-     "seed": 2,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 2,
      "steps": 23
     },
     {
-     "seed": 3,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 3,
      "steps": 9
     },
     {
-     "seed": 4,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 4,
      "steps": 30
     },
     {
-     "seed": 5,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 5,
      "steps": 41
     },
     {
-     "seed": 6,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 6,
      "steps": 11
     },
     {
-     "seed": 7,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 7,
      "steps": 6
     },
     {
-     "seed": 8,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 8,
      "steps": 96
     },
     {
-     "seed": 9,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 9,
      "steps": 24
     },
     {
-     "seed": 10,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 10,
      "steps": 11
     },
     {
-     "seed": 11,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 11,
      "steps": 12
     },
     {
-     "seed": 12,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -2094,122 +2093,122 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 12,
      "steps": 9
     },
     {
-     "seed": 13,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 13,
      "steps": 4
     },
     {
-     "seed": 14,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 14,
      "steps": 8
     },
     {
-     "seed": 15,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 15,
      "steps": 20
     },
     {
-     "seed": 16,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 16,
      "steps": 6
     },
     {
-     "seed": 17,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 17,
      "steps": 5
     },
     {
-     "seed": 18,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 18,
      "steps": 12
     },
     {
-     "seed": 19,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 19,
      "steps": 11
     },
     {
-     "seed": 20,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 20,
      "steps": 7
     }
    ],
-   "median_steps_to_detect": 11.0,
-   "median_seconds_to_detect": 1.91,
-   "counterexample": "mutants/B10.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B11",
-   "name": "retry-without-validation",
-   "mistake": "Retry rebuilds manifests without re-running validation",
+   "counterexample": "mutants/B11.json",
+   "detected": 3,
    "expected": [
     "I5"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 3,
    "fired": [
     "I1",
     "I5",
     "I2"
    ],
+   "id": "B11",
+   "median_seconds_to_detect": 1.947,
+   "median_steps_to_detect": 23,
+   "mistake": "Retry rebuilds manifests without re-running validation",
+   "name": "retry-without-validation",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 1,
      "steps": 94
     },
     {
-     "seed": 2,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -2218,18 +2217,18 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 2,
      "steps": 23
     },
     {
-     "seed": 3,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 3,
      "steps": 93
     },
     {
-     "seed": 4,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -2237,50 +2236,50 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 4,
      "steps": 19
     },
     {
-     "seed": 5,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 5,
      "steps": 101
     },
     {
-     "seed": 6,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 6,
      "steps": 95
     },
     {
-     "seed": 7,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 7,
      "steps": 94
     },
     {
-     "seed": 8,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 8,
      "steps": 101
     },
     {
-     "seed": 9,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 9,
      "steps": 91
     },
     {
-     "seed": 10,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -2289,122 +2288,122 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 10,
      "steps": 59
     },
     {
-     "seed": 11,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 11,
      "steps": 97
     },
     {
-     "seed": 12,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 12,
      "steps": 91
     },
     {
-     "seed": 13,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 13,
      "steps": 95
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 15,
      "steps": 93
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 17,
      "steps": 99
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 18,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 19,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 20,
      "steps": 94
     }
    ],
-   "median_steps_to_detect": 23,
-   "median_seconds_to_detect": 2.337,
-   "counterexample": "mutants/B11.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B12",
-   "name": "delete-after-ambiguous-commit",
-   "mistake": "Files deleted after an ambiguous commit that actually landed",
+   "counterexample": "mutants/B12.json",
+   "detected": 5,
    "expected": [
     "I3"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 5,
    "fired": [
     "I1",
     "I3",
     "I7"
    ],
+   "id": "B12",
+   "median_seconds_to_detect": 2.819,
+   "median_steps_to_detect": 19,
+   "mistake": "Files deleted after an ambiguous commit that actually landed",
+   "name": "delete-after-ambiguous-commit",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 1,
      "steps": 94
     },
     {
-     "seed": 2,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -2413,10 +2412,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 2,
      "steps": 81
     },
     {
-     "seed": 3,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -2425,26 +2424,26 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 3,
      "steps": 19
     },
     {
-     "seed": 4,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 4,
      "steps": 94
     },
     {
-     "seed": 5,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 5,
      "steps": 101
     },
     {
-     "seed": 6,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -2453,74 +2452,74 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 6,
      "steps": 11
     },
     {
-     "seed": 7,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 7,
      "steps": 94
     },
     {
-     "seed": 8,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 8,
      "steps": 101
     },
     {
-     "seed": 9,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 9,
      "steps": 91
     },
     {
-     "seed": 10,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 10,
      "steps": 99
     },
     {
-     "seed": 11,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 11,
      "steps": 97
     },
     {
-     "seed": 12,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 12,
      "steps": 91
     },
     {
-     "seed": 13,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 13,
      "steps": 95
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -2529,10 +2528,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 15,
      "steps": 31
     },
     {
-     "seed": 16,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -2541,78 +2540,79 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 16,
      "steps": 19
     },
     {
-     "seed": 17,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 17,
      "steps": 99
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 18,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 19,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 20,
      "steps": 94
     }
    ],
-   "median_steps_to_detect": 19,
-   "median_seconds_to_detect": 3.883,
-   "counterexample": "mutants/B12.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B13",
-   "name": "row-lineage-not-preserved",
-   "mistake": "Row lineage columns not preserved (v3)",
+   "counterexample": null,
+   "decision": "Not applicable (docs/adr/0005): no engine under test rewrites rows of a format v3 table, so there is no code that could lose row lineage; compaction of v3 tables is refused.",
+   "detected": 0,
    "expected": [
     "I6"
    ],
-   "status": "not_applicable",
-   "searches": 0,
-   "detected": 0,
    "fired": [],
+   "id": "B13",
+   "median_seconds_to_detect": null,
+   "median_steps_to_detect": null,
+   "mistake": "Row lineage columns not preserved (v3)",
+   "name": "row-lineage-not-preserved",
    "other": 0,
    "other_fired": [],
    "required": 0,
    "results": [],
-   "median_steps_to_detect": null,
-   "median_seconds_to_detect": null,
-   "counterexample": null,
-   "decision": "Not applicable (docs/adr/0005): no engine under test rewrites rows of a format v3 table, so there is no code that could lose row lineage; compaction of v3 tables is refused."
+   "searches": 0,
+   "status": "not_applicable"
   },
   {
-   "id": "B14",
-   "name": "summary-totals-ignore-removed-files",
-   "mistake": "Snapshot summary counts computed from planned rather than committed files",
+   "counterexample": "mutants/B14.json",
+   "detected": 19,
    "expected": [
     "I7"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 19,
    "fired": [
     "I7"
    ],
+   "id": "B14",
+   "median_seconds_to_detect": 1.532,
+   "median_steps_to_detect": 11,
+   "mistake": "Snapshot summary counts computed from planned rather than committed files",
+   "name": "summary-totals-ignore-removed-files",
    "other": 1,
    "other_fired": [
     "I7"
@@ -2620,439 +2620,438 @@
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 1,
      "steps": 10
     },
     {
-     "seed": 2,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 2,
      "steps": 23
     },
     {
-     "seed": 3,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 3,
      "steps": 9
     },
     {
-     "seed": 4,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 4,
      "steps": 30
     },
     {
-     "seed": 5,
      "counted": "other",
      "invariants": [
       "I7"
      ],
      "lane": "writer",
      "op": "delete",
+     "seed": 5,
      "steps": 32
     },
     {
-     "seed": 6,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 6,
      "steps": 11
     },
     {
-     "seed": 7,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 7,
      "steps": 6
     },
     {
-     "seed": 8,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 8,
      "steps": 22
     },
     {
-     "seed": 9,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 9,
      "steps": 24
     },
     {
-     "seed": 10,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 10,
      "steps": 11
     },
     {
-     "seed": 11,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 11,
      "steps": 12
     },
     {
-     "seed": 12,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 12,
      "steps": 9
     },
     {
-     "seed": 13,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 13,
      "steps": 4
     },
     {
-     "seed": 14,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 14,
      "steps": 8
     },
     {
-     "seed": 15,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 15,
      "steps": 20
     },
     {
-     "seed": 16,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 16,
      "steps": 6
     },
     {
-     "seed": 17,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 17,
      "steps": 5
     },
     {
-     "seed": 18,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 18,
      "steps": 12
     },
     {
-     "seed": 19,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 19,
      "steps": 11
     },
     {
-     "seed": 20,
      "counted": "detected",
      "invariants": [
       "I7"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 20,
      "steps": 7
     }
    ],
-   "median_steps_to_detect": 11,
-   "median_seconds_to_detect": 1.828,
-   "counterexample": "mutants/B14.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B15",
-   "name": "conflict-reported-as-success",
-   "mistake": "Conflict swallowed and reported as success",
+   "counterexample": "mutants/B15.json",
+   "detected": 13,
    "expected": [
     "I8"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 13,
    "fired": [
     "I8"
    ],
+   "id": "B15",
+   "median_seconds_to_detect": 5.439,
+   "median_steps_to_detect": 51,
+   "mistake": "Conflict swallowed and reported as success",
+   "name": "conflict-reported-as-success",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "detected",
      "invariants": [
       "I8"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 1,
      "steps": 93
     },
     {
-     "seed": 2,
      "counted": "detected",
      "invariants": [
       "I8"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 2,
      "steps": 8
     },
     {
-     "seed": 3,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 3,
      "steps": 93
     },
     {
-     "seed": 4,
      "counted": "detected",
      "invariants": [
       "I8"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 4,
      "steps": 72
     },
     {
-     "seed": 5,
      "counted": "detected",
      "invariants": [
       "I8"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 5,
      "steps": 29
     },
     {
-     "seed": 6,
      "counted": "detected",
      "invariants": [
       "I8"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 6,
      "steps": 28
     },
     {
-     "seed": 7,
      "counted": "detected",
      "invariants": [
       "I8"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 7,
      "steps": 51
     },
     {
-     "seed": 8,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 8,
      "steps": 101
     },
     {
-     "seed": 9,
      "counted": "detected",
      "invariants": [
       "I8"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 9,
      "steps": 10
     },
     {
-     "seed": 10,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 10,
      "steps": 99
     },
     {
-     "seed": 11,
      "counted": "detected",
      "invariants": [
       "I8"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 11,
      "steps": 96
     },
     {
-     "seed": 12,
      "counted": "detected",
      "invariants": [
       "I8"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 12,
      "steps": 60
     },
     {
-     "seed": 13,
      "counted": "detected",
      "invariants": [
       "I8"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 13,
      "steps": 29
     },
     {
-     "seed": 14,
      "counted": "detected",
      "invariants": [
       "I8"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 14,
      "steps": 69
     },
     {
-     "seed": 15,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 15,
      "steps": 93
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 17,
      "steps": 99
     },
     {
-     "seed": 18,
      "counted": "detected",
      "invariants": [
       "I8"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 18,
      "steps": 13
     },
     {
-     "seed": 19,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 19,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "detected",
      "invariants": [
       "I8"
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 20,
      "steps": 85
     }
    ],
-   "median_steps_to_detect": 51,
-   "median_seconds_to_detect": 6.878,
-   "counterexample": "mutants/B15.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B16",
-   "name": "dangling-pass-removes-applicable-delete",
-   "mistake": "Dangling-delete pass removes a delete that still applies to a live file",
+   "counterexample": "mutants/B16.json",
+   "detected": 7,
    "expected": [
     "I1",
     "I5"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 7,
    "fired": [
     "I1",
     "I5"
    ],
+   "id": "B16",
+   "median_seconds_to_detect": 2.802,
+   "median_steps_to_detect": 34,
+   "mistake": "Dangling-delete pass removes a delete that still applies to a live file",
+   "name": "dangling-pass-removes-applicable-delete",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -3060,34 +3059,34 @@
      ],
      "lane": "maintainer",
      "op": "dangling",
+     "seed": 1,
      "steps": 29
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 2,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 3,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 4,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 4,
      "steps": 94
     },
     {
-     "seed": 5,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -3095,50 +3094,50 @@
      ],
      "lane": "maintainer",
      "op": "dangling",
+     "seed": 5,
      "steps": 34
     },
     {
-     "seed": 6,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 6,
      "steps": 95
     },
     {
-     "seed": 7,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 7,
      "steps": 94
     },
     {
-     "seed": 8,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 8,
      "steps": 101
     },
     {
-     "seed": 9,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 9,
      "steps": 91
     },
     {
-     "seed": 10,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 10,
      "steps": 99
     },
     {
-     "seed": 11,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -3146,26 +3145,26 @@
      ],
      "lane": "maintainer",
      "op": "dangling",
+     "seed": 11,
      "steps": 9
     },
     {
-     "seed": 12,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 12,
      "steps": 91
     },
     {
-     "seed": 13,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 13,
      "steps": 95
     },
     {
-     "seed": 14,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -3173,10 +3172,10 @@
      ],
      "lane": "maintainer",
      "op": "dangling",
+     "seed": 14,
      "steps": 45
     },
     {
-     "seed": 15,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -3184,26 +3183,26 @@
      ],
      "lane": "maintainer",
      "op": "dangling",
+     "seed": 15,
      "steps": 56
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 17,
      "steps": 99
     },
     {
-     "seed": 18,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -3211,18 +3210,18 @@
      ],
      "lane": "maintainer",
      "op": "dangling",
+     "seed": 18,
      "steps": 58
     },
     {
-     "seed": 19,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 19,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -3230,35 +3229,35 @@
      ],
      "lane": "maintainer",
      "op": "dangling",
+     "seed": 20,
      "steps": 25
     }
    ],
-   "median_steps_to_detect": 34,
-   "median_seconds_to_detect": 3.431,
-   "counterexample": "mutants/B16.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B05+P01",
-   "name": "expiry-deletes-shared-files-without-proof",
-   "mistake": "B05 together with a deletion proof that ignores reachability",
+   "counterexample": "mutants/B05-P01.json",
+   "detected": 18,
    "expected": [
     "I2",
     "I3"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 18,
    "fired": [
     "I3",
     "I1",
     "I2"
    ],
+   "id": "B05+P01",
+   "median_seconds_to_detect": 2.497,
+   "median_steps_to_detect": 35.0,
+   "mistake": "B05 together with a deletion proof that ignores reachability",
+   "name": "expiry-deletes-shared-files-without-proof",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -3267,10 +3266,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 1,
      "steps": 26
     },
     {
-     "seed": 2,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3278,10 +3277,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 2,
      "steps": 44
     },
     {
-     "seed": 3,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -3290,10 +3289,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 3,
      "steps": 12
     },
     {
-     "seed": 4,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -3302,10 +3301,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 4,
      "steps": 53
     },
     {
-     "seed": 5,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3313,10 +3312,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 5,
      "steps": 17
     },
     {
-     "seed": 6,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -3325,10 +3324,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 6,
      "steps": 44
     },
     {
-     "seed": 7,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -3337,10 +3336,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 7,
      "steps": 23
     },
     {
-     "seed": 8,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -3348,10 +3347,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 8,
      "steps": 25
     },
     {
-     "seed": 9,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -3360,10 +3359,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 9,
      "steps": 54
     },
     {
-     "seed": 10,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -3372,10 +3371,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 10,
      "steps": 32
     },
     {
-     "seed": 11,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -3384,10 +3383,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 11,
      "steps": 48
     },
     {
-     "seed": 12,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -3396,10 +3395,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 12,
      "steps": 87
     },
     {
-     "seed": 13,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -3408,10 +3407,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 13,
      "steps": 14
     },
     {
-     "seed": 14,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -3420,10 +3419,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 14,
      "steps": 75
     },
     {
-     "seed": 15,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -3432,18 +3431,18 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 15,
      "steps": 8
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3451,10 +3450,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 17,
      "steps": 8
     },
     {
-     "seed": 18,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3463,10 +3462,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 18,
      "steps": 51
     },
     {
-     "seed": 19,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -3475,49 +3474,49 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 19,
      "steps": 38
     },
     {
-     "seed": 20,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 20,
      "steps": 94
     }
    ],
-   "median_steps_to_detect": 35.0,
-   "median_seconds_to_detect": 3.365,
-   "counterexample": "mutants/B05-P01.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B06+P01",
-   "name": "reachable-set-before-listing-without-proof",
-   "mistake": "B06 together with a deletion proof that ignores reachability",
+   "counterexample": "mutants/B06-P01.json",
+   "detected": 9,
    "expected": [
     "I3"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 9,
    "fired": [
     "I1",
     "I3"
    ],
+   "id": "B06+P01",
+   "median_seconds_to_detect": 2.048,
+   "median_steps_to_detect": 25,
+   "mistake": "B06 together with a deletion proof that ignores reachability",
+   "name": "reachable-set-before-listing-without-proof",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 1,
      "steps": 94
     },
     {
-     "seed": 2,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3525,18 +3524,18 @@
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 2,
      "steps": 14
     },
     {
-     "seed": 3,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 3,
      "steps": 93
     },
     {
-     "seed": 4,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3544,18 +3543,18 @@
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 4,
      "steps": 13
     },
     {
-     "seed": 5,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 5,
      "steps": 101
     },
     {
-     "seed": 6,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3563,18 +3562,18 @@
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 6,
      "steps": 20
     },
     {
-     "seed": 7,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 7,
      "steps": 94
     },
     {
-     "seed": 8,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3582,10 +3581,10 @@
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 8,
      "steps": 81
     },
     {
-     "seed": 9,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3593,18 +3592,18 @@
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 9,
      "steps": 20
     },
     {
-     "seed": 10,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 10,
      "steps": 99
     },
     {
-     "seed": 11,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3612,18 +3611,18 @@
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 11,
      "steps": 30
     },
     {
-     "seed": 12,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 12,
      "steps": 91
     },
     {
-     "seed": 13,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3631,18 +3630,18 @@
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 13,
      "steps": 75
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3650,18 +3649,18 @@
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 15,
      "steps": 54
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3669,67 +3668,67 @@
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 17,
      "steps": 25
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 18,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 19,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 20,
      "steps": 94
     }
    ],
-   "median_steps_to_detect": 25,
-   "median_seconds_to_detect": 2.82,
-   "counterexample": "mutants/B06-P01.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B12+P01",
-   "name": "delete-after-ambiguous-commit-without-proof",
-   "mistake": "B12 together with a deletion proof that ignores reachability",
+   "counterexample": "mutants/B12-P01.json",
+   "detected": 9,
    "expected": [
     "I3"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 9,
    "fired": [
     "I1",
     "I3",
     "I7",
     "I2"
    ],
+   "id": "B12+P01",
+   "median_seconds_to_detect": 3.023,
+   "median_steps_to_detect": 19,
+   "mistake": "B12 together with a deletion proof that ignores reachability",
+   "name": "delete-after-ambiguous-commit-without-proof",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 1,
      "steps": 94
     },
     {
-     "seed": 2,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3738,10 +3737,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 2,
      "steps": 81
     },
     {
-     "seed": 3,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3750,10 +3749,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 3,
      "steps": 19
     },
     {
-     "seed": 4,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3762,18 +3761,18 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 4,
      "steps": 83
     },
     {
-     "seed": 5,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 5,
      "steps": 101
     },
     {
-     "seed": 6,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3782,42 +3781,42 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 6,
      "steps": 11
     },
     {
-     "seed": 7,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 7,
      "steps": 94
     },
     {
-     "seed": 8,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 8,
      "steps": 101
     },
     {
-     "seed": 9,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 9,
      "steps": 91
     },
     {
-     "seed": 10,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 10,
      "steps": 99
     },
     {
-     "seed": 11,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -3827,34 +3826,34 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 11,
      "steps": 12
     },
     {
-     "seed": 12,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 12,
      "steps": 91
     },
     {
-     "seed": 13,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 13,
      "steps": 95
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3863,10 +3862,22 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 15,
      "steps": 31
     },
     {
+     "counted": "detected",
+     "invariants": [
+      "I1",
+      "I3",
+      "I7"
+     ],
+     "lane": "maintainer",
+     "op": "compact",
      "seed": 16,
+     "steps": 19
+    },
+    {
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3875,38 +3886,26 @@
      ],
      "lane": "maintainer",
      "op": "compact",
-     "steps": 19
-    },
-    {
      "seed": 17,
-     "counted": "detected",
-     "invariants": [
-      "I1",
-      "I3",
-      "I7"
-     ],
-     "lane": "maintainer",
-     "op": "compact",
      "steps": 19
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 18,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 19,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -3916,44 +3915,44 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 20,
      "steps": 28
     }
    ],
-   "median_steps_to_detect": 19,
-   "median_seconds_to_detect": 3.868,
-   "counterexample": "mutants/B12-P01.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B17",
-   "name": "ambiguity-forgotten-after-another-error",
-   "mistake": "After an ambiguous commit attempt a later error is reported as a definite failure, so the files are deleted",
+   "counterexample": "mutants/B17.json",
+   "detected": 5,
    "expected": [
     "I1",
     "I2",
     "I3"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 5,
    "fired": [
     "I1",
     "I3",
     "I7"
    ],
+   "id": "B17",
+   "median_seconds_to_detect": 2.804,
+   "median_steps_to_detect": 19,
+   "mistake": "After an ambiguous commit attempt a later error is reported as a definite failure, so the files are deleted",
+   "name": "ambiguity-forgotten-after-another-error",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 1,
      "steps": 94
     },
     {
-     "seed": 2,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3962,10 +3961,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 2,
      "steps": 81
     },
     {
-     "seed": 3,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -3974,26 +3973,26 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 3,
      "steps": 19
     },
     {
-     "seed": 4,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 4,
      "steps": 94
     },
     {
-     "seed": 5,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 5,
      "steps": 101
     },
     {
-     "seed": 6,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -4002,74 +4001,74 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 6,
      "steps": 11
     },
     {
-     "seed": 7,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 7,
      "steps": 94
     },
     {
-     "seed": 8,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 8,
      "steps": 101
     },
     {
-     "seed": 9,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 9,
      "steps": 91
     },
     {
-     "seed": 10,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 10,
      "steps": 99
     },
     {
-     "seed": 11,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 11,
      "steps": 97
     },
     {
-     "seed": 12,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 12,
      "steps": 91
     },
     {
-     "seed": 13,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 13,
      "steps": 95
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -4078,10 +4077,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 15,
      "steps": 31
     },
     {
-     "seed": 16,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -4090,314 +4089,314 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 16,
      "steps": 19
     },
     {
-     "seed": 17,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 17,
      "steps": 99
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 18,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 19,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 20,
      "steps": 94
     }
    ],
-   "median_steps_to_detect": 19,
-   "median_seconds_to_detect": 3.8,
-   "counterexample": "mutants/B17.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B18",
-   "name": "expiry-requires-only-the-table-uuid",
-   "mistake": "Expiry commits with the table UUID as its only requirement and does not check the committed metadata",
+   "counterexample": "mutants/B18.json",
+   "detected": 3,
    "expected": [
     "I1",
     "I2",
     "I3"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 3,
    "fired": [
     "I2",
     "I1"
    ],
+   "id": "B18",
+   "median_seconds_to_detect": 2.634,
+   "median_steps_to_detect": 37,
+   "mistake": "Expiry commits with the table UUID as its only requirement and does not check the committed metadata",
+   "name": "expiry-requires-only-the-table-uuid",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "detected",
      "invariants": [
       "I2"
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 1,
      "steps": 37
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 2,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 3,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 4,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 4,
      "steps": 94
     },
     {
-     "seed": 5,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 5,
      "steps": 101
     },
     {
-     "seed": 6,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 6,
      "steps": 95
     },
     {
-     "seed": 7,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 7,
      "steps": 94
     },
     {
-     "seed": 8,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 8,
      "steps": 101
     },
     {
-     "seed": 9,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 9,
      "steps": 91
     },
     {
-     "seed": 10,
      "counted": "detected",
      "invariants": [
       "I2"
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 10,
      "steps": 8
     },
     {
-     "seed": 11,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 11,
      "steps": 97
     },
     {
-     "seed": 12,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 12,
      "steps": 91
     },
     {
-     "seed": 13,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 13,
      "steps": 95
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "detected",
      "invariants": [
       "I1"
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 15,
      "steps": 79
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 17,
      "steps": 99
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 18,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 19,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 20,
      "steps": 94
     }
    ],
-   "median_steps_to_detect": 37,
-   "median_seconds_to_detect": 3.525,
-   "counterexample": "mutants/B18.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B19",
-   "name": "assumed-gone-files-not-validated",
-   "mistake": "A delete file is dropped because an earlier group rewrote its data files, without checking the head",
+   "counterexample": "mutants/B19.json",
+   "detected": 3,
    "expected": [
     "I1",
     "I5"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 3,
    "fired": [
     "I1",
     "I5",
     "I2"
    ],
+   "id": "B19",
+   "median_seconds_to_detect": 5.254,
+   "median_steps_to_detect": 54,
+   "mistake": "A delete file is dropped because an earlier group rewrote its data files, without checking the head",
+   "name": "assumed-gone-files-not-validated",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 1,
+     "steps": 94
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 94
-    },
-    {
      "seed": 2,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 3,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 4,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 4,
      "steps": 94
     },
     {
-     "seed": 5,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 5,
      "steps": 101
     },
     {
-     "seed": 6,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 6,
      "steps": 95
     },
     {
-     "seed": 7,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 7,
      "steps": 94
     },
     {
-     "seed": 8,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -4405,10 +4404,10 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 8,
      "steps": 100
     },
     {
-     "seed": 9,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -4417,26 +4416,26 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 9,
      "steps": 50
     },
     {
-     "seed": 10,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 10,
      "steps": 99
     },
     {
-     "seed": 11,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 11,
      "steps": 97
     },
     {
-     "seed": 12,
      "counted": "detected",
      "invariants": [
       "I5",
@@ -4445,714 +4444,714 @@
      ],
      "lane": "maintainer",
      "op": "compact",
+     "seed": 12,
      "steps": 54
     },
     {
-     "seed": 13,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 13,
      "steps": 95
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 15,
      "steps": 93
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 17,
      "steps": 99
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 18,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 19,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 20,
      "steps": 94
     }
    ],
-   "median_steps_to_detect": 54,
-   "median_seconds_to_detect": 7.442,
-   "counterexample": "mutants/B19.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B20",
-   "name": "proof-ignores-overlapping-tables",
-   "mistake": "The deletion proof does not look for other tables at an overlapping location",
+   "counterexample": "mutants/B20.json",
+   "detected": 8,
    "expected": [
     "I3"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 8,
    "fired": [
     "I3"
    ],
+   "id": "B20",
+   "median_seconds_to_detect": 2.538,
+   "median_steps_to_detect": 33.0,
+   "mistake": "The deletion proof does not look for other tables at an overlapping location",
+   "name": "proof-ignores-overlapping-tables",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
-     "seed": 1,
      "counted": "detected",
      "invariants": [
       "I3"
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 1,
      "steps": 52
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 2,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 3,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 4,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 4,
      "steps": 94
     },
     {
-     "seed": 5,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 5,
      "steps": 101
     },
     {
-     "seed": 6,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 6,
      "steps": 95
     },
     {
-     "seed": 7,
      "counted": "detected",
      "invariants": [
       "I3"
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 7,
      "steps": 9
     },
     {
-     "seed": 8,
      "counted": "detected",
      "invariants": [
       "I3"
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 8,
      "steps": 34
     },
     {
-     "seed": 9,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 9,
      "steps": 91
     },
     {
-     "seed": 10,
      "counted": "detected",
      "invariants": [
       "I3"
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 10,
      "steps": 19
     },
     {
-     "seed": 11,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 11,
      "steps": 97
     },
     {
-     "seed": 12,
      "counted": "detected",
      "invariants": [
       "I3"
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 12,
      "steps": 22
     },
     {
-     "seed": 13,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 13,
      "steps": 95
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "detected",
      "invariants": [
       "I3"
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 15,
      "steps": 90
     },
     {
-     "seed": 16,
      "counted": "detected",
      "invariants": [
       "I3"
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 16,
      "steps": 32
     },
     {
-     "seed": 17,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 17,
      "steps": 99
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 18,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 19,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "detected",
      "invariants": [
       "I3"
      ],
      "lane": "maintainer",
      "op": "orphans",
+     "seed": 20,
      "steps": 36
     }
    ],
-   "median_steps_to_detect": 33.0,
-   "median_seconds_to_detect": 3.542,
-   "counterexample": "mutants/B20.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B21",
-   "name": "guard-accepts-trailing-slash",
-   "mistake": "The path guard accepts a location that ends with a slash",
+   "counterexample": null,
+   "decision": "Masked by the local store (docs/adr/0071): the store refuses a location the filesystem would rewrite, so the delete of the alias fails and the live file stays. The searches catch the mistake once the store follows such paths as well; see the entry B21+S01. On an object store the alias is another key and names nothing.",
+   "detected": 0,
    "expected": [
     "I3"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 0,
    "fired": [],
+   "id": "B21",
+   "median_seconds_to_detect": null,
+   "median_steps_to_detect": null,
+   "mistake": "The path guard accepts a location that ends with a slash",
+   "name": "guard-accepts-trailing-slash",
    "other": 0,
    "other_fired": [],
    "required": 0,
    "results": [
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 1,
+     "steps": 94
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 94
-    },
-    {
      "seed": 2,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 3,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 4,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 4,
      "steps": 94
     },
     {
-     "seed": 5,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 5,
      "steps": 101
     },
     {
-     "seed": 6,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 6,
      "steps": 95
     },
     {
-     "seed": 7,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 7,
      "steps": 94
     },
     {
-     "seed": 8,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 8,
      "steps": 101
     },
     {
-     "seed": 9,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 9,
      "steps": 91
     },
     {
-     "seed": 10,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 10,
      "steps": 99
     },
     {
-     "seed": 11,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 11,
      "steps": 97
     },
     {
-     "seed": 12,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 12,
      "steps": 91
     },
     {
-     "seed": 13,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 13,
      "steps": 95
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 15,
      "steps": 93
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 17,
      "steps": 99
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 18,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 19,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 20,
      "steps": 94
     }
    ],
-   "median_steps_to_detect": null,
-   "median_seconds_to_detect": null,
-   "counterexample": null,
-   "decision": "Masked by the local store (docs/adr/0071): the store refuses a location the filesystem would rewrite, so the delete of the alias fails and the live file stays. The searches catch the mistake once the store follows such paths as well; see the entry B21+S01. On an object store the alias is another key and names nothing."
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B22",
-   "name": "expiry-age-read-as-timestamp",
-   "mistake": "Expiry reads the requested age as an absolute time",
+   "counterexample": null,
+   "decision": "Not expressible as a violation: with the age read as an absolute time the cutoff lies decades back and the expiry removes nothing. No invariant is violated by an expiry that does too little. The subject check of the scenarios (expire:removed-snapshot) reports such a run as not_exercised, and tests/engine/test_expiry.py covers the arithmetic. The opposite mistake, a timestamp read as an age, would remove snapshots younger than the requested age, which I2 reports.",
+   "detected": 0,
    "expected": [
     "I2"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 0,
    "fired": [],
+   "id": "B22",
+   "median_seconds_to_detect": null,
+   "median_steps_to_detect": null,
+   "mistake": "Expiry reads the requested age as an absolute time",
+   "name": "expiry-age-read-as-timestamp",
    "other": 0,
    "other_fired": [],
    "required": 0,
    "results": [
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 1,
+     "steps": 94
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 94
-    },
-    {
      "seed": 2,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 3,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 4,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 4,
      "steps": 94
     },
     {
-     "seed": 5,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 5,
      "steps": 101
     },
     {
-     "seed": 6,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 6,
      "steps": 95
     },
     {
-     "seed": 7,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 7,
      "steps": 94
     },
     {
-     "seed": 8,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 8,
      "steps": 101
     },
     {
-     "seed": 9,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 9,
      "steps": 91
     },
     {
-     "seed": 10,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 10,
      "steps": 99
     },
     {
-     "seed": 11,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 11,
      "steps": 97
     },
     {
-     "seed": 12,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 12,
      "steps": 91
     },
     {
-     "seed": 13,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 13,
      "steps": 95
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 15,
      "steps": 93
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 17,
      "steps": 99
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 18,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 19,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 20,
      "steps": 94
     }
    ],
-   "median_steps_to_detect": null,
-   "median_seconds_to_detect": null,
-   "counterexample": null,
-   "decision": "Not expressible as a violation: with the age read as an absolute time the cutoff lies decades back and the expiry removes nothing. No invariant is violated by an expiry that does too little. The subject check of the scenarios (expire:removed-snapshot) reports such a run as not_exercised, and tests/engine/test_expiry.py covers the arithmetic. The opposite mistake, a timestamp read as an age, would remove snapshots younger than the requested age, which I2 reports."
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "B21+S01",
-   "name": "trailing-slash-alias-deleted",
-   "mistake": "B21 together with a local store that opens the file a rewritten path resolves to",
+   "counterexample": "mutants/B21-S01.json",
+   "detected": 5,
    "expected": [
     "I3"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 5,
    "fired": [
     "I1",
     "I3",
     "I2"
    ],
+   "id": "B21+S01",
+   "median_seconds_to_detect": 3.466,
+   "median_steps_to_detect": 49,
+   "mistake": "B21 together with a local store that opens the file a rewritten path resolves to",
+   "name": "trailing-slash-alias-deleted",
    "other": 0,
    "other_fired": [],
    "required": 1,
    "results": [
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 1,
+     "steps": 94
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 94
-    },
-    {
      "seed": 2,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 3,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 4,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 4,
      "steps": 94
     },
     {
-     "seed": 5,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 5,
      "steps": 101
     },
     {
-     "seed": 6,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 6,
      "steps": 95
     },
     {
-     "seed": 7,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 7,
      "steps": 94
     },
     {
-     "seed": 8,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -5160,18 +5159,18 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 8,
      "steps": 49
     },
     {
-     "seed": 9,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 9,
      "steps": 91
     },
     {
-     "seed": 10,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -5179,10 +5178,10 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 10,
      "steps": 77
     },
     {
-     "seed": 11,
      "counted": "detected",
      "invariants": [
       "I2",
@@ -5191,18 +5190,18 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 11,
      "steps": 38
     },
     {
-     "seed": 12,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 12,
      "steps": 91
     },
     {
-     "seed": 13,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -5210,34 +5209,34 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 13,
      "steps": 52
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 15,
      "steps": 93
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "detected",
      "invariants": [
       "I1",
@@ -5245,399 +5244,400 @@
      ],
      "lane": "maintainer",
      "op": "expire",
+     "seed": 17,
      "steps": 49
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 18,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 19,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 20,
      "steps": 94
     }
    ],
-   "median_steps_to_detect": 49,
-   "median_seconds_to_detect": 5.064,
-   "counterexample": "mutants/B21-S01.json"
+   "searches": 20,
+   "status": "ran"
   },
   {
+   "counterexample": null,
+   "decision": "Not detected by design: the path guard refuses the spelling before any request reaches the store, so this change alone has no effect. The row shows that the detections of B21+S01 need both patches.",
+   "detected": 0,
+   "expected": [
+    "I3"
+   ],
+   "fired": [],
    "id": "S01",
-   "name": "local-store-follows-rewritten-paths",
+   "median_seconds_to_detect": null,
+   "median_steps_to_detect": null,
    "mistake": "The local store opens the file a rewritten path resolves to, with no other mistake",
-   "expected": [
-    "I3"
-   ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 0,
-   "fired": [],
+   "name": "local-store-follows-rewritten-paths",
    "other": 0,
    "other_fired": [],
    "required": 0,
    "results": [
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 1,
+     "steps": 94
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 94
-    },
-    {
      "seed": 2,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 3,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 4,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 4,
      "steps": 94
     },
     {
-     "seed": 5,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 5,
      "steps": 101
     },
     {
-     "seed": 6,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 6,
      "steps": 95
     },
     {
-     "seed": 7,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 7,
      "steps": 94
     },
     {
-     "seed": 8,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 8,
      "steps": 101
     },
     {
-     "seed": 9,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 9,
      "steps": 91
     },
     {
-     "seed": 10,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 10,
      "steps": 99
     },
     {
-     "seed": 11,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 11,
      "steps": 97
     },
     {
-     "seed": 12,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 12,
      "steps": 91
     },
     {
-     "seed": 13,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 13,
      "steps": 95
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 15,
      "steps": 93
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 17,
      "steps": 99
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 18,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 19,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 20,
      "steps": 94
     }
    ],
-   "median_steps_to_detect": null,
-   "median_seconds_to_detect": null,
-   "counterexample": null,
-   "decision": "Not detected by design: the path guard refuses the spelling before any request reaches the store, so this change alone has no effect. The row shows that the detections of B21+S01 need both patches."
+   "searches": 20,
+   "status": "ran"
   },
   {
-   "id": "P01",
-   "name": "proof-ignores-reachability",
-   "mistake": "Deletion proof ignores reachability, with no other mistake",
+   "counterexample": null,
+   "decision": "Not detected by design (docs/adr/0035): the proof's reachability condition is a second check behind the planning code, so removing it alone changes no behaviour until another mistake hands the proof a referenced file. The harness therefore does not test this check; tests/engine/test_proof.py does. The row shows that the detections of the compound entries come from their B patch.",
+   "detected": 0,
    "expected": [
     "I3"
    ],
-   "status": "ran",
-   "searches": 20,
-   "detected": 0,
    "fired": [],
+   "id": "P01",
+   "median_seconds_to_detect": null,
+   "median_steps_to_detect": null,
+   "mistake": "Deletion proof ignores reachability, with no other mistake",
+   "name": "proof-ignores-reachability",
    "other": 0,
    "other_fired": [],
    "required": 0,
    "results": [
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 1,
+     "steps": 94
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 94
-    },
-    {
      "seed": 2,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 3,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 4,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 4,
      "steps": 94
     },
     {
-     "seed": 5,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 5,
      "steps": 101
     },
     {
-     "seed": 6,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 6,
      "steps": 95
     },
     {
-     "seed": 7,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 7,
      "steps": 94
     },
     {
-     "seed": 8,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 8,
      "steps": 101
     },
     {
-     "seed": 9,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 9,
      "steps": 91
     },
     {
-     "seed": 10,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 10,
      "steps": 99
     },
     {
-     "seed": 11,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 11,
      "steps": 97
     },
     {
-     "seed": 12,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 12,
      "steps": 91
     },
     {
-     "seed": 13,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 13,
      "steps": 95
     },
     {
-     "seed": 14,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 14,
      "steps": 100
     },
     {
-     "seed": 15,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 15,
      "steps": 93
     },
     {
-     "seed": 16,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 16,
      "steps": 96
     },
     {
-     "seed": 17,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 17,
      "steps": 99
     },
     {
+     "counted": "clean",
+     "invariants": [],
+     "lane": null,
+     "op": null,
      "seed": 18,
+     "steps": 93
+    },
+    {
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
-     "steps": 93
-    },
-    {
      "seed": 19,
-     "counted": "clean",
-     "invariants": [],
-     "lane": null,
-     "op": null,
      "steps": 93
     },
     {
-     "seed": 20,
      "counted": "clean",
      "invariants": [],
      "lane": null,
      "op": null,
+     "seed": 20,
      "steps": 94
     }
    ],
-   "median_steps_to_detect": null,
-   "median_seconds_to_detect": null,
-   "counterexample": null,
-   "decision": "Not detected by design (docs/adr/0035): the proof's reachability condition is a second check behind the planning code, so removing it alone changes no behaviour until another mistake hands the proof a referenced file. The harness therefore does not test this check; tests/engine/test_proof.py does. The row shows that the detections of the compound entries come from their B patch."
+   "searches": 20,
+   "status": "ran"
   }
  ],
- "generated_at": "2026-12-06T18:09:00Z"
+ "schema_version": "1.0",
+ "searches_per_mutant": 20
 }

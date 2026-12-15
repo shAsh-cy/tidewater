@@ -18,10 +18,10 @@ The decisions behind the method are recorded in `docs/adr/0050-benchmark-method.
 | CPU | AMD Ryzen 7 7840HS w/ Radeon 780M Graphics |
 | Cores visible | 6 |
 | Memory (GB) | 11.7 |
-| Disk | ext4 on /dev/sdd (mounted at /), 908 GiB free |
+| Disk | ext4 on /dev/sdd (mounted at /), 808 GiB free |
 | OS | Linux 6.6.87.2-microsoft-standard-WSL2 |
 | Runs per benchmark | 5 |
-| Generated at | 2026-12-05T07:08:59Z |
+| Generated at | 2026-12-15T06:18:14Z |
 <!-- /generated:benchmark-machine -->
 
 The load average was recorded when each suite started, and again with every raw record in
@@ -31,14 +31,14 @@ the minimum and maximum next to the median.
 <!-- generated:benchmark-runs -->
 | Suite | Runs | Load average at start (1, 5, 15 min) | Duration (s) | Raw records | Truncated | Started at |
 |---|---|---|---|---|---|---|
-| calibrate | 5 | 4.09, 3.89, 5.22 | 37.1 | 16 | no | 2026-12-05T07:11:23Z |
-| cost | 5 | 4.65, 4.08, 5.24 | 5.42 | 4 | no | 2026-12-05T07:12:01Z |
-| engines | 5 | 4.60, 4.08, 5.23 | 257 | 25 | no | 2026-12-05T07:12:07Z |
-| memory | 5 | 2.84, 3.69, 5.24 | 56.0 | 5 | no | 2026-12-05T07:10:25Z |
-| orphans | 5 | 3.04, 3.81, 5.32 | 23.4 | 6 | no | 2026-12-05T07:10:01Z |
-| plan | 5 | 3.36, 3.91, 5.39 | 21.9 | 6 | no | 2026-12-05T07:09:39Z |
-| rewrite | 5 | 3.76, 4.06, 5.50 | 38.6 | 10 | no | 2026-12-05T07:08:59Z |
-| all suites |  |  | 439 |  |  |  |
+| calibrate | 5 | 8.06, 10.7, 14.9 | 28.6 | 16 | no | 2026-12-15T06:20:47Z |
+| cost | 5 | 8.79, 10.7, 14.8 | 5.46 | 4 | no | 2026-12-15T06:21:20Z |
+| engines | 5 | 9.14, 10.7, 14.7 | 389 | 25 | no | 2026-12-15T06:21:25Z |
+| memory | 5 | 8.79, 11.4, 15.3 | 47.2 | 5 | no | 2026-12-15T06:19:57Z |
+| orphans | 5 | 9.31, 11.7, 15.5 | 25.5 | 6 | no | 2026-12-15T06:19:28Z |
+| plan | 5 | 10, 12.0, 15.7 | 25.3 | 6 | no | 2026-12-15T06:18:59Z |
+| rewrite | 5 | 10.4, 12.3, 16.0 | 41.7 | 10 | no | 2026-12-15T06:18:14Z |
+| all suites |  |  | 562 |  |  |  |
 <!-- /generated:benchmark-runs -->
 
 ## Method
@@ -74,8 +74,8 @@ Stages, in seconds, median over the runs:
 <!-- generated:benchmark-stages -->
 | Id | plan (s) | read (s) | decode_delete_encode (s) | upload (s) | validate (s) | manifest_write (s) | commit (s) | cleanup (s) |
 |---|---|---|---|---|---|---|---|---|
-| `rewrite.no_deletes` | 0.0101 | 0.0288 | 0.965 | 0.0719 | 0.00206 | 0.0202 | 0.0319 | 2.41e-05 |
-| `rewrite.with_deletes` | 0.0141 | 0.031 | 1.09 | 0.0589 | 0.00184 | 0.0241 | 0.0254 | 3.39e-05 |
+| `rewrite.no_deletes` | 0.00841 | 0.027 | 1.04 | 0.0821 | 0.00226 | 0.0152 | 0.0538 | 2.93e-05 |
+| `rewrite.with_deletes` | 0.00664 | 0.0281 | 1.20 | 0.0689 | 0.00171 | 0.0193 | 0.0569 | 2.33e-05 |
 <!-- /generated:benchmark-stages -->
 
 How the stages are separated: `plan`, `validate` and `cleanup` are the wall time of those
@@ -129,15 +129,15 @@ figure is the rewrite peak minus the baseline peak, in units of the target file 
 <!-- generated:benchmarks -->
 | Id | Measure | Unit | Median (min to max) | Floor, median (min to max) | Ratio | Target | Met |
 |---|---|---|---|---|---|---|---|
-| `rewrite.no_deletes` | Rewrite time per group, no deletes (decode, delete application and encode run in one streaming loop and are one stage) | s | 1.07 (1.02 to 1.11) | 0.53 (0.454 to 0.646) | 2.02x | at most 1.30 | no |
-| `rewrite.requests_no_deletes` | Class A plus Class B requests per compaction, no deletes; the floor is the computed minimum | requests | 58 (58 to 58) | 53 (53 to 53) | 1.09x | at most 1.50 | yes |
-| `rewrite.with_deletes` | Rewrite time per group, every tenth row deleted; the floor copies the same files without deletes (decode, delete application and encode run in one streaming loop and are one stage) | s | 1.19 (1.12 to 3.26) | 0.508 (0.481 to 0.523) | 2.34x | none | no target |
-| `rewrite.requests_with_deletes` | Class A plus Class B requests per compaction, every tenth row deleted; the floor copies the same files without deletes; the floor is the computed minimum | requests | 64 (64 to 64) | 54 (54 to 54) | 1.19x | at most 1.50 | yes |
-| `plan.time` | Plan time for compaction over 2000 data files in 88 manifests; the floor reads and decodes every manifest and does nothing else | s | 0.423 (0.374 to 0.467) | 0.213 (0.181 to 0.299) | 1.99x | at most 1.50 | no |
-| `orphans.scan` | Orphan scan over 2373 listed objects (100 orphans found); the floor lists the prefix and reads the reachable set | s | 0.521 (0.451 to 0.538) | 0.504 (0.414 to 0.558) | 1.03x | at most 1.30 | yes |
-| `memory.rewrite_over_baseline` | Rewrite peak RSS minus baseline peak RSS, in units of the target file size (32 MiB) | x target file size | 4.86 (4.51 to 5.04) | n/a | n/a | at most 3 | no |
-| `memory.baseline_rss` | Peak RSS of a process that imports and opens the table | MiB | 160 (159 to 161) | n/a | n/a | none | no target |
-| `memory.rewrite_rss` | Peak RSS of a process that rewrites into 32 MiB files | MiB | 316 (305 to 322) | n/a | n/a | none | no target |
+| `rewrite.no_deletes` | Rewrite time per group, no deletes (decode, delete application and encode run in one streaming loop and are one stage) | s | 1.15 (1.03 to 1.65) | 0.609 (0.533 to 0.749) | 1.90x | at most 1.30 | no |
+| `rewrite.requests_no_deletes` | Class A plus Class B requests per compaction, no deletes; the floor is the computed minimum | requests | 55 (55 to 55) | 53 (53 to 53) | 1.04x | at most 1.50 | yes |
+| `rewrite.with_deletes` | Rewrite time per group, every tenth row deleted; the floor copies the same files without deletes (decode, delete application and encode run in one streaming loop and are one stage) | s | 1.29 (1.15 to 1.46) | 0.577 (0.481 to 0.689) | 2.24x | none | no target |
+| `rewrite.requests_with_deletes` | Class A plus Class B requests per compaction, every tenth row deleted; the floor copies the same files without deletes; the floor is the computed minimum | requests | 59 (59 to 59) | 54 (54 to 54) | 1.09x | at most 1.50 | yes |
+| `plan.time` | Plan time for compaction over 2000 data files in 88 manifests; the floor reads and decodes every manifest and does nothing else | s | 0.153 (0.132 to 0.179) | 0.113 (0.0911 to 0.201) | 1.35x | at most 1.50 | yes |
+| `orphans.scan` | Orphan scan over 2373 listed objects (100 orphans found); the floor lists the prefix and reads the reachable set | s | 0.349 (0.341 to 0.353) | 0.372 (0.276 to 0.392) | 0.936x | at most 1.30 | yes |
+| `memory.rewrite_over_baseline` | Rewrite peak RSS minus baseline peak RSS, in units of the target file size (32 MiB) | x target file size | 3.50 (3.21 to 3.79) | n/a | n/a | at most 3 | no |
+| `memory.baseline_rss` | Peak RSS of a process that imports and opens the table | MiB | 159 (158 to 159) | n/a | n/a | none | no target |
+| `memory.rewrite_rss` | Peak RSS of a process that rewrites into 32 MiB files | MiB | 271 (262 to 280) | n/a | n/a | none | no target |
 <!-- /generated:benchmarks -->
 
 A ratio is the measured median over the floor's median. "no target" means the value is
@@ -146,9 +146,8 @@ published without a pass mark.
 ## Missed targets
 
 <!-- generated:benchmark-missed-targets -->
-- `rewrite.no_deletes` (Rewrite time per group, no deletes (decode, delete application and encode run in one streaming loop and are one stage)): measured 2.02x the floor; the target is at most 1.30. Missed.
-- `plan.time` (Plan time for compaction over 2000 data files in 88 manifests; the floor reads and decodes every manifest and does nothing else): measured 1.99x the floor; the target is at most 1.50. Missed.
-- `memory.rewrite_over_baseline` (Rewrite peak RSS minus baseline peak RSS, in units of the target file size (32 MiB)): measured 4.86 x target file size; the target is at most 3. Missed.
+- `rewrite.no_deletes` (Rewrite time per group, no deletes (decode, delete application and encode run in one streaming loop and are one stage)): measured 1.90x the floor; the target is at most 1.30. Missed.
+- `memory.rewrite_over_baseline` (Rewrite peak RSS minus baseline peak RSS, in units of the target file size (32 MiB)): measured 3.50 x target file size; the target is at most 3. Missed.
 <!-- /generated:benchmark-missed-targets -->
 
 What the measurements say about a miss, where they say anything:
@@ -187,11 +186,11 @@ Each engine then compacts its own table with its default settings.
 <!-- generated:engine-comparison -->
 | Engine | Status | Wall s | Data files | Delete files | Manifests after | Class A | Class B | Dollars at R2 prices | Bytes written | Query ms before | Query ms after | Engine's message |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| none | ran | 0 (0 to 0) | 196 to 196 | 196 to 196 | 2 | 0 | 0 | 0.000000 | 0 | 121 (80.0 to 182) | 121 (80.0 to 182) |  |
-| pyiceberg | ran | 3.43 (3.15 to 4.15) | 196 to 4 | 196 to 196 | 2 | 24 | 1,194 | 0.000538 | 5,406,841 | 89.2 (81.1 to 130) | 39.9 (34.0 to 40.2) |  |
-| tidewater | ran | 3.37 (3.18 to 4.02) | 196 to 4 | 196 to 0 | 6 | 20 | 467 | 0.000258 | 4,903,740 | 86.5 (80.5 to 109) | 40.7 (35.6 to 48.9) |  |
-| zamboni | ran | 9.03 (8.47 to 14.7) | 196 to 4 | 196 to 196 | 3 | 21 | 2,382 | 0.000952 | 5,404,647 | 111 (82.0 to 154) | 36.0 (30.8 to 41.7) |  |
-| iceberg-go | ran | 4.95 (4.46 to 5.55) | 196 to 4 | 196 to 0 | 3 | 8 | 2,559 | 0.000957 | 3,813,326 | 82.6 (74.8 to 131) | 37.4 (31.7 to 40.2) |  |
+| none | ran | 0 (0 to 0) | 196 to 196 | 196 to 196 | 2 | 0 | 0 | 0.000000 | 0 | 160 (133 to 218) | 160 (133 to 218) |  |
+| pyiceberg | ran | 3.56 (3.39 to 8.67) | 196 to 4 | 196 to 196 | 2 | 24 | 1,194 | 0.000538 | 5,407,011 | 172 (134 to 200) | 48.5 (42.5 to 71.0) |  |
+| tidewater | ran | 3.81 (3.18 to 4.56) | 196 to 4 | 196 to 0 | 6 | 20 | 409 | 0.000237 | 4,903,748 | 165 (122 to 263) | 57.4 (53.0 to 71.3) |  |
+| zamboni | ran | 14.3 (11.0 to 15.8) | 196 to 4 | 196 to 196 | 3 | 21 | 2,382 | 0.000952 | 5,404,657 | 149 (119 to 193) | 41.8 (38.6 to 50.1) |  |
+| iceberg-go | ran | 6.78 (6.01 to 8.59) | 196 to 4 | 196 to 0 | 3 | 8 | 2,559 | 0.000957 | 3,813,321 | 172 (114 to 197) | 47.2 (37.5 to 49.6) |  |
 | spark | not_run | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | Spark is not installed on this machine |
 <!-- /generated:engine-comparison -->
 

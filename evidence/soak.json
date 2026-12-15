@@ -1,17 +1,17 @@
 {
- "schema_version": "1.0",
+ "generated_at": "2026-12-15T22:44:59Z",
  "kind": "soak",
- "steps": 1410,
- "seeds": 22,
+ "scenarios_per_second_per_core": 0.0249,
+ "schema_version": "1.0",
+ "seconds": 643.052,
+ "seeds": 16,
+ "steps": 1024,
+ "steps_per_second": 1.592,
+ "stopped_by": "time",
  "violations": 0,
- "seconds": 607.571,
- "steps_per_second": 2.321,
- "scenarios_per_second_per_core": 0.0362,
  "workloads": [
   "cdc",
   "microbatch",
   "mixed"
- ],
- "stopped_by": "time",
- "generated_at": "2026-12-05T06:41:13Z"
+ ]
 }
