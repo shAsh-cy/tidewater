@@ -4,3 +4,9 @@
 src/tidewater/store/clock.py::time.time_ns  # SystemClock is the real clock; it is injected at the command line and in the engine tier, never in the model tier
 src/tidewater/store/clock.py::uuid.uuid4  # SystemIds is the real id source; injected at the command line and in the engine tier, never in the model tier
 src/tidewater/store/clock.py::random.SystemRandom  # retry jitter of SystemIds; the model tier draws jitter from SeededIds
+src/tidewater/store/local.py::os.getpid  # name of the temporary file of an atomic put; it is renamed to the object or removed before put returns, so no listing, stored byte or message carries it
+src/tidewater/harness/check.py::tempfile.mkdtemp  # the real directory a check works in; table locations name the fixed root and PlacedStore stands the directory behind it (docs/adr/0097)
+src/tidewater/harness/machine.py::tempfile.mkdtemp  # the real directory of one state-machine example, behind the fixed root (docs/adr/0097)
+src/tidewater/harness/mutants.py::tempfile.mkdtemp  # the real directory of the mutant searches, behind the fixed root (docs/adr/0097)
+src/tidewater/harness/repro.py::tempfile.mkdtemp  # the real directory of a replay, behind the fixed root (docs/adr/0097)
+src/tidewater/harness/engine_check.py::tempfile.TemporaryDirectory  # sandbox directories of the engine tier, which runs on the local stack and is not the model tier

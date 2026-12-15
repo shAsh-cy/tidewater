@@ -58,6 +58,7 @@ from pyiceberg.manifest import (
     ManifestFile,
     ManifestListWriterV2,
     ManifestWriterV2,
+    clear_manifest_cache,
     data_file_with_partition,
     manifest_entry_schema_with_data_file,
     read_manifest_list,
@@ -672,6 +673,20 @@ class AppendIdentity:
     commit_uuid: str
 
 
+def forget_cached_manifests() -> None:
+    """Empty PyIceberg's cache of manifest-list rows.
+
+    PyIceberg keeps the rows of the manifest lists it has read (path, length, counts of one
+    manifest) in one cache for the whole process, keyed by the manifest path alone, and
+    hands the kept row out in place of the one it has just read. That is sound while one
+    path means one file. Two warehouses that use the same locations (model-tier worlds,
+    docs/adr/0097) would be given each other's rows, so whoever lets PyIceberg read the
+    manifests of such a warehouse calls this first. The manifest list is read again either
+    way, so nothing is read twice because of it.
+    """
+    clear_manifest_cache()
+
+
 def pyiceberg_fast_append(
     table: Table,
     identity: AppendIdentity,
@@ -685,6 +700,7 @@ def pyiceberg_fast_append(
     added as they are, their paths unopened. The time of the snapshot is the catalog's concern.
     """
     chosen = uuid.UUID(identity.commit_uuid)
+    forget_cached_manifests()
     transaction = table.transaction()
     with transaction.update_snapshot(snapshot_properties=dict(properties), branch=branch).fast_append() as producer:
         producer.commit_uuid = chosen

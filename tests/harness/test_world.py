@@ -19,6 +19,7 @@ from tidewater.harness.faults import ArmedFault, FaultInjector, FaultKind, Simul
 from tidewater.harness.journal import JournalStore, RequestTally, StorageJournal
 from tidewater.harness.manifests import CONTENT_EQUALITY_DELETES, CONTENT_POSITION_DELETES, ManifestStore
 from tidewater.harness.ops import Op
+from tidewater.harness.placement import VIRTUAL_ROOT, Placement
 from tidewater.harness.run import InvariantViolatedError, invariants_of, load_factory, primary
 from tidewater.harness.world import World, WorldConfig
 from tidewater.report.validate import validate_document
@@ -500,9 +501,10 @@ class TestReferenceScanBudget:
         monkeypatch.setattr(LocalStore, "head", counted)
         scanned = world.reference_scan.scan(files)
         objects = {entry.path for entry in (*files.data_files, *files.delete_files)}
-        assert sorted(asked) == sorted(objects)
+        assert all(path.startswith(f"file://{VIRTUAL_ROOT}/") for path in objects)
+        assert sorted(Placement.at(world.root).virtual(path) for path in asked) == sorted(objects)
         assert sum(one.deleted_rows for one in scanned) == 7
         assert sum(one.rows.num_rows for one in scanned) == len(world.model.live_keys()) == 19
         asked.clear()
         world.reference_scan.scan(files)
-        assert sorted(asked) == sorted(objects)
+        assert sorted(Placement.at(world.root).virtual(path) for path in asked) == sorted(objects)

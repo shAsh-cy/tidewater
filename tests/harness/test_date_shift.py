@@ -8,6 +8,7 @@ scenario four times.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from datetime import UTC, datetime
@@ -137,3 +138,57 @@ def test_hostile_snapshots_and_pyiceberg_appends_are_the_same_in_2001_and_in_204
     assert any('"hostile"' in json.dumps(op) for op in every_op)
     assert any("pyiceberg" in json.dumps(op) for op in every_op)
     assert all(value["violations"] == [] for value in early.values())
+
+
+# --- the directory of a run ------------------------------------------------------------------
+#
+# The two runs above share one directory. Here each run has its own, with paths of different
+# lengths: a table location that carried the directory would change the size of every
+# metadata file and manifest, and with it the published byte figures (docs/adr/0097).
+
+
+def stored(root: Path) -> dict[str, tuple[int, str]]:
+    """Every object under the warehouses below ``root``: its name from the run's directory on,
+    its size, and a digest of its bytes where the bytes are a function of the run (the Avro
+    files PyIceberg writes itself carry a random sync marker, docs/adr/0090)."""
+    found: dict[str, tuple[int, str]] = {}
+    for path in sorted(root.rglob("warehouse/**/*")):
+        if path.is_file():
+            data = path.read_bytes()
+            digest = "" if path.suffix == ".avro" else hashlib.sha256(data).hexdigest()
+            found[str(path.relative_to(root))] = (len(data), digest)
+    return found
+
+
+def unplaced(root: Path, duckdb_reader: DuckDBReader) -> dict[str, Any]:
+    """Everything a run publishes and stores, with nothing cut out of it."""
+    found = smoke_set(root / "check", EARLY)
+    with time_machine.travel(EARLY, tick=False):
+        for seed in DIRECTED_SEEDS[:2]:
+            script = directed_script(seed, DIRECTED_STEPS)
+            config = WorldConfig(seed=seed, record_frames=True)
+            run = run_script(root / f"d{seed}", ENGINES, config, script, duckdb_reader=duckdb_reader)
+            found[f"directed {seed}"] = canonical(
+                {"steps": run.steps, "frames": run.frames, "violations": [v.to_document() for v in run.violations]}
+            )
+        scheduled = run_seed(root / "s", ENGINES, 5, VIA_PYICEBERG, duckdb_reader=duckdb_reader)
+        found["through pyiceberg"] = canonical({"steps": scheduled.steps})
+    found["stored"] = stored(root)
+    return found
+
+
+def test_the_directory_of_a_run_changes_nothing(tmp_path: Path, duckdb_reader: DuckDBReader) -> None:
+    short = tmp_path / "a"
+    long = tmp_path / "a-directory-with-a-much-longer-name" / "and-one-more-level-below-it"
+    first = unplaced(short, duckdb_reader)
+    second = unplaced(long, duckdb_reader)
+    for part, value in first.items():
+        assert second[part] == value, part
+    assert len(first["stored"]) > 100
+    published = b"".join(value for value in _flat(first) if isinstance(value, bytes))
+    assert str(tmp_path).encode() not in published
+    assert b"/tmp/" not in published
+
+
+def _flat(found: dict[str, Any]) -> list[Any]:
+    return [inner for value in found.values() for inner in (value.values() if isinstance(value, dict) else [value])]

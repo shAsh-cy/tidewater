@@ -13,11 +13,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+import duckdb
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from tidewater.adapters import readers as adapter_readers
+from tidewater.adapters.duck import DuckConnection, open_local_session, sql_literal
 from tidewater.core.errors import (
     EnvironmentProblemError,
     ReaderUnsupportedError,
@@ -35,7 +37,10 @@ from tidewater.harness.manifests import (
     ManifestStore,
     SnapshotFiles,
 )
+from tidewater.harness.placement import Placement
+from tidewater.iceberg import compat
 from tidewater.store.fileio import StoreFileIO
+from tidewater.store.local import local_fs_path
 
 FILE_COLUMN = "_file"
 POS_COLUMN = "_pos"
@@ -222,25 +227,78 @@ class PyIcebergReader:
         snapshot = _snapshot(state, snapshot_id)
         if snapshot is None:
             return empty_table()
+        compat.forget_cached_manifests()
         return self._reader.read(state, snapshot.snapshot_id)
 
 
 class DuckDBReader:
-    """DuckDB's iceberg extension reading the metadata file directly. One connection is reused."""
+    """DuckDB's iceberg extension reading the metadata file directly.
+
+    ``read`` is the adapter's reader of local files. ``read_moved`` has a connection of its
+    own, opened at its first use and reused; a model-tier world calls only ``read_moved``,
+    so one connection is opened.
+    """
 
     name = "duckdb"
 
     def __init__(self) -> None:
         self._reader = adapter_readers.DuckDBReader.local()
+        self._connection: DuckConnection | None = None
 
     def close(self) -> None:
         self._reader.close()
+        if self._connection is not None:
+            self._connection.close()
+            self._connection = None
 
     def read(self, state: TableState, snapshot_id: int | None = None) -> pa.Table:
         snapshot = _snapshot(state, snapshot_id)
         if snapshot is None:
             return empty_table()
         return self._reader.read(state, snapshot.snapshot_id)
+
+    def read_moved(self, state: TableState, snapshot_id: int | None, table_root: str) -> pa.Table:
+        """As ``read``, for a table whose files are under ``table_root`` although its metadata
+        names another location: DuckDB resolves every path in the metadata against ``table_root``.
+
+        The query is the one of the adapter's reader with three more arguments; the table
+        root and the version are quoted literals and the snapshot id is an integer. Errors
+        are judged by the same rule (``adapter_readers.classified``).
+        """
+        snapshot = _snapshot(state, snapshot_id)
+        if snapshot is None:
+            return empty_table()
+        version = state.metadata_location.rsplit("/", 1)[-1].removesuffix(".metadata.json")
+        arguments = (
+            f"{sql_literal(table_root)}, allow_moved_paths = true, version = {sql_literal(version)}, "
+            f"version_name_format = '%s%s.metadata.json', snapshot_from_id = {int(snapshot.snapshot_id)}"
+        )
+        if self._connection is None:
+            self._connection = open_local_session()
+        try:
+            result: pa.Table = self._connection.sql(f"FROM iceberg_scan({arguments})").to_arrow_table()
+        except duckdb.Error as exc:
+            raise adapter_readers.classified(self.name, exc) from exc
+        return result
+
+
+class PlacedDuckDBReader:
+    """DuckDB on a warehouse whose locations name the fixed root (docs/adr/0097).
+
+    DuckDB opens files itself, so it is handed the real directory of the table and resolves
+    the paths in the metadata against it. Its errors are reworded to name the fixed root.
+    """
+
+    name = "duckdb"
+
+    def __init__(self, reader: DuckDBReader, placement: Placement) -> None:
+        self._reader = reader
+        self._placement = placement
+
+    def read(self, state: TableState, snapshot_id: int | None = None) -> pa.Table:
+        table_root = local_fs_path(self._placement.real(state.metadata_location)).rsplit("/metadata/", 1)[0]
+        with self._placement.errors():
+            return self._reader.read_moved(state, snapshot_id, table_root)
 
 
 @dataclass(frozen=True, slots=True)

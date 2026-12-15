@@ -69,7 +69,14 @@ from tidewater.harness.journal import Deletion, JournalStore, RequestTally, Stor
 from tidewater.harness.manifests import ManifestStore
 from tidewater.harness.model import Model
 from tidewater.harness.ops import OP_FINISH, VIA_PYICEBERG, Op
-from tidewater.harness.readers import DuckDBReader, PyIcebergReader, ReferenceReader, ReferenceScan
+from tidewater.harness.placement import VIRTUAL_WAREHOUSE, PlacedStore, Placement
+from tidewater.harness.readers import (
+    DuckDBReader,
+    PlacedDuckDBReader,
+    PyIcebergReader,
+    ReferenceReader,
+    ReferenceScan,
+)
 from tidewater.harness.rng import derive_seed
 from tidewater.harness.testwriter import REASON_NO_ROWS, HarnessWriter, PreparedWrite, find_op_snapshot
 from tidewater.harness.timeline import (
@@ -218,11 +225,12 @@ def _relax_sqlite(connection: Any, _record: Any) -> None:
 
 def open_catalog(root: Path, store: ObjectStore, clock: Clock, ids: IdSource) -> SqlCatalog:
     """A SqlCatalog on SQLite under ``root`` whose table I/O goes through ``store`` and whose
-    times, table UUIDs and metadata file names come from ``clock`` and ``ids``, whoever commits."""
+    times, table UUIDs and metadata file names come from ``clock`` and ``ids``, whoever commits.
+    Its tables are located under the fixed root, not under ``root`` (docs/adr/0097)."""
     catalog = compat.sql_catalog(
         "harness",
         f"sqlite:///{root}/catalog.db",
-        f"file://{root}/warehouse",
+        VIRTUAL_WAREHOUSE,
         store,
         compat.Stamps(clock, ids),
         init_catalog_tables="false",
@@ -368,9 +376,10 @@ class World:
 
     def _open(self, root: Path, duckdb_reader: DuckDBReader | None, extra_readers: Sequence[Reader]) -> None:
         """Create the warehouse, the table, the readers and the writers."""
-        self._base: ObjectStore = VirtualClockStore(LocalStore(), self.clock)
-        self.store: ObjectStore = JournalStore(self._base, self.journal, "harness", self.clock)
         root.mkdir(parents=True, exist_ok=True)
+        placement = Placement.at(root)
+        self._base: ObjectStore = VirtualClockStore(PlacedStore(LocalStore(), placement), self.clock)
+        self.store: ObjectStore = JournalStore(self._base, self.journal, "harness", self.clock)
         self.raw_catalog: Any = open_catalog(
             root, self.store, self.clock, SeededIds(derive_seed(self.config.seed, "catalog"))
         )
@@ -382,7 +391,7 @@ class World:
         self._owned_duckdb = duck if duckdb_reader is None else None
         available: Mapping[str, Reader] = {
             "pyiceberg": PyIcebergReader(self.store),
-            "duckdb": duck,
+            "duckdb": PlacedDuckDBReader(duck, placement),
             "reference": ReferenceReader(self.store, self.manifests),
         }
         unknown = sorted(set(self.config.readers) - set(available))

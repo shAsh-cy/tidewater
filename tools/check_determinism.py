@@ -40,13 +40,21 @@ BANNED = frozenset(
         "uuid.uuid1",
         "uuid.uuid4",
         "os.urandom",
+        # A path or a number that differs from run to run. A model-tier location must not
+        # carry it: it would change stored bytes and published figures (docs/adr/0097).
+        "os.getpid",
+        "tempfile.mkdtemp",
+        "tempfile.mkstemp",
+        "tempfile.gettempdir",
+        "tempfile.TemporaryDirectory",
+        "tempfile.NamedTemporaryFile",
     }
 )
 # Every name of these modules draws from a shared or an operating-system source, except a
 # generator the caller seeds itself.
 BANNED_MODULES = frozenset({"random", "secrets"})
 SEEDABLE = frozenset({"random.Random"})
-WATCHED_MODULES = frozenset({"time", "datetime", "uuid", "os", "random", "secrets"})
+WATCHED_MODULES = frozenset({"time", "datetime", "uuid", "os", "random", "secrets", "tempfile"})
 
 
 @dataclass(frozen=True, slots=True)

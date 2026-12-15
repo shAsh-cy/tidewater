@@ -50,6 +50,10 @@ def names(source: str) -> list[str]:
         ("import random\nr = random.SystemRandom()\n", ["random.SystemRandom"]),
         ("import secrets\nt = secrets.token_hex(4)\n", ["secrets.token_hex"]),
         ("import time\nstamp = time.time_ns()\n", ["time.time_ns"]),
+        ("import tempfile\nd = tempfile.mkdtemp()\n", ["tempfile.mkdtemp"]),
+        ("from tempfile import TemporaryDirectory as Temp\n", ["tempfile.TemporaryDirectory"]),
+        ("import tempfile as t\nd = t.gettempdir()\nf = t.mkstemp()\n", ["tempfile.gettempdir", "tempfile.mkstemp"]),
+        ("import os\nname = f'x.{os.getpid()}'\n", ["os.getpid"]),
     ],
 )
 def test_a_banned_name_is_found_however_it_was_imported(source: str, expected: list[str]) -> None:
