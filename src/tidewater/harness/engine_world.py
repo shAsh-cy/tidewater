@@ -22,11 +22,12 @@ Every engine runs as a black box in its own thread, Tidewater included:
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import pyarrow as pa
 from pyiceberg.catalog import load_catalog
@@ -102,8 +103,17 @@ HELD_STEPS = 8
 HOLD_TIMEOUT_S = 600.0
 PARK_WAIT_S = 300.0
 RUN_TIMEOUT_S = 900.0
+REPEAT_HOLDS = 6
+"""How many repeats of a parked request a gate parks as well."""
+QUIET_S = 1.0
+"""How long the engine listener must be silent after a run parked before the launch returns."""
+QUIET_LIMIT_S = 30.0
 REFUSE_EVERY_COMMIT = 1000
 READ_ATTEMPTS = 2
+NOT_HELD_APART = (
+    "a run ended while a request was still parked at its gate: the parked request was not its "
+    "own, so the runs were not held apart and nothing is concluded from this run"
+)
 UNKNOWN_STATE_STATUS = 500
 """The REST specification's "commit state is unknown" answers are 500, 502 and 504 (docs/adr/0039)."""
 FACT_CRASH_AS_CONFLICT = "engine-tier:crash-as-conflict"
@@ -189,6 +199,79 @@ def first_write(op: OpKind) -> Callable[[ProxiedRequest], bool]:
     return data_put if op is OpKind.COMPACT else delete
 
 
+class HoldPoint(Protocol):
+    """Where the proxy parks requests: a method that makes a hold for a listener."""
+
+    def hold(self, client: str, predicate: Callable[[ProxiedRequest], bool], *, timeout_s: float = 60.0) -> Hold: ...
+
+
+class Gate:
+    """The holds of one run: one for its first write and some for repeats of that request.
+
+    A client that gets no answer sends the request again (seen after 3 s for a delete and
+    10 s for an upload). A repeat that found no hold would go through, and the engine would
+    go on while the harness takes it for parked; one that found the hold of another run
+    would be parked there in that run's place. So the repeats of the parked request are
+    parked at this gate too. Once the run has ended or was released the gate matches
+    nothing: a hold that was never reached must not wait for a request of a later run.
+    """
+
+    def __init__(self, first_write: Callable[[ProxiedRequest], bool]) -> None:
+        self._first_write = first_write
+        self._armed = True
+        self._parked: tuple[str, str] | None = None
+        self._holds: list[Hold] = []
+
+    @staticmethod
+    def at(proxy: HoldPoint, first_write: Callable[[ProxiedRequest], bool]) -> Gate:
+        gate = Gate(first_write)
+        gate._holds = [proxy.hold(ENGINE_CLIENT, gate._first, timeout_s=HOLD_TIMEOUT_S)]
+        gate._holds += [proxy.hold(ENGINE_CLIENT, gate._again, timeout_s=HOLD_TIMEOUT_S) for _ in range(REPEAT_HOLDS)]
+        return gate
+
+    def _first(self, request: ProxiedRequest) -> bool:
+        """The proxy takes the first hold that matches, so a true answer means: parked here."""
+        if not self._armed or self._parked is not None or not self._first_write(request):
+            return False
+        self._parked = (request.method, request.target)
+        return True
+
+    def _again(self, request: ProxiedRequest) -> bool:
+        return self._armed and self._parked == (request.method, request.target)
+
+    def wait_reached(self, timeout: float) -> bool:
+        return self._holds[0].wait_reached(timeout)
+
+    def disarm(self) -> None:
+        self._armed = False
+
+    def release(self) -> None:
+        self._armed = False
+        for hold in self._holds:
+            hold.release()
+
+
+def wait_until_quiet(count: Callable[[], int], quiet_s: float = QUIET_S, limit_s: float = QUIET_LIMIT_S) -> bool:
+    """Wait until ``count`` has not changed for ``quiet_s``. False when ``limit_s`` passed first.
+
+    A gate parks one request, and the proxy tells requests apart by listener, not by
+    process. An engine that uploads several files at once sends the others while the first
+    is parked; one that arrived after the next run's gate was set would be parked there in
+    place of that run's own first write, and that run would go on unheld. So a launch
+    returns only when the parked engine has stopped sending.
+    """
+    started = quiet_from = time.perf_counter_ns()
+    seen = count()
+    while (now := time.perf_counter_ns()) - quiet_from < quiet_s * 1e9:
+        if now - started > limit_s * 1e9:
+            return False
+        time.sleep(min(0.05, quiet_s))
+        current = count()
+        if current != seen:
+            seen, quiet_from = current, time.perf_counter_ns()
+    return True
+
+
 class GatedRun:
     """One black-box run in a thread, parked at the hold gate until it is released.
 
@@ -198,11 +281,12 @@ class GatedRun:
     """
 
     def __init__(
-        self, execute: Callable[[], Outcome], hold: Hold, parked_phase: Phase, snapshots_before: frozenset[int]
+        self, execute: Callable[[], Outcome], hold: Hold | Gate, parked_phase: Phase, snapshots_before: frozenset[int]
     ) -> None:
         self.snapshots_before = snapshots_before
         """Snapshot ids of the table when the run was launched: it may commit before it parks."""
         self._hold = hold
+        self._released = False
         self._phase = parked_phase
         self._calls = 0
         self._outcome: Outcome | None = None
@@ -218,15 +302,32 @@ class GatedRun:
             self._outcome = execute()
         except BaseException as err:  # noqa: BLE001 - carried to the stepping thread and raised there
             self._error = err
+        finally:
+            if isinstance(self._hold, Gate):
+                self._hold.disarm()
 
     @property
     def parked(self) -> bool:
         return self._thread.is_alive()
 
+    @property
+    def passed_its_gate(self) -> bool:
+        """True when the engine ended while a request was still parked at its gate.
+
+        The parked request was then not this run's own (or the engine gave it up): the run
+        was not held, and what it did in the meantime cannot be told from the work of the
+        run being observed.
+        """
+        return not self._thread.is_alive() and not self._released and self._hold.wait_reached(0)
+
     def step(self) -> Phase | None:
         self._calls += 1
         if self.parked and self._calls <= HELD_STEPS:
             return self._phase
+        if self.passed_its_gate:
+            self._hold.release()
+            raise EnvironmentProblemError(NOT_HELD_APART)
+        self._released = True
         self._hold.release()
         self._thread.join(RUN_TIMEOUT_S)
         if self._thread.is_alive():
@@ -239,6 +340,10 @@ class GatedRun:
         if self._outcome is None:
             raise EnvironmentProblemError("the run has no outcome yet")
         return self._outcome
+
+    def let_go(self) -> None:
+        """Open the gate without waiting for the engine: the world is being closed."""
+        self._hold.release()
 
 
 def _s3_store(endpoints: Endpoints) -> S3Store:
@@ -390,6 +495,9 @@ class EngineWorld(World):
     def close(self) -> None:
         links = self._links
         self._clear_faults()
+        for run in self._runs.values():
+            if isinstance(run.run, GatedRun):
+                run.run.let_go()
         links.duckdb_writer.close()
         links.duckdb_reader.close()
         self._stack.drop_warehouse(links.warehouse.name)
@@ -557,14 +665,17 @@ class EngineWorld(World):
         links.active = maintainer
         engine = maintainer.engine
         translated = self._for_engine(engine, request)
-        hold = links.stack.s3_proxy.hold(ENGINE_CLIENT, first_write(request.op), timeout_s=HOLD_TIMEOUT_S)
+        hold = Gate.at(links.stack.s3_proxy, first_write(request.op))
         parked_phase = Phase.WRITE if request.op is OpKind.COMPACT else Phase.CLEANUP
         before = frozenset(snapshot.snapshot_id for snapshot in self.state().metadata.snapshots)
         gated = GatedRun(lambda: drive(engine.start(translated)), hold, parked_phase, before)
         links.deletes_seen[id(gated)] = len(self.journal.deletions)
+        if gated.parked:
+            wait_until_quiet(lambda: len(links.stack.s3_proxy.records(client=ENGINE_CLIENT)))
         return gated
 
     def _observe(self, run: Run, before: set[int], mark: int, effect: Effect) -> TableState:
+        self._require_held_apart()
         self._links.active = run.maintainer
         self._sync()
         gated = run.run
@@ -583,6 +694,14 @@ class EngineWorld(World):
         if isinstance(gated, GatedRun) and gated.parked:
             effect.reason = "parked at its first write"
         return state
+
+    def _require_held_apart(self) -> None:
+        """Refuse to attribute anything when a run in flight went on past its gate: a
+        snapshot it committed would be counted as the work of the run being observed."""
+        for other in self._runs.values():
+            gated = other.run
+            if isinstance(gated, GatedRun) and gated.passed_its_gate:
+                raise EnvironmentProblemError(NOT_HELD_APART)
 
     def _lists_snapshots(self, engine: MaintenanceEngine) -> bool:
         return engine.name == TIDEWATER
