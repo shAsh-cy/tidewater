@@ -193,10 +193,14 @@ class Run:
     writer_commits: int = 0
     """How many writer snapshots existed when the run started."""
     overlapped: bool = False
+    """Whether a run of another maintainer was in flight at the same time."""
     refs_seen: frozenset[str] = frozenset()
     """Ref names of the table when the run was last observed."""
     removed_refs: set[str] = field(default_factory=set)
-    """Whether a run of another maintainer was in flight at the same time."""
+    """Refs that were in the table when the run was last observed and are not any more."""
+    landed: set[str] = field(default_factory=set)
+    """Files of the snapshots the run has committed so far, and the metadata files of those
+    commits. They belong to the table from then on, not to work in flight."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -910,6 +914,7 @@ class World:
         effect.deleted_objects += sum(1 for d in mine if d.created_ms is not None)
         if created:
             effect.snapshot_id = max(created, key=partial(_sequence_in, state))
+            self._note_landed(run, state, created)
         effect.violations.extend(
             i4_orphan_safety(
                 self.step_index,
@@ -925,15 +930,36 @@ class World:
         )
         return state
 
+    def _note_landed(self, run: Run, state: TableState, created: set[int]) -> None:
+        """Record the files of the snapshots the run has just committed.
+
+        A run may commit more than once (a compaction commits group by group) and go on. A
+        snapshot it committed is a snapshot of the table like any other: once it is old
+        enough another run may expire it and delete its manifest list. Only what the run
+        has written and not yet committed is work in flight.
+        """
+        if self._written_by(run) is None:
+            return
+        run.landed.add(state.metadata_location)
+        for snapshot_id in created:
+            snapshot = state.metadata.snapshot_by_id(snapshot_id)
+            if snapshot is None:
+                continue
+            files = self.manifests.snapshot(snapshot)
+            run.landed.add(files.manifest_list)
+            run.landed.update(manifest.path for manifest in files.manifests)
+            run.landed.update(entry.path for entry in files.entries)
+
     def _in_flight(self, run: Run) -> dict[str, int]:
         """Files of work that has not committed yet: staged appends, and what the other
-        maintenance runs in flight have written (docs/adr/0032)."""
+        maintenance runs in flight have written and not committed (docs/adr/0032)."""
         in_flight = {path: staged.at_ms for staged in self._staged.values() for path in staged.prepared.paths}
         for other in self._runs.values():
             if other is run or other.maintainer is run.maintainer:
                 continue
             for path in self._written_by(other) or ():
-                in_flight.setdefault(path, other.started_ms)
+                if path not in other.landed:
+                    in_flight.setdefault(path, other.started_ms)
         return in_flight
 
     def _grace(self, run: Run) -> int:

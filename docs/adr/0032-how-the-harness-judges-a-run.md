@@ -97,3 +97,24 @@ docs/reviews/tests.md (H1, M1, L1, L2, L3) changed these rules; ADR 0037 has the
   the schema, so any difference is a rewrite that changed physical types.
 - Refs the harness set must stay where they were set (I2), with the exception described in
   ADR 0038; an expiry with an age must not remove younger history (I2).
+
+## Update: what a run in flight has committed is not in flight
+
+A six-hour soak reported I4 ("1 file(s) of an in-flight writer were deleted") for five of
+2,624 seeds. In each one a compaction had committed its first group and was still working
+on the next group; after the clock had advanced an hour, an expiry of the other maintainer
+expired that snapshot and deleted its manifest list. The delete was right: the snapshot was
+a snapshot of the table, old enough and past `retain_last`. The judgement was wrong: every
+file a run in flight had written counted as work in flight, whether or not the run had
+committed it.
+
+A run now keeps the files of the snapshots it has committed (manifest list, manifests, data
+and delete files) and the metadata file of each such commit (`Run.landed`). They are left
+out of the in-flight set of I4. What a run wrote and has not committed stays protected as
+before, and a committed file that is deleted while a snapshot still needs it is I1 and I3.
+The rule had been as it was since in-flight maintenance runs were added to I4; it needs a
+run that commits more than once, an advance of the clock past the expiry age and an expiry
+by the other maintainer while the first run is still going, which is why about one seed in
+500 met it. `tests/harness/test_in_flight.py` holds the minimized schedule (16 operations)
+and, as a slow test, the five seeds.
+
