@@ -18,6 +18,8 @@ from tidewater.report.disclosure import PENDING
 from tidewater.report.documents import SINGLE_DOCUMENTS, Evidence, load_evidence
 
 NOT_AVAILABLE = "n/a"
+GATES_REGION = "gates"
+"""The region ``tools/gate_status.py`` fills from the gate stamps. It has no evidence document."""
 _REGION = re.compile(r"(<!-- generated:([a-z0-9-]+) -->)(.*?)(<!-- /generated:\2 -->)", re.DOTALL)
 _OPENING = re.compile(r"<!-- generated:([a-z0-9-]+) -->")
 _STAGE_ORDER = ("plan", "read", "decode_delete_encode", "upload", "validate", "manifest_write", "commit", "cleanup")
@@ -416,8 +418,8 @@ def region_names(text: str) -> list[str]:
     return _OPENING.findall(text)
 
 
-def replace_regions(text: str, render: Callable[[str], str]) -> str:
-    """Replace the body of every generated region with ``render(name)``.
+def replace_regions(text: str, render: Callable[[str], str | None]) -> str:
+    """Replace the body of every generated region with ``render(name)``; None leaves it as it is.
 
     Raises UsageError for an opening marker without its closing marker.
     """
@@ -428,7 +430,8 @@ def replace_regions(text: str, render: Callable[[str], str]) -> str:
         raise UsageError(f"generated region without a closing marker: {', '.join(unclosed)}")
 
     def substitute(match: re.Match[str]) -> str:
-        return f"{match.group(1)}\n{render(match.group(2))}\n{match.group(4)}"
+        body = render(match.group(2))
+        return match.group(0) if body is None else f"{match.group(1)}\n{body}\n{match.group(4)}"
 
     return _REGION.sub(substitute, text)
 
@@ -443,7 +446,7 @@ def render_region(name: str, evidence: Evidence) -> str:
 def refresh_markdown(path: Path, evidence: Evidence) -> bool:
     """Fill every generated region of one markdown file. Returns whether the file changed."""
     before = path.read_text(encoding="utf-8")
-    after = replace_regions(before, lambda name: render_region(name, evidence))
+    after = replace_regions(before, lambda name: None if name == GATES_REGION else render_region(name, evidence))
     if after == before:
         return False
     path.write_text(after, encoding="utf-8")
