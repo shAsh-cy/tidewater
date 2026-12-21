@@ -11,6 +11,7 @@ from tidewater.core.deterministic import ManualClock
 from tidewater.core.errors import UsageError
 from tidewater.report.budget import measure_budget
 from tidewater.report.build import build_bundle, timestamp
+from tidewater.report.disclosure import withhold
 from tidewater.report.documents import load_evidence, read_document, read_raw_header, write_document
 from tidewater.report.types import Metric, Summary
 from tidewater.report.validate import validate_document
@@ -49,7 +50,7 @@ def test_full_directory_fills_every_metric_from_its_document(tmp_path: Path) -> 
     validate_document(bundle)
     assert [scenario["name"] for scenario in bundle["scenarios"]] == ["first", "second"]
     assert len(bundle["playbacks"]) == 1
-    assert bundle["matrix"] == support.matrix()
+    assert bundle["matrix"] == withhold(support.matrix(), ())[0]
     assert bundle["cost"] == support.cost()
     assert bundle["soak"]["seeds"] == 40
 

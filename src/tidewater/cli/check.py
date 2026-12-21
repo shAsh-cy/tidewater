@@ -18,7 +18,7 @@ from tidewater.harness.run import load_factory, primary
 from tidewater.harness.scenarios import DEFAULT_SCALE, PUBLISHED_SIZING, Sizing
 from tidewater.report.build import timestamp
 from tidewater.report.disclosure import PENDING_REASON, REFERENCE_ENGINE
-from tidewater.report.documents import dump_json, write_document
+from tidewater.report.documents import DISCLOSURES, dump_json, write_document
 from tidewater.store.clock import SystemClock
 
 ALL_ENGINES = "all"
@@ -37,7 +37,7 @@ def register(subparsers: Subparsers) -> None:
     parser.add_argument(
         "--disclosures",
         type=Path,
-        default=Path("local/disclosures"),
+        default=DISCLOSURES,
         help="engine tier: directory for the full records of violations whose report is pending; not published",
     )
     parser.add_argument("--publish", action="store_true", help="write the results under the evidence directory")

@@ -28,6 +28,7 @@ from tidewater.harness.run import RunResult, invariants_of, replay
 from tidewater.harness.scheduler import SchedulerConfig
 from tidewater.harness.soak import SeedRecord, SoakConfig, read_progress, run_soak
 from tidewater.harness.world import WorldConfig
+from tidewater.report.disclosure import FINDING_PENDING
 from tidewater.report.validate import validate_document
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -283,7 +284,7 @@ class TestCheck:
         (cell,) = result.cells()
         assert cell["status"] == "finding"
         assert cell["invariant"] == "I5"
-        assert cell["finding_status"] == documents.FINDING_PENDING
+        assert cell["finding_status"] == FINDING_PENDING
         assert cell["playback"] in result.playbacks()
         validate_document(result.matrix_document(generated_at="2026-01-01T00:00:00Z"))
 
@@ -405,7 +406,7 @@ class TestDocuments:
         assert passing["finding_status"] is None
         assert passing["seeds"] == 3
         finding = documents.cell("e", "s", documents.CellStatus.FINDING, "bad", invariant="I5", playback="e-s")
-        assert finding["finding_status"] == documents.FINDING_PENDING
+        assert finding["finding_status"] == FINDING_PENDING
         assert "seeds" not in finding
         matrix = documents.matrix_document(
             [{"name": "e", "version": "1"}], [{"name": "s", "title": "S"}], [passing, finding]

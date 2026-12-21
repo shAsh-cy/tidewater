@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import shutil
 import signal
@@ -48,13 +49,16 @@ def stamp_of(gate: str) -> dict[str, Any]:
     return stamp
 
 
+IN_THE_RUN = "import os, pathlib; run = pathlib.Path(os.environ['RUN_DIR']); "
+
+
 def test_a_passing_gate_is_stamped_with_what_ran_and_its_counts(repository: Path) -> None:
-    old = repository / "out" / "harness-smoke.json"
-    old.parent.mkdir()
-    old.write_text('{"runs": 1, "violating_runs": 0}', encoding="utf-8")
-    import_os = "import os, pathlib; os.utime('out/harness-smoke.json', (1, 1)); "
-    write = f"p = pathlib.Path('out/junit'); p.mkdir(); (p / 'test-py.xml').write_text('{JUNIT}')"
-    assert GATE.main(["test-py", *python(import_os + write)]) == 0
+    old = (
+        "old = run / 'harness-smoke.json'; old.write_text('{\"runs\": 1, \"violating_runs\": 0}'); "
+        "os.utime(old, (1, 1)); "
+    )
+    write = f"(run / 'junit').mkdir(); (run / 'junit' / 'test-py.xml').write_text('{JUNIT}')"
+    assert GATE.main(["test-py", *python(IN_THE_RUN + old + write)]) == 0
     stamp = stamp_of("test-py")
     assert (stamp["gate"], stamp["result"], stamp["clean"]) == ("test-py", "pass", True)
     assert stamp["commit"] == GATE.git("rev-parse", "HEAD")
@@ -126,43 +130,138 @@ def test_a_gate_needs_a_command(capsys: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.parametrize(
     ("pattern", "content", "expected"),
     [
-        ("out/coverage-py.json", {"totals": {"percent_covered": 94.9512}}, {"Python coverage %": 94.95}),
+        ("coverage-py.json", {"totals": {"percent_covered": 94.9512}}, {"Python coverage %": 94.95}),
         (
-            "out/vitest.json",
+            "vitest.json",
             {"numPassedTests": 6, "numFailedTests": 1},
             {"web tests passed": 6, "web tests failed": 1},
         ),
         (
-            "web/coverage/coverage-summary.json",
+            "web-coverage/coverage-summary.json",
             {"total": {name: {"pct": 99.5} for name in ("statements", "branches", "lines")}},
             {"web statements %": 99.5, "web branches %": 99.5, "web lines %": 99.5},
         ),
         (
-            "out/jscpd/jscpd-report.json",
+            "jscpd/jscpd-report.json",
             {"statistics": {"total": {"percentage": 0.2006}}},
             {"duplicated lines %": 0.2},
         ),
         (
-            "out/harness-smoke.json",
+            "harness-smoke.json",
             {"runs": 32, "violating_runs": 0},
             {"harness runs": 32, "harness runs with a violation": 0},
         ),
         (
-            "out/playwright.json",
+            "playwright.json",
             {"stats": {"expected": 9, "unexpected": 0, "flaky": 1, "skipped": 0}},
             {"browser tests passed": 9, "browser tests failed": 0, "browser tests flaky": 1},
         ),
     ],
 )
 def test_counts_come_from_what_each_tool_writes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pattern: str, content: object, expected: dict[str, float]
+    tmp_path: Path, pattern: str, content: object, expected: dict[str, float]
 ) -> None:
-    monkeypatch.chdir(tmp_path)
     path = tmp_path / pattern
-    path.parent.mkdir(parents=True)
+    path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(content), encoding="utf-8")
-    assert GATE.numbers_since(0) == expected
-    assert GATE.numbers_since(path.stat().st_mtime_ns + 1) == {}
+    assert GATE.numbers_since(tmp_path, 0) == (expected, [])
+    assert GATE.numbers_since(tmp_path, path.stat().st_mtime_ns + 1) == ({}, [])
+
+
+@pytest.mark.parametrize("status", [0, 7])
+def test_a_damaged_count_file_does_not_change_the_status_of_the_gate(repository: Path, status: int) -> None:
+    damage = "import os; os.makedirs('out', exist_ok=True); open('out/vitest.json', 'w').write('{\"numPassed')"
+    assert GATE.main(["test-web", *python(f"{damage}; raise SystemExit({status})")]) == status
+    assert "web tests passed" not in stamp_of("test-web")["numbers"]
+
+
+@pytest.mark.parametrize("damage", ['{"numPassed', "{}", "[]", '"text"'])
+def test_a_count_file_that_cannot_be_read_is_named_in_the_stamp_and_the_table(repository: Path, damage: str) -> None:
+    write = f"(run / 'vitest.json').write_text({damage!r}); (run / 'junit').mkdir(); "
+    more = f"(run / 'junit' / 'test-web.xml').write_text('{JUNIT}'); raise SystemExit(7)"
+    assert GATE.main(["test-web", *python(IN_THE_RUN + write + more)]) == 7
+    written = stamp_of("test-web")
+    assert (written["result"], written["unreadable"]) == ("fail", ["vitest.json"])
+    assert written["numbers"]["test-web passed"] == 5
+    assert "unreadable: vitest.json |" in STATUS.render(["test-web"], {"test-web": written}, GATE.code_trees())
+
+
+def test_a_gate_inside_another_shares_its_directory_and_two_runs_do_not(repository: Path) -> None:
+    tool = REPOSITORY / "tools" / "run_gate.py"
+    show = f"{IN_THE_RUN}print(run)"
+    part = [sys.executable, str(tool), "lint", *python(show)]
+    inner = f"import subprocess, sys; {show}; sys.stdout.flush(); subprocess.run({part!r})"
+    command = [sys.executable, str(tool), "check-fast", *python(inner)]
+    first, second = (
+        subprocess.run(command, check=True, capture_output=True, text=True).stdout.splitlines() for _ in range(2)
+    )
+    assert first[0] == first[1]
+    assert second[0] == second[1]
+    assert first[0] != second[0]
+    assert Path(first[0]).parent == repository / GATE.RUNS
+
+
+def test_a_run_directory_of_another_checkout_is_not_used(repository: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    other = repository.parent / "other"
+    monkeypatch.setenv("RUN_DIR", str(other))
+    assert GATE.main(["lint", *python(f"{IN_THE_RUN}(run / 'vitest.json').write_text('')")]) == 0
+    assert not other.exists()
+
+
+def test_old_run_directories_are_removed_but_never_a_live_one(repository: Path) -> None:
+    ended = [repository / GATE.RUNS / f"{number:019}-1" for number in range(GATE.KEPT_RUNS + 5)]
+    for directory in ended:
+        directory.mkdir(parents=True)
+        (directory / "vitest.json").write_text("{}", encoding="utf-8")
+    alive = ended[0]
+    with (alive / "live").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        assert GATE.main(["lint", *python("")]) == 0
+    left = sorted(path.name for path in (repository / GATE.RUNS).iterdir() if path.is_dir())
+    assert left[0] == alive.name
+    assert len(left) == GATE.KEPT_RUNS + 1
+    assert GATE.main(["lint", *python("")]) == 0
+    assert not alive.exists()
+
+
+def test_a_run_lives_as_long_as_its_command_even_without_the_wrapper(repository: Path) -> None:
+    wait = f"{IN_THE_RUN}os.kill(os.getppid(), 9); print(run, flush=True); input()"
+    tool = REPOSITORY / "tools" / "run_gate.py"
+    wrapper = subprocess.Popen(
+        [sys.executable, str(tool), "lint", *python(wait)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+    )
+    assert wrapper.stdout is not None
+    directory = Path(wrapper.stdout.readline().strip())
+    assert wrapper.wait() == -signal.SIGKILL
+    with (directory / "live").open("w") as lock:
+        with pytest.raises(BlockingIOError):
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        wrapper.communicate("\n")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+
+
+def test_the_run_that_started_last_owns_the_stamp(repository: Path) -> None:
+    tool = REPOSITORY / "tools" / "run_gate.py"
+    later = [sys.executable, str(tool), "lint", *python("raise SystemExit(3)")]
+    # The later run starts and ends inside the earlier one, which then passes.
+    assert GATE.main(["lint", *python(f"import subprocess; subprocess.run({later!r})")]) == 0
+    assert stamp_of("lint")["result"] == "fail"
+    taken = f"import pathlib; pathlib.Path({str(GATE.STAMPS / 'lint.json')!r}).unlink()"
+    assert GATE.main(["lint", *python(taken)]) == 0
+    assert not (GATE.STAMPS / "lint.json").exists()
+
+
+@pytest.mark.parametrize("path", ["tests/a.py", "tools/a.py", "bench/a.py", "Makefile", "uv.lock", "web/e2e/a.ts"])
+@pytest.mark.parametrize("commit", [False, True])
+def test_a_run_during_which_its_other_inputs_changed_is_not_clean(repository: Path, path: str, commit: bool) -> None:
+    change = f"import pathlib, subprocess; p = pathlib.Path({path!r}); p.parent.mkdir(exist_ok=True); p.touch(); "
+    save = (
+        "subprocess.run(['git', 'add', '.'], check=True); subprocess.run(['git', '-c', 'user.name=t', '-c', "
+        "'user.email=t@example.invalid', 'commit', '-qm', 'x'], check=True)"
+    )
+    assert GATE.main(["lint", *python(change + (save if commit else ""))]) == 0
+    assert stamp_of("lint")["clean"] is False
+    assert stamp_of("lint")["trees"] == GATE.code_trees()
 
 
 def stamp(**changes: Any) -> dict[str, Any]:
@@ -207,6 +306,40 @@ def test_a_reported_gate_is_stale_once_the_code_changes(directory: str) -> None:
     assert STATUS.stale_gates(text, {**TREES, directory: "e" * 40}) == ["check", "dup"]
     unreported = STATUS.render(["check"], {}, TREES)
     assert STATUS.stale_gates(unreported, {**TREES, directory: "e" * 40}) == []
+
+
+def test_a_failed_gate_did_not_meet_its_time_target() -> None:
+    text = STATUS.render(["check"], {"check": stamp(result="fail", duration_s=3)}, TREES)
+    assert "| `make check` | fail | 3 s |" in text
+    assert ", met |" not in text
+
+
+def test_a_run_with_overrides_or_a_skip_is_not_shown_as_the_plain_gate() -> None:
+    changed = STATUS.render(["check"], {"check": stamp(overrides="SEEDS=1", duration_s=3)}, TREES)
+    assert "| `make check SEEDS=1` | pass | 3 s | under 12 min |" in changed
+    assert "`make check`" not in changed
+    skipped = {"engine-smoke": stamp(result="skipped"), "check": stamp(skipped=["engine-smoke"])}
+    text = STATUS.render(["check", "engine-smoke"], skipped, TREES)
+    assert "| `make check` | pass, without engine-smoke (skipped) |" in text
+    assert "| `make engine-smoke` | skipped |" in text
+    for reported, gates in ((changed, ["check"]), (text, ["check", "engine-smoke"])):
+        assert STATUS.stale_gates(reported, {**TREES, "src": "e" * 40}) == gates
+
+
+def test_an_unknown_result_is_an_error() -> None:
+    with pytest.raises(ValueError, match="unknown gate result 'passed'"):
+        STATUS.render(["check"], {"check": stamp(result="passed")}, TREES)
+
+
+def test_a_table_edited_by_hand_is_not_what_its_stamps_give() -> None:
+    for stamps in ({}, {"check": stamp()}):
+        table = STATUS.render(["check", "dup"], stamps, TREES)
+        text = f"before\n<!-- generated:gates -->\n{table}\n<!-- /generated:gates -->\nafter"
+        assert not STATUS.edited(text)
+        for old, new in (("not run on the current code", "pass"), ("| none |", "| met |"), ('"gates"', '"gate"')):
+            assert STATUS.edited(text.replace(old, new)), (old, new)
+    for old, new in (("| pass |", "| passed |"), ("1,692", "1,693"), ('"pass"', '"passed"'), ("<!-- stamps", "<!-- ")):
+        assert STATUS.edited(text.replace(old, new)), (old, new)
 
 
 def test_a_result_written_by_hand_or_cut_from_its_code_line_is_stale() -> None:
@@ -278,9 +411,66 @@ def test_make_stamps_no_dry_run_and_leaves_no_older_pass(
     assert not (GATE.STAMPS / "typecheck.json").exists()
 
 
+def test_an_engine_smoke_that_was_skipped_is_not_stamped_as_a_pass(
+    repository: Path, make: Callable[..., subprocess.CompletedProcess[str]]
+) -> None:
+    (repository / "commands.sh").write_text('echo "skipped: a binary is not installed"\n', encoding="utf-8")
+    git("commit", "-qam", "skip")
+    make("engine-smoke")
+    assert stamp_of("engine-smoke")["result"] != "pass"
+
+
+def path_with_npx(repository: Path) -> str:
+    """The PATH, as make takes it, with a stand-in for npx that does nothing."""
+    (repository / "web").mkdir(exist_ok=True)
+    npx = repository / "npx"
+    npx.write_text("#!/bin/sh\n", encoding="utf-8")
+    npx.chmod(0o755)
+    return f"PATH={repository}:/usr/bin:/bin"
+
+
+def test_overrides_of_make_are_recorded_for_the_gate_and_its_parts(
+    repository: Path, make: Callable[..., subprocess.CompletedProcess[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert make("check-fast", "SEEDS=3", path_with_npx(repository)).returncode == 0
+    for gate in ("check-fast", "lint"):
+        assert "SEEDS=3" in stamp_of(gate)["overrides"].split()
+    monkeypatch.setenv("SOAK_SECONDS", "5")
+    assert make("soak").returncode == 0
+    assert "SOAK_SECONDS=5" in stamp_of("soak")["overrides"].split()
+    monkeypatch.delenv("SOAK_SECONDS")
+    (repository / "commands.sh").write_text('[ -z "${GATE_OVERRIDES+set}" ]\n', encoding="utf-8")
+    assert make("soak").returncode == 0
+    # The stand-ins of this test are the only overrides left.
+    assert [word.partition("=")[0] for word in sorted(stamp_of("soak")["overrides"].split())] == ["NPM", "UV"]
+
+
+def test_a_check_says_which_part_was_skipped_and_still_passes(
+    repository: Path, make: Callable[..., subprocess.CompletedProcess[str]]
+) -> None:
+    skip = 'case "$*" in *engine_smoke*) echo "skipped: a binary is not installed";; esac\n'
+    (repository / "commands.sh").write_text(skip, encoding="utf-8")
+    ended = make("check", path_with_npx(repository))
+    assert ended.returncode == 0, ended.stderr
+    assert stamp_of("engine-smoke")["result"] == "skipped"
+    assert (stamp_of("check")["result"], stamp_of("check")["skipped"]) == ("pass", ["engine-smoke"])
+    assert make("engine-required").returncode != 0
+    assert stamp_of("engine-required")["result"] == "fail"
+
+
+def test_a_damaged_stamp_is_a_gate_that_has_not_run(repository: Path) -> None:
+    (repository / "docs").mkdir()
+    STATUS.STATUS.write_text("<!-- generated:gates -->\n<!-- /generated:gates -->\n", encoding="utf-8")
+    GATE.STAMPS.mkdir(parents=True)
+    (GATE.STAMPS / "lint.json").write_text('{"gate": "lint", "resu', encoding="utf-8")
+    assert STATUS.main(["lint"]) == 0
+    assert f"| `make lint` | {STATUS.NOT_RUN} |" in STATUS.STATUS.read_text(encoding="utf-8")
+
+
 def test_status_reports_no_gate_that_ran_on_other_code(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(REPOSITORY)
     text = STATUS.STATUS.read_text(encoding="utf-8")
     assert "<!-- generated:gates -->" in text
     stale = STATUS.stale_gates(text, GATE.code_trees())
     assert stale == [], "docs/STATUS.md reports runs of other code; run: make status"
+    assert not STATUS.edited(text), "the gate table of docs/STATUS.md is not what make status wrote"

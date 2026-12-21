@@ -4,7 +4,7 @@ CONTRIBUTING.md: ``core``, ``iceberg`` and ``engine`` at least 90 percent, every
 package at least 80. The figure is the one ``coverage report`` prints with branch coverage
 on: covered statements plus covered branches over all statements plus all branches.
 
-Reads the JSON report the gate's pytest run writes (``--cov-report=json:out/coverage-py.json``).
+Reads the JSON report the gate's pytest run writes (``--cov-report=json:<file>``).
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-REPORT = Path("out/coverage-py.json")
 SOURCE_ROOT = "src/tidewater/"
 DEFAULT_FLOOR = 80.0
 FLOORS: Mapping[str, float] = {"core": 90.0, "iceberg": 90.0, "engine": 90.0}
@@ -86,7 +85,7 @@ def judge(totals: Mapping[str, Coverage]) -> tuple[list[str], bool]:
 
 
 def main(argv: list[str]) -> int:
-    report_path = Path(argv[1]) if len(argv) > 1 else REPORT
+    report_path = Path(argv[1])
     if not report_path.is_file():
         print(f"coverage: {report_path} does not exist; run the tests with --cov-report=json:{report_path}")
         return 1

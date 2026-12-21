@@ -15,6 +15,7 @@ import tidewater
 from tidewater.core.protocols import Clock
 from tidewater.report import SCHEMA_VERSION
 from tidewater.report.documents import (
+    DISCLOSURES,
     SINGLE_DOCUMENTS,
     SUMMARY_FILE,
     Document,
@@ -131,11 +132,12 @@ def assemble_bundle(evidence: Evidence, summary: Summary) -> Document:
 def build_bundle(evidence_dir: Path, clock: Clock) -> BuildResult:
     """Read the evidence directory, write ``summary.json`` and ``bundle.json`` into it.
 
-    Every input is validated on the way in and both outputs on the way out. The output is a
-    function of the inputs, except ``generated_at``, which is ``clock.now_ms()``.
+    Every input is validated on the way in and both outputs on the way out. An input that holds
+    details of a pending violation is written again without them (docs/adr/0125). The output is
+    a function of the inputs, except ``generated_at``, which is ``clock.now_ms()``.
     Raises UsageError when an input exists but is not a valid document.
     """
-    evidence = load_evidence(evidence_dir)
+    evidence = load_evidence(evidence_dir, evidence_dir.parent / DISCLOSURES)
     summary = build_summary(evidence, timestamp(clock.now_ms()))
     bundle = assemble_bundle(evidence, summary)
     validate_document(bundle)

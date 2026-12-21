@@ -21,6 +21,9 @@ REFERENCE_ENGINE = "tidewater"
 PUBLIC = "public"
 PENDING = "pending"
 PENDING_REASON = "report pending"
+FINDING_PENDING = "pending report"
+"""The ``finding_status`` of a finding nobody has reported. A public one is ``FINDING_REPORTED``."""
+FINDING_REPORTED = "reported"
 
 Finding = tuple[str, str, str]
 """Engine, version and scenario."""
@@ -50,6 +53,15 @@ def disclosure(finding: Finding, public: Collection[Finding]) -> str:
     return PUBLIC if finding[0] == REFERENCE_ENGINE or finding in public else PENDING
 
 
+def cell_violates(cell: Mapping[str, Any]) -> bool:
+    """Whether a matrix cell tells of a violation, by its status or by what it carries."""
+    return (
+        cell["status"] in _VIOLATED
+        or bool(cell.get("invariant"))
+        or any(fault.get("invariant") or fault.get("violated") for fault in cell.get("faults", ()))
+    )
+
+
 def withhold(
     document: Mapping[str, Any], public: Collection[Finding]
 ) -> tuple[dict[str, Any] | None, tuple[Withheld, ...]]:
@@ -69,7 +81,7 @@ def _matrix(matrix: Mapping[str, Any], public: Collection[Finding]) -> tuple[dic
     cells: list[Mapping[str, Any]] = []
     withheld: list[Withheld] = []
     for cell in matrix["cells"]:
-        if cell["status"] not in _VIOLATED:
+        if not cell_violates(cell):
             cells.append(cell)
             continue
         bare = {**{key: cell[key] for key in _KEPT}, "reason": PENDING_REASON, "disclosure": PENDING}
@@ -78,9 +90,10 @@ def _matrix(matrix: Mapping[str, Any], public: Collection[Finding]) -> tuple[dic
             continue
         engine, scenario = cell["engine"], cell["scenario"]
         version = versions.get(engine, "")
-        decided = disclosure((engine, version, scenario), public)
-        if decided == PUBLIC:
-            cells.append({**cell, "disclosure": PUBLIC})
+        finding = (engine, version, scenario)
+        if disclosure(finding, public) == PUBLIC:
+            reported = finding in public and cell.get("finding_status") == FINDING_PENDING
+            cells.append({**cell, "disclosure": PUBLIC, **({"finding_status": FINDING_REPORTED} if reported else {})})
             continue
         cells.append(bare)
         withheld.append(Withheld(engine, scenario, "cell", {"engine_version": version, "cells": [cell]}))

@@ -35,6 +35,8 @@ SCENARIO_DIR = "scenarios"
 PLAYBACK_DIR = "playbacks"
 RAW_DIR = "raw"
 RAW_SUFFIX = ".jsonl.gz"
+DISCLOSURES = Path("local", "disclosures")
+"""Where the full records of what is withheld are kept, beside the evidence directory. Not tracked."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,10 +76,24 @@ def read_document(path: Path, expected_kind: str) -> Document:
     return document
 
 
-def _read_all(directory: Path, kind: str) -> tuple[Document, ...]:
+def _read_publishable(path: Path, kind: str, disclosures: Path | None) -> Document | None:
+    """What may be published of the document at ``path``, or None when that is nothing.
+
+    With ``disclosures`` a file that holds more than that, written before the rule or by hand,
+    is written again and its full record kept.
+    """
+    document = read_document(path, kind)
+    published, withheld = withhold(document, public_findings())
+    if withheld and disclosures is not None:
+        write_document(path, document, disclosures=disclosures)
+    return published
+
+
+def _read_all(directory: Path, kind: str, disclosures: Path | None) -> tuple[Document, ...]:
     if not directory.is_dir():
         return ()
-    return tuple(read_document(path, kind) for path in sorted(directory.glob("*.json")))
+    found = (_read_publishable(path, kind, disclosures) for path in sorted(directory.glob("*.json")))
+    return tuple(document for document in found if document is not None)
 
 
 def read_raw_header(path: Path) -> Document:
@@ -92,10 +108,14 @@ def read_raw_header(path: Path) -> Document:
     return header
 
 
-def load_evidence(evidence_dir: Path) -> Evidence:
-    """Read and validate whatever the directory holds. A directory that does not exist is empty."""
-    documents = {
-        kind: read_document(evidence_dir / name, kind)
+def load_evidence(evidence_dir: Path, disclosures: Path | None = None) -> Evidence:
+    """Read and validate whatever the directory holds, without the details of pending violations.
+
+    With ``disclosures`` those details are taken out of the files as well (``_read_publishable``).
+    A directory that does not exist is empty.
+    """
+    read = {
+        kind: _read_publishable(evidence_dir / name, kind, disclosures)
         for kind, name in SINGLE_DOCUMENTS.items()
         if (evidence_dir / name).is_file()
     }
@@ -104,9 +124,9 @@ def load_evidence(evidence_dir: Path) -> Evidence:
     raw = tuple(read_raw_header(path) for path in sorted(raw_dir.glob(f"*{RAW_SUFFIX}"))) if raw_dir.is_dir() else ()
     return Evidence(
         root=evidence_dir,
-        documents=documents,
-        scenarios=_read_all(evidence_dir / SCENARIO_DIR, "scenario"),
-        playbacks=_read_all(evidence_dir / PLAYBACK_DIR, "playback"),
+        documents={kind: document for kind, document in read.items() if document is not None},
+        scenarios=_read_all(evidence_dir / SCENARIO_DIR, "scenario", disclosures),
+        playbacks=_read_all(evidence_dir / PLAYBACK_DIR, "playback", disclosures),
         raw_headers=raw,
         summary=read_document(summary_path, "summary") if summary_path.is_file() else None,
     )
@@ -140,12 +160,15 @@ def write_document(
     The one way a published document reaches a file (docs/adr/0110): a document that does
     not match the schema raises UsageError and nothing is written. The details of a violation
     whose report is pending are left out here, whatever the caller says about them
-    (docs/adr/0125), and their full record goes to ``disclosures`` when it is given. For a
+    (docs/adr/0125), and their full record goes to ``disclosures``; without that directory a
+    document with something to withhold raises UsageError and nothing is written. For a
     playback that is withheld as a whole no file is left at ``path``.
     """
     validate_document(document)
     published, withheld = withhold(document, public_findings())
-    if disclosures is not None:
+    if withheld:
+        if disclosures is None:
+            raise UsageError(f"{path}: holds a violation whose report is pending, and no directory for its record")
         keep_withheld(disclosures, withheld)
     if published is None:
         path.unlink(missing_ok=True)

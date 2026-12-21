@@ -13,6 +13,7 @@ from tidewater.core.units import MIB
 from tidewater.harness.publictext import public_text
 from tidewater.harness.run import RunResult
 from tidewater.report import SCHEMA_VERSION
+from tidewater.report.disclosure import FINDING_PENDING
 from tidewater.report.validate import validate_document
 
 
@@ -34,7 +35,6 @@ class CellStatus(StrEnum):
     NOT_RUN = "not_run"
 
 
-FINDING_PENDING = "pending report"
 DEFAULT_TARGET_FILE_SIZE_BYTES = 64 * MIB
 
 

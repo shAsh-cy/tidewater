@@ -8,6 +8,7 @@ from pathlib import Path
 from tidewater.cli.common import Subparsers
 from tidewater.core.outcome import EXIT_OK
 from tidewater.report.build import build_bundle
+from tidewater.report.restore import restore
 from tidewater.report.tables import refresh_docs
 from tidewater.store.clock import SystemClock
 
@@ -16,6 +17,14 @@ def register(subparsers: Subparsers) -> None:
     parser = subparsers.add_parser("report", help="build the evidence bundle from generated evidence files")
     parser.add_argument("-o", "--output", type=Path, default=Path("evidence"), help="evidence directory")
     parser.add_argument("--no-docs", action="store_true", help="do not refresh README.md and docs/")
+    parser.add_argument(
+        "--restore",
+        type=Path,
+        nargs="+",
+        default=(),
+        metavar="RECORD",
+        help="first put these saved records of a finding that is public now back into the evidence",
+    )
     parser.set_defaults(handler=run)
 
 
@@ -25,6 +34,8 @@ def doc_paths(root: Path) -> list[Path]:
 
 
 def run(args: argparse.Namespace) -> int:
+    for path in restore(args.output, args.restore):
+        print(f"restored {path}")
     result = build_bundle(args.output, SystemClock())
     print(f"wrote {result.summary_path} and {result.bundle_path}")
     for name in result.missing:

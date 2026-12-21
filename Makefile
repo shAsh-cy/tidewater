@@ -11,16 +11,23 @@ SOAK_STEPS ?= 20000
 
 # Every gate. `make <gate>` runs the recipe of `<gate>.run` through tools/run_gate.py, which
 # writes out/gates/<gate>.json. `make status` fills the gate table of docs/STATUS.md from
-# those stamps (docs/adr/0124).
+# those stamps (docs/adr/0124). The wrapper sets RUN_DIR, a directory of the run, and every tool
+# writes its counts there, so that gates can run side by side.
 GATES := lint typecheck test-py test-web dup check-fast date-shift harness-smoke mutants-quick engine-smoke \
          e2e evidence-budget check engine-required test-slow test-engine mutants-full engines soak bench \
          report screenshots linkcheck full
 # Not spelled $(MAKE) in the recipe: make would run such a line under `make -n` and stamp a dry run.
 SUBMAKE := $(MAKE)
+RUN_DIR ?= $(CURDIR)/out
+# What changes the plain gate: the variables of the command line, and these from the environment.
+SETTINGS := SEEDS MACHINE SOAK_SECONDS SOAK_STEPS
+OVERRIDES = $(strip $(MAKEOVERRIDES) \
+              $(foreach name,$(SETTINGS),$(if $(filter environment,$(origin $(name))),$(name)=$($(name)))))
 
 .PHONY: setup hooks types fmt status demo clean $(GATES) $(GATES:%=%.run)
 
 # The stamp of the last run goes first, so nothing that fails before the wrapper starts leaves it.
+$(GATES): export GATE_OVERRIDES = $(OVERRIDES)
 $(GATES):
 	@rm -f out/gates/$@.json
 	@$(UV) run python tools/run_gate.py $@ -- $(SUBMAKE) --no-print-directory $@.run
@@ -64,36 +71,36 @@ typecheck.run:
 
 # The total is gated by fail_under in pyproject.toml, each package by tools/check_coverage.py.
 test-py.run:
-	@mkdir -p out
-	$(UV) run pytest -m "not slow and not engine_tier" --cov --cov-report=term --cov-report=json:out/coverage-py.json \
-	  --junitxml=out/junit/test-py.xml
-	$(UV) run python tools/check_coverage.py out/coverage-py.json
+	COVERAGE_FILE="$(RUN_DIR)/.coverage" $(UV) run pytest -m "not slow and not engine_tier" --cov --cov-report=term \
+	  --cov-report=json:"$(RUN_DIR)/coverage-py.json" --junitxml="$(RUN_DIR)/junit/test-py.xml"
+	$(UV) run python tools/check_coverage.py "$(RUN_DIR)/coverage-py.json"
 
 test-web.run:
-	cd web && $(NPM) run test -- --reporter=default --reporter=json --outputFile.json=../out/vitest.json
+	cd web && $(NPM) run test -- --reporter=default --reporter=json --outputFile.json="$(RUN_DIR)/vitest.json" \
+	  --coverage.reportsDirectory="$(RUN_DIR)/web-coverage"
 
 dup.run:
-	cd web && npx jscpd --config ../.jscpd.json --reporters console,json --output ../out/jscpd ../src ./src ../tests ../bench ../tools
+	cd web && npx jscpd --config ../.jscpd.json --reporters console,json --output "$(RUN_DIR)/jscpd" ../src ./src ../tests ../bench ../tools
 
 check-fast.run: lint typecheck test-py test-web dup
 	@echo "check-fast: ok"
 
 harness-smoke.run:
-	$(UV) run tidewater check --engine tidewater --tier model --seeds $(SEEDS) --faults --summary out/harness-smoke.json
+	$(UV) run tidewater check --engine tidewater --tier model --seeds $(SEEDS) --faults --summary "$(RUN_DIR)/harness-smoke.json"
 
 # The tests the fast gate leaves out. test-engine needs the local stack (see engine-required).
 test-engine.run:
-	$(UV) run pytest -m engine_tier --no-cov --junitxml=out/junit/test-engine.xml
+	$(UV) run pytest -m engine_tier --no-cov --junitxml="$(RUN_DIR)/junit/test-engine.xml"
 
 test-slow.run:
-	$(UV) run pytest -m "slow and not engine_tier" --no-cov --junitxml=out/junit/test-slow.xml
+	$(UV) run pytest -m "slow and not engine_tier" --no-cov --junitxml="$(RUN_DIR)/junit/test-slow.xml"
 
 # engine-smoke exits 0 with a "skipped:" line when the stack binaries are missing. In `full`
 # that is a failed precondition, not a pass: the engine tier would publish not_run cells.
+# Elsewhere the wrapper stamps a gate whose <gate>.txt has such a line as skipped.
 engine-required.run:
-	@mkdir -p out
-	$(UV) run python tools/engine_smoke.py | tee out/engine-smoke.txt
-	@if grep -q '^skipped:' out/engine-smoke.txt; then \
+	$(UV) run python tools/engine_smoke.py | tee "$(RUN_DIR)/engine-required.txt"
+	@if grep -q '^skipped:' "$(RUN_DIR)/engine-required.txt"; then \
 	  echo "full: failed precondition: the engine smoke was skipped, so the engine tier cannot run"; exit 1; fi
 
 soak.run:
@@ -103,19 +110,19 @@ mutants-quick.run:
 	$(UV) run tidewater mutants --quick
 
 engine-smoke.run:
-	$(UV) run python tools/engine_smoke.py
+	$(UV) run python tools/engine_smoke.py | tee "$(RUN_DIR)/engine-smoke.txt"
 
 e2e.run:
 	cd web && $(NPM) run build
 	cd web && LD_LIBRARY_PATH="$(PW_SYSLIBS):$${LD_LIBRARY_PATH:-}" \
-	  PLAYWRIGHT_JSON_OUTPUT_FILE="$(CURDIR)/out/playwright.json" \
+	  PLAYWRIGHT_JSON_OUTPUT_FILE="$(RUN_DIR)/playwright.json" \
 	  $(NPM) run e2e -- --reporter=list,json --grep-invert @screenshots
 
 evidence-budget.run:
 	$(UV) run python tools/evidence_budget.py
 
 date-shift.run:
-	$(UV) run pytest -m date_shift --no-cov --junitxml=out/junit/date-shift.xml
+	$(UV) run pytest -m date_shift --no-cov --junitxml="$(RUN_DIR)/junit/date-shift.xml"
 
 check.run: check-fast date-shift harness-smoke mutants-quick engine-smoke e2e evidence-budget
 	@echo "check: ok"

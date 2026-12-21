@@ -53,7 +53,7 @@ from tidewater.harness.scenarios import (
 from tidewater.harness.timeline import Lane
 from tidewater.harness.world import WorldConfig
 from tidewater.meter.meter import RequestMeter
-from tidewater.report.disclosure import PENDING, disclosure, public_findings, withhold
+from tidewater.report.disclosure import PENDING, cell_violates, disclosure, public_findings, withhold
 from tidewater.report.documents import keep_withheld, write_document
 from tidewater.stack.config import BinariesMissingError, StackConfig, find_binaries
 from tidewater.stack.stack import Stack
@@ -248,7 +248,7 @@ class EngineCheckResult:
 
     def pending(self, cell: EngineCell) -> bool:
         """Whether the details of the violation in ``cell`` are withheld (docs/adr/0125)."""
-        if cell.status not in (documents.CellStatus.FINDING, documents.CellStatus.OBSERVED):
+        if not cell_violates(cell.document()):
             return False
         version = self.versions.get(cell.engine, VERSION_UNKNOWN)
         return disclosure((cell.engine, version, cell.scenario.name), public_findings()) == PENDING

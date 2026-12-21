@@ -117,6 +117,81 @@ def render_mutants(evidence: Evidence) -> str:
     return markdown_table(headers, rows)
 
 
+def render_matrix_exceptions(evidence: Evidence) -> str:
+    """Every cell that is not a pass, and how many cells of each engine are one."""
+    matrix = evidence.get("matrix")
+    if matrix is None:
+        return not_generated("matrix")
+    rows = [
+        [cell["scenario"], cell["engine"], cell["tier"], cell["status"], cell["reason"]]
+        for cell in matrix["cells"]
+        if cell["status"] != "pass"
+    ]
+    passes = []
+    for name in (engine["name"] for engine in matrix["engines"]):
+        statuses = [cell["status"] for cell in matrix["cells"] if cell["engine"] == name]
+        passes.append(f"{name} {statuses.count('pass')} of {len(statuses)}")
+    counts = f"Cells that pass: {', '.join(passes)}."
+    return f"{markdown_table(['Scenario', 'Engine', 'Tier', 'Status', 'Reason'], rows)}\n\n{counts}" if rows else counts
+
+
+def render_soak(evidence: Evidence) -> str:
+    soak = evidence.get("soak")
+    if soak is None:
+        return not_generated("soak")
+    return (
+        f"The published soak (`evidence/soak.json`): {number(soak['steps'])} steps on {number(soak['seeds'])} seeds in "
+        f"{number(soak['seconds'])} s, {number(soak['steps_per_second'])} steps per second, "
+        f"{number(soak['violations'])} violations."
+    )
+
+
+def render_mutant_counts(evidence: Evidence) -> str:
+    mutants = evidence.get("mutants")
+    if mutants is None:
+        return not_generated("mutants")
+    ran = [mutant for mutant in mutants["mutants"] if mutant["status"] == "ran"]
+    others = [mutant["id"] for mutant in mutants["mutants"] if mutant["status"] != "ran"]
+    detected = [mutant for mutant in ran if mutant["detected"]]
+    parts = [
+        f"{len(ran) + len(others)} are defined and {len(ran)} ran"
+        + (f" (not {', '.join(others)})." if others else "."),
+        f"Of these, {len(detected)} were detected in at least one search by an invariant they were expected to "
+        f"violate, and {len(ran) - len(detected)} in none.",
+    ]
+    if detected:
+        least = min(detected, key=lambda mutant: mutant["detected"] / mutant["searches"])
+        parts.append(f"The lowest rate above zero is {least['detected']} of {least['searches']}.")
+    if control := mutants.get("control"):
+        parts.append(
+            f"The unmodified engine violated an invariant in {control['violations']} of {control['searches']} "
+            "control searches."
+        )
+    return " ".join(parts)
+
+
+def render_control_work(evidence: Evidence) -> str:
+    """How often each maintenance operation had work in the control searches of the mutant run."""
+    mutants = evidence.get("mutants")
+    if mutants is None:
+        return not_generated("mutants")
+    work = mutants.get("control", {}).get("work")
+    if not work:
+        return "The mutant run counted no control work."
+    control = mutants["control"]
+    least = min(work, key=lambda one: one["with_work"])
+    table = markdown_table(
+        ["Operation", "Finished runs", "With work"],
+        [[one["op"], number(one["runs"]), number(one["with_work"])] for one in work],
+    )
+    return (
+        f"Measured in the {control['searches']} control searches of the published run "
+        f"({mutants['budget_steps']} steps each):\n\n{table}\n\n"
+        f"The operation that had work least often is `{least['op']}`: {least['with_work']} runs in "
+        f"{control['searches']} searches."
+    )
+
+
 def render_summary(evidence: Evidence) -> str:
     """The summary metrics as ``summary.json`` holds them; run the bundle builder first."""
     if evidence.summary is None:
@@ -400,7 +475,11 @@ Renderer = Callable[[Evidence], str]
 RENDERERS: Mapping[str, Renderer] = {
     "summary": render_summary,
     "matrix": render_matrix,
+    "matrix-exceptions": render_matrix_exceptions,
+    "soak": render_soak,
     "mutants": render_mutants,
+    "mutant-counts": render_mutant_counts,
+    "control-work": render_control_work,
     "benchmarks": render_benchmarks,
     "benchmark-missed-targets": render_missed_targets,
     "benchmark-stages": render_stages,

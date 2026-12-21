@@ -12,7 +12,12 @@ from tracked import tracked_texts
 
 BANNED_WORDS = ("blazing", "seamless", "revolutionary", "powerful", "robust", "cutting-edge")
 CREDIT = re.compile(r"co-authored-by|generated with|\bclaude\b|\banthropic\b|\bchatgpt\b|\bcopilot\b", re.IGNORECASE)
-HOME = re.compile(r"/home/[\w.-]+/|/mnt/[a-z]/Users/", re.IGNORECASE)
+HOME = re.compile(
+    r"(?<![\w.~}-])(?<!:/)/home\\?/[\w.-]*\w"  # not /srv/home/x, https://host/home/page or s3://home/x
+    r"|(?:/mnt/[a-z]|\b[a-z]:)[\\/]+Users[\\/]+[\w.-]*\w",
+    re.IGNORECASE,
+)
+"""A home directory, with or without a path below it, also as JSON escapes it."""
 EMOJI = re.compile("[\U0001f300-\U0001faff☀-➿⭐⬆⬇]")
 TEXT_SUFFIXES = {
     ".py",
