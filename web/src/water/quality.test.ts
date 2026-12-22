@@ -45,8 +45,8 @@ describe("quality control", () => {
     expect(quality.cell).toBe(2);
   });
 
-  it("keeps cells at exactly 21 ms", () => {
-    const quality = new QualityControl();
-    expect(feed(quality, 21, 45)).toBe(0);
+  it("keeps cells at exactly 21 ms and not above", () => {
+    expect(feed(new QualityControl(), 21, 45)).toBe(0);
+    expect(feed(new QualityControl(), 21.5, 45)).toBe(1);
   });
 });

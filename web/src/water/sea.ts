@@ -51,19 +51,17 @@ export class SeaPass {
   readonly #gl: WebGL2RenderingContext;
   readonly #program: Program;
   readonly #mesh: WebGLVertexArrayObject;
-  readonly #buffers: readonly WebGLBuffer[];
 
   constructor(gl: WebGL2RenderingContext, program: Program) {
     this.#gl = gl;
     this.#program = program;
     this.#mesh = gl.createVertexArray();
-    this.#buffers = [gl.createBuffer(), gl.createBuffer()];
     gl.bindVertexArray(this.#mesh);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffers[0] ?? null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, gridPoints(), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.#buffers[1] ?? null);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, gridTriangles(), gl.STATIC_DRAW);
   }
 
@@ -72,10 +70,5 @@ export class SeaPass {
     this.#program.bind();
     gl.bindVertexArray(this.#mesh);
     gl.drawElements(gl.TRIANGLES, COLUMNS * ROWS * 6, gl.UNSIGNED_SHORT, 0);
-  }
-
-  dispose(): void {
-    this.#gl.deleteVertexArray(this.#mesh);
-    for (const buffer of this.#buffers) this.#gl.deleteBuffer(buffer);
   }
 }

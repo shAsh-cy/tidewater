@@ -40,13 +40,11 @@ for (const [name, glsl] of Object.entries(ROWS)) {
 
 export class FrameBlock {
   readonly #gl: WebGL2RenderingContext;
-  readonly #buffer: WebGLBuffer;
   readonly #data = new Float32Array(length);
 
   constructor(gl: WebGL2RenderingContext) {
     this.#gl = gl;
-    this.#buffer = gl.createBuffer();
-    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.#buffer);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, gl.createBuffer());
     gl.bufferData(gl.UNIFORM_BUFFER, this.#data.byteLength, gl.DYNAMIC_DRAW);
   }
 
@@ -56,9 +54,5 @@ export class FrameBlock {
 
   upload(): void {
     this.#gl.bufferSubData(this.#gl.UNIFORM_BUFFER, 0, this.#data);
-  }
-
-  dispose(): void {
-    this.#gl.deleteBuffer(this.#buffer);
   }
 }

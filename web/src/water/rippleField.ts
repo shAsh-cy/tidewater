@@ -12,14 +12,14 @@ import type { Drop } from "./timeline";
 export const FIELD: Shaders = [
   COVER_VS,
   `precision highp float; precision highp sampler2D;
-uniform sampler2D uField; uniform vec4 uDrop; uniform vec2 uSize; uniform float uKeep; out vec4 o;
+uniform sampler2D uField; uniform vec4 uDrop; uniform vec3 uShape; out vec4 o;
 void main(){ ivec2 p=ivec2(gl_FragCoord.xy),m=textureSize(uField,0)-1;
 #define H(x,y) texelFetch(uField,clamp(p+ivec2(x,y),ivec2(0),m),0).r
  vec2 c=texelFetch(uField,p,0).rg,size=vec2(m+1); float e=H(1,0),w=H(-1,0),n=H(0,1),s=H(0,-1);
  float h=2.*c.r-c.g+.42*((e+w+n+s)*.6667+(H(1,1)+H(-1,1)+H(1,-1)+H(-1,-1))*.1667-3.3333*c.r);
- vec2 uv=gl_FragCoord.xy/size,q=(uv-uDrop.xy)*uSize,b=min(uv,1.-uv); float r=dot(q,q)/(uDrop.z*uDrop.z);
+ vec2 uv=gl_FragCoord.xy/size,q=(uv-uDrop.xy)*uShape.xy,b=min(uv,1.-uv); float r=dot(q,q)/(uDrop.z*uDrop.z);
  h+=uDrop.w*(1.-r)*exp(-r);
- o=vec4(clamp(h*uKeep*mix(.86,1.,smoothstep(0.,.08,min(b.x,b.y))),-1.5,1.5),c.r,vec2(e-w,n-s)*size/uSize*.5); }`,
+ o=vec4(clamp(h*uShape.z*mix(.86,1.,smoothstep(0.,.08,min(b.x,b.y))),-1.5,1.5),c.r,vec2(e-w,n-s)*size/uShape.xy*.5); }`,
 ];
 
 const NO_DROP: Drop = [0, 0, 1, 0];
@@ -40,8 +40,7 @@ export class RippleField {
   readonly #program: Program;
   readonly #shape: FieldShape;
   readonly #uDrop: WebGLUniformLocation | null;
-  readonly #uSize: WebGLUniformLocation | null;
-  readonly #uKeep: WebGLUniformLocation | null;
+  readonly #uShape: WebGLUniformLocation | null;
   /** Steps until the last drop has faded. A calm field costs nothing. */
   readonly #fade: number;
   #left = 0;
@@ -53,8 +52,7 @@ export class RippleField {
     this.#program = program;
     this.#shape = shape;
     this.#uDrop = program.at("uDrop");
-    this.#uSize = program.at("uSize");
-    this.#uKeep = program.at("uKeep");
+    this.#uShape = program.at("uShape");
     // A step keeps this share of the height, but a wave swings between two steps: its height falls
     // only by the square root of it.
     this.#fade = Math.ceil((2 * Math.log(FLAT)) / Math.log(shape.keep));
@@ -82,8 +80,7 @@ export class RippleField {
     gl.activeTexture(gl.TEXTURE0 + UNIT.field);
     gl.bindTexture(gl.TEXTURE_2D, this.#front.texture);
     gl.uniform4fv(this.#uDrop, drop ?? NO_DROP);
-    gl.uniform2fv(this.#uSize, this.#shape.size);
-    gl.uniform1f(this.#uKeep, this.#shape.keep);
+    gl.uniform3f(this.#uShape, ...this.#shape.size, this.#shape.keep);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     [this.#front, this.#back] = [this.#back, this.#front];
   }

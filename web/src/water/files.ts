@@ -35,6 +35,9 @@ type Size = readonly [number, number, number];
 
 const MERGED_SHAPE: Size = [2.5, 1, 1.3];
 
+/** Side of the largest small file, as a part of the way to the next one. */
+const CROWD = 0.67;
+
 /** A repeatable number from 0 to 1. */
 function random(n: number): number {
   return Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
@@ -51,14 +54,8 @@ function sized(shape: Size, wanted: number): Size {
   return [w * scale, h * scale, d * scale];
 }
 
-/** Offset of item i of n that stand evenly from -reach to reach. */
-function even(i: number, n: number, reach: number): number {
-  return n > 1 ? ((2 * i) / (n - 1) - 1) * reach : 0;
-}
-
-function berth(index: number, count: number, aspect: number): Berth {
+function berth(index: number, count: number, share: number, aspect: number): Berth {
   const at = count > 1 ? index / (count - 1) : 0.5;
-  const share = 2 / Math.max(2, count);
   const half = (z: number) => (z * aspect) / LENS;
   // Partitions stand next to each other, and none is wider than its way to the next.
   const room = (most: number, reach: number) => Math.min(most * share, reach / Math.max(1, count - 1));
@@ -68,19 +65,18 @@ function berth(index: number, count: number, aspect: number): Berth {
   return { x: half(z) * mix(-0.47, 0.5, at), z, width: room(half(10) * 0.66, half(9.8) * 0.97), depth: 3.8 };
 }
 
-/** The shape of a loose grid for n things: columns and rows. */
-function grid(n: number, columnsPerRow: number): Point {
+/** The size of the cells of a berth, one for each of n files, about so many columns to a row. */
+function cell({ width, depth }: Berth, n: number, columnsPerRow: number): Point {
   const columns = Math.min(n, Math.ceil(Math.sqrt(n * columnsPerRow)));
-  return [columns, Math.ceil(n / columns)];
+  return [width / columns, depth / Math.ceil(n / columns)];
 }
 
-/** The place of small file i of n: about five columns to three rows. */
-function smallPlace(home: Berth, i: number, n: number, key: number): Point {
-  const [columns, rows] = grid(n, 5 / 3);
+/** The middle of cell i of a berth. Of three rows, the first leans left and the last leans right. */
+function spot(home: Berth, [width, depth]: Point, i: number, lean: number): Point {
+  const columns = Math.round(home.width / width);
   const row = Math.floor(i / columns);
-  const across = even(i % columns, columns, 0.4) + (random(key + 70) - 0.5) * 0.09 + even(row, rows, 0.035);
-  const along = even(row, rows, 1 / 3) + (random(key + 40) - 0.5) * 0.12;
-  return [home.x + across * home.width, home.z + along * home.depth];
+  const across = (i % columns) + 0.5 + ((row % 3) - 1) * lean;
+  return [home.x - home.width / 2 + across * width, home.z - home.depth / 2 + (row + 0.5) * depth];
 }
 
 function sum(values: readonly number[]): number {
@@ -91,41 +87,62 @@ function volume([w, h, d]: Size): number {
   return w * h * d;
 }
 
-export function layoutFiles(groups: readonly FileGroup[], aspect: number): FileLayout {
-  const places = groups.map(({ small, merged }, g) => {
-    const home = berth(g, groups.length, aspect);
-    const [w, , d] = MERGED_SHAPE;
-    const [columns, rows] = grid(merged.length, ((home.width / home.depth) * d) / w);
-    const width = home.width / columns;
-    const depth = home.depth / rows;
-    // The height that leaves a gap to the next merged file, also when they are turned.
-    return { small, merged, home, columns, width, depth, height: 0.9 * Math.min(width / w, depth / d) };
-  });
-  // The fullest partition takes the room of fifteen boxes of this side, or less if its merged files
-  // would touch.
-  const most = 15 * (aspect < 1 ? 0.42 : 0.64) ** 3;
-  const perByte = Math.min(
-    ...places.flatMap(({ small, merged, height }) => [
-      most / Math.max(1, sum(small), sum(merged)),
-      ...merged.map((bytes) => (volume(MERGED_SHAPE) * height ** 3) / bytes),
-    ]),
+/** A partition with its berth, and the cells of its small and of its merged files. */
+interface Place extends FileGroup {
+  readonly home: Berth;
+  readonly loose: Point;
+  readonly solid: Point;
+}
+
+/**
+ * The volume of a byte, the same for all files. The fullest partition takes the room of fifteen boxes
+ * of a given side, or less if its merged files would touch or its small ones stand inside each other.
+ */
+function volumePerByte(places: readonly Place[], side: number): number {
+  return Math.min(
+    ...places.flatMap(({ small, merged, loose, solid }) => {
+      const crowded = CROWD * Math.min(...loose);
+      const height = 0.9 * Math.min(solid[0] / MERGED_SHAPE[0], solid[1] / MERGED_SHAPE[2]);
+      return [
+        (15 * side ** 3) / Math.max(1, sum(small), sum(merged)),
+        ...small.map((bytes) => crowded ** 3 / bytes),
+        ...merged.map((bytes) => (volume(MERGED_SHAPE) * height ** 3) / bytes),
+      ];
+    }),
   );
-  let key = 0;
-  const boxes = places.flatMap(({ small, merged, home, columns, width, depth }, g) => {
-    const loose = small.map((bytes, i): Box => {
-      key += 1;
-      const [x, z] = smallPlace(home, i, small.length, key);
-      const shape: Size = [mixShape(key * 3), mixShape(key * 3 + 1), mixShape(key * 3 + 2)];
-      return { x, z, merged: false, seed: random(key + 9), size: sized(shape, bytes * perByte) };
-    });
-    const seed = mix(0.2, 0.82, g / Math.max(1, groups.length - 1));
-    const solid = merged.map((bytes, i): Box => {
-      const x = home.x + ((i % columns) + 0.5) * width - home.width / 2;
-      const z = home.z + (Math.floor(i / columns) + 0.5) * depth - home.depth / 2;
-      return { x, z, merged: true, seed, size: sized(MERGED_SHAPE, bytes * perByte) };
-    });
-    return [...loose, ...solid];
+}
+
+export function layoutFiles(groups: readonly FileGroup[], aspect: number): FileLayout {
+  // With more than two partitions, each berth is this part as wide, or on a tall screen as deep.
+  const share = 2 / Math.max(2, groups.length);
+  const tall = aspect < 1;
+  const places = groups.map(({ small, merged }, g): Place => {
+    const home = berth(g, groups.length, share, aspect);
+    const loose = cell(home, small.length, (5 / 3) * (tall ? 1 / share : share));
+    const solid = cell(home, merged.length, ((home.width / home.depth) * MERGED_SHAPE[2]) / MERGED_SHAPE[0]);
+    return { small, merged, home, loose, solid };
   });
+  const perByte = volumePerByte(places, tall ? 0.42 : 0.64);
+  let key = 0;
+  const boxes = places.flatMap(({ small, merged, home, loose, solid }, g) => [
+    ...small.map((bytes, i): Box => {
+      key += 1;
+      const [x, z] = spot(home, loose, i, 0.175);
+      const shape: Size = [mixShape(key * 3), mixShape(key * 3 + 1), mixShape(key * 3 + 2)];
+      return {
+        x: x + (random(key + 70) - 0.5) * 0.45 * share * loose[0],
+        z: z + (random(key + 40) - 0.5) * 0.36 * share * loose[1],
+        merged: false,
+        seed: random(key + 9),
+        size: sized(shape, bytes * perByte),
+      };
+    }),
+    ...merged.map((bytes, i): Box => {
+      const [x, z] = spot(home, solid, i, 0);
+      const seed = mix(0.2, 0.82, g / Math.max(1, groups.length - 1));
+      return { x, z, merged: true, seed, size: sized(MERGED_SHAPE, bytes * perByte) };
+    }),
+  ]);
   return { boxes, berths: places.map(({ home }) => home) };
 }
 

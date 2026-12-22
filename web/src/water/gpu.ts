@@ -8,7 +8,6 @@ const SAMPLERS = { uField: UNIT.field, uHeadline: UNIT.headline, uGlass: UNIT.gl
 export type Shaders = readonly [string, string];
 
 export interface Program {
-  readonly id: WebGLProgram;
   /** Makes this the program that draws. */
   readonly bind: () => void;
   /** The location of a uniform outside the shared block. */
@@ -36,7 +35,7 @@ function finish(gl: WebGL2RenderingContext, id: WebGLProgram, shaders: readonly 
   for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(id, name), unit);
   const block = gl.getUniformBlockIndex(id, "Frame");
   if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(id, block, 0);
-  return { id, bind, at: (name) => gl.getUniformLocation(id, name) };
+  return { bind, at: (name) => gl.getUniformLocation(id, name) };
 }
 
 /** Starts every compilation before it reads any result, so that a driver can work in parallel. */

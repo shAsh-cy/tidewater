@@ -56,7 +56,7 @@ WORK: Mapping[str, tuple[str, ...] | str] = {
     "harness-smoke": ("harness-smoke runs",),
     "mutants-quick": ("mutants-quick searches",),
     "engine-smoke": ("engine-smoke rows",),
-    "e2e": ("e2e passed",),
+    "e2e": ("e2e passed", "water passed"),
     "evidence-budget": ("evidence-budget files",),
     "check": PARTS,
     "engine-required": ("engine-required rows",),

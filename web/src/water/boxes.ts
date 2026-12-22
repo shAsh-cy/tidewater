@@ -5,7 +5,8 @@ import type { Program, Shaders } from "./gpu";
 import { LENS } from "./stage";
 
 // A box starts each movement from where the one before had brought it: a merged file sinks from as far
-// as it had come up, and a small file bursts from as far as it had fallen.
+// as it had come up, and a small file bursts from as far as it had fallen. Faces of a few cells have
+// no outline, which would be all there is to see of them.
 
 /** Numbers per box: x, z, merged, seed, width, height, depth. */
 const STRIDE = 7;
@@ -36,7 +37,7 @@ void main(){ float th=bayer(gl_FragCoord.xy); bool flip=uFlip>.5; if(th<vGone*(f
  float lit=vFace==1.?.95:big?(vFace==0.?.04+vUv.y*.3:0.):vFace==0.?.42+vUv.y*.3:.12+vUv.y*.2;
  c=th<lit?(big?uDeep[0]:uWarm[0]):(big?uDeep[1]:uWarm[1]); if(vFace>1.&&th>.62+vUv.y*.3) c=ink;
  float n=big?9.:3.; if(vFace!=1.&&fract(vUv.x*n)*vCells.x/n<1.&&e.x>1.5&&vCells.x/n>3.5) c=mix(c,ink,.55);
- if(min(e.x,e.y)<.95) c=ink; o=flip?mix(c,uRamp[5],.35):c; }`,
+ if(min(e.x,e.y)<.95&&min(vCells.x,vCells.y)>5.) c=ink; o=flip?mix(c,uRamp[5],.35):c; }`,
 ];
 
 export class BoxPass {
@@ -85,11 +86,6 @@ export class BoxPass {
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(true);
     this.#drawSide(0);
-  }
-
-  dispose(): void {
-    this.#gl.deleteVertexArray(this.#shape);
-    this.#gl.deleteBuffer(this.#data);
   }
 
   #drawSide(flip: number): void {

@@ -36,6 +36,7 @@ export class FakeGl {
     return {
       loseContext: () => {
         this.released = true;
+        this.alive = 0;
       },
     };
   }

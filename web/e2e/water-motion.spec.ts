@@ -1,5 +1,6 @@
 // Movement over time in a real browser: ripples, frame times, lost contexts and reduced motion.
 import { expect, test, type Page } from "@playwright/test";
+import { WATER } from "../src/water/ramps";
 import {
   countColors,
   difference,
@@ -166,6 +167,25 @@ test("no frame is asked for when the hero ends exactly at the top of the screen"
   await expect.poll(() => pending(page)).toBe(0);
 });
 
+test("a footer that only touches the bottom of the screen leaves the sea as it is", async ({ page }) => {
+  await open(page);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        document.querySelector("section")?.style.setProperty("display", "none");
+        document.querySelector<HTMLElement>(".hero")?.style.setProperty("min-height", "0");
+        const footer = document.querySelector("footer");
+        const last = new IntersectionObserver(() => {
+          last.disconnect();
+          resolve();
+        });
+        if (footer) last.observe(footer);
+      }),
+  );
+  expect((await page.locator("footer").boundingBox())?.y).toBe(600);
+  await expect(page.locator(".water")).toHaveAttribute("data-view", "sea");
+});
+
 test("no frame is asked for while the page says that something covers the whole canvas", async ({ page }) => {
   await open(page);
   await step(page, 2);
@@ -234,6 +254,7 @@ test("a split right after a burst shows no merged file that had not come up yet"
 });
 
 for (const [where, frames] of [
+  ["half way", 163],
   ["at two thirds of the way", 260],
   ["when its field is cleared", 331],
 ] as const) {
@@ -242,7 +263,7 @@ for (const [where, frames] of [
     context,
   }) => {
     // Frames of 40 ms are 2.4 steps each. The field of the sea is cleared 800 steps after its last
-    // drop: look ten steps apart, once around step 630 and once around the clearing.
+    // drop: look some steps apart, around steps 400 and 630 and around the clearing.
     const run = async (target: Page, splashes: number) => {
       await open(target);
       await step(target, 1);
@@ -264,3 +285,99 @@ for (const [where, frames] of [
     expect(before - after).toBeLessThan(before * 0.75 + 100);
   });
 }
+
+for (const presses of [
+  ["split", "burst"],
+  ["burst", "split"],
+  ["burst", "split", "burst"],
+] as const) {
+  test(`before the first frame the same as just after it: ${presses.join(", ")}`, async ({
+    page,
+    context,
+  }) => {
+    const run = async (target: Page, framesBefore: number) => {
+      await target.setViewportSize({ width: 390, height: 640 });
+      await open(target);
+      await target.evaluate(
+        ([count, calls]) => {
+          const { water, step: go } = window as unknown as TestWindow;
+          go(count);
+          for (const call of calls) water[call]();
+          go(25 - count);
+        },
+        [framesBefore, presses] as const,
+      );
+      return (await rawPixels(target)).data;
+    };
+    const before = await run(page, 0);
+    expect(difference(before, await run(await context.newPage(), 1))).toBe(0);
+    expect(countColors(before, WATER.light.ramp)).toBeGreaterThan(before.length / 4 / 2);
+  });
+}
+
+test("every frame shows the headline exactly once, whatever changes", async ({ page }) => {
+  await page.setViewportSize({ width: 1040, height: 700 });
+  await open(page);
+  await page.evaluate(() => {
+    document.querySelector("section")?.style.setProperty("display", "none");
+    document.querySelector<HTMLElement>(".hero")?.style.setProperty("height", "640px");
+  });
+  /** Whether the page and the canvas show the letters, after observers and one frame have run. */
+  const shown = async () => {
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const last = new IntersectionObserver(() => {
+            last.disconnect();
+            resolve();
+          });
+          last.observe(document.body);
+        }),
+    );
+    if (await page.locator("canvas").isHidden()) return ["text"];
+    const { data } = await rawPixels(page);
+    const letters = countColors(data, [WATER.light.ink, WATER.dark.ink]) > 1000;
+    const color = await page.getByRole("heading", { level: 1 }).evaluate((h1) => getComputedStyle(h1).color);
+    return [...(color === "rgba(0, 0, 0, 0)" ? [] : ["text"]), ...(letters ? ["canvas"] : [])];
+  };
+  const call = (change: (water: TestWindow["water"]) => void) =>
+    page.evaluate(`(${change.toString()})(window.water)`);
+  const footer = (display: string) =>
+    page.locator("footer").evaluate((element, value) => {
+      element.style.display = value;
+    }, display);
+  const context = await page.evaluateHandle(() =>
+    document.querySelector("canvas")?.getContext("webgl2")?.getExtension("WEBGL_lose_context"),
+  );
+
+  // The footer is in the lowest 60 px, so the canvas draws the deep water.
+  expect(await shown()).toEqual(["text"]);
+  await footer("none");
+  expect(await shown()).toEqual(["canvas"]);
+  await call((water) => {
+    water.setTheme("dark");
+  });
+  expect(await shown()).toEqual(["canvas"]);
+  await call((water) => {
+    water.setReducedMotion(true);
+  });
+  expect(await shown()).toEqual(["canvas"]);
+  await footer("");
+  expect(await shown()).toEqual(["text"]);
+  await footer("none");
+  expect(await shown()).toEqual(["canvas"]);
+  await call((water) => {
+    water.setReducedMotion(false);
+    water.setCovered(true);
+    water.setCovered(false);
+  });
+  expect(await shown()).toEqual(["canvas"]);
+  await page.setViewportSize({ width: 900, height: 640 });
+  expect(await shown()).toEqual(["canvas"]);
+  await context.evaluate((extension) => extension?.loseContext());
+  await expect(page.locator("html")).toHaveAttribute("data-mode", "unavailable");
+  expect(await shown()).toEqual(["text"]);
+  await context.evaluate((extension) => extension?.restoreContext());
+  await expect(page.locator("html")).toHaveAttribute("data-mode", "running");
+  expect(await shown()).toEqual(["canvas"]);
+});

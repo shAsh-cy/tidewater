@@ -161,15 +161,6 @@ export class Scene {
     this.#glass?.clear();
   }
 
-  dispose(): void {
-    const gl = this.#gl;
-    for (const { id } of Object.values(this.#programs)) gl.deleteProgram(id);
-    for (const part of [this.#block, this.#sea, this.#boxes, this.#ripples, this.#glass]) part?.dispose();
-    if (this.#target) deleteTarget(gl, this.#target);
-    gl.deleteTexture(this.#image);
-    gl.deleteVertexArray(this.#empty);
-  }
-
   #resize(columns: number, rows: number, aspect: number): void {
     const old = this.#target;
     if (old?.width === columns && old.height === rows) return;

@@ -239,6 +239,66 @@ describe("a covered canvas", () => {
   });
 });
 
+describe("a covered canvas and everything else that pauses", () => {
+  it("runs only when it is uncovered, the tab is shown and the hero is on the screen", () => {
+    const { hero } = open();
+    frames(2);
+    const wanted = { covered: false, hidden: false, away: false };
+    const set = {
+      covered: (value: boolean) => {
+        water.setCovered(value);
+      },
+      hidden: (value: boolean) => {
+        browser.hide(value);
+      },
+      away: (value: boolean) => {
+        browser.see(hero, !value);
+      },
+    };
+    // A walk through all eight states, more than once and in both directions.
+    const walk = ["covered", "hidden", "covered", "away", "covered", "hidden", "covered", "away"] as const;
+    for (const name of [...walk, ...walk.toReversed(), ...walk]) {
+      wanted[name] = !wanted[name];
+      set[name](wanted[name]);
+      window.dispatchEvent(new Event("scroll"));
+      const paused = Object.values(wanted).some(Boolean);
+      expect(browser.pending()).toBe(paused ? 0 : 1);
+      frames(1);
+      expect(browser.pending()).toBe(paused ? 0 : 1);
+    }
+  });
+
+  it("survives a lost context and a new theme, and draws after that", () => {
+    const { canvas, headline, host } = open();
+    frames(2);
+    water.setCovered(true);
+    canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
+    expect(mode()).toBe("unavailable");
+    expect(headline.dataset.drawn).toBeUndefined();
+    water.setTheme("dark");
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+    expect(mode()).toBe("running");
+    expect(browser.pending()).toBe(0);
+    expect(host.style.getPropertyValue("--water-ink")).toBe("#eaf7ff");
+    water.setCovered(false);
+    frames(1);
+    expect(headline.dataset.drawn).toBe("");
+    expect(browser.pending()).toBe(1);
+  });
+
+  it("does not count the time under the cover as slow frames", () => {
+    open();
+    frames(2);
+    for (let i = 0; i < 200; i += 1) {
+      water.setCovered(true);
+      browser.frame(60_000);
+      water.setCovered(false);
+      frames(1);
+    }
+    expect(mode()).toBe("running");
+  });
+});
+
 describe("the text of the headline", () => {
   it("is shown by the page in every frame in which the canvas does not draw it", () => {
     const { footer, headline } = open();

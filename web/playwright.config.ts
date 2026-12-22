@@ -15,9 +15,10 @@ export default defineConfig({
   use: { baseURL: origin, viewport: { width: 1366, height: 768 } },
   // The budget measurements run first and one at a time, so this suite's own browsers do not
   // compete with the timing it measures.
+  // The water specs run on their own page: src/water/testing/playwright.config.ts.
   projects: [
     { name: "budgets", testMatch: /budgets\.spec\.ts/, fullyParallel: false },
-    { name: "pages", testIgnore: /budgets\.spec\.ts/, dependencies: ["budgets"] },
+    { name: "pages", testIgnore: [/budgets\.spec\.ts/, "water*.spec.ts"], dependencies: ["budgets"] },
   ],
   webServer: {
     command: `npx vite preview --port ${port} --strictPort --host 127.0.0.1`,

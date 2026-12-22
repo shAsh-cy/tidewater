@@ -122,6 +122,9 @@ e2e.run:
 	cd web && LD_LIBRARY_PATH="$(PW_SYSLIBS):$${LD_LIBRARY_PATH:-}" \
 	  PLAYWRIGHT_JSON_OUTPUT_FILE="$(RUN_DIR)/playwright/e2e.json" \
 	  $(NPM) run e2e -- --reporter=list,json --grep-invert @screenshots
+	cd web && LD_LIBRARY_PATH="$(PW_SYSLIBS):$${LD_LIBRARY_PATH:-}" \
+	  PLAYWRIGHT_JSON_OUTPUT_FILE="$(RUN_DIR)/playwright/water.json" \
+	  npx playwright test -c src/water/testing/playwright.config.ts --reporter=list,json
 
 evidence-budget.run:
 	$(UV) run python tools/evidence_budget.py --summary "$(RUN_DIR)/counts/evidence-budget.json"

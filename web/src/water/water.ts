@@ -158,10 +158,8 @@ export class Water {
     this.#ratio?.removeEventListener("change", this.#watchRatio);
     this.#page.dispose();
     this.#resizes.disconnect();
-    if (this.#scene) {
-      this.#scene.dispose();
-      this.#canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
-    }
+    // Gives back all buffers, textures and programs at once. Asking for a context could make a new one.
+    if (this.#scene) this.#canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
     this.#canvas.remove();
     this.#lose();
   }

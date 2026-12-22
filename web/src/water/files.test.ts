@@ -5,6 +5,44 @@ import { createStage, EYE, screenAt } from "./stage";
 const volume = ({ size: [w, h, d] }: Box) => w * h * d;
 const total = (boxes: readonly Box[]) => boxes.reduce((sum, box) => sum + volume(box), 0);
 
+/** The four corners of a box seen from above, turned as the shader turns it. */
+function corners({ x, z, seed, merged, size: [w, , d] }: Box): [number, number][] {
+  const angle = (seed - 0.5) * (merged ? 0.34 : 1.5);
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  return [
+    [w / 2, d / 2],
+    [w / 2, -d / 2],
+    [-w / 2, -d / 2],
+    [-w / 2, d / 2],
+  ].map(([a = 0, b = 0]) => [x + c * a - s * b, z + s * a + c * b]);
+}
+
+/** How far two boxes reach into each other, by the axis that parts them best. 0 when they do not. */
+function overlap(a: Box, b: Box): number {
+  const [first, second] = [corners(a), corners(b)];
+  const axes = [a, b].flatMap(({ seed, merged }) => {
+    const angle = (seed - 0.5) * (merged ? 0.34 : 1.5);
+    return [
+      [Math.cos(angle), Math.sin(angle)],
+      [-Math.sin(angle), Math.cos(angle)],
+    ];
+  });
+  const common = axes.map(([ax = 0, az = 0]) => {
+    const along = (points: [number, number][]) => points.map(([x, z]) => x * ax + z * az);
+    const [p, q] = [along(first), along(second)];
+    return Math.min(Math.max(...p), Math.max(...q)) - Math.max(Math.min(...p), Math.min(...q));
+  });
+  return Math.max(0, Math.min(...common));
+}
+
+/** The deepest overlap of any two boxes, as a share of the narrower one. */
+function deepest(boxes: readonly Box[]): number {
+  return Math.max(
+    0,
+    ...boxes.flatMap((a, i) => boxes.slice(i + 1).map((b) => overlap(a, b) / Math.min(a.size[0], b.size[0]))),
+  );
+}
+
 const uneven: FileGroup[] = [
   { small: [100, 250, 4000, 1], merged: [4351] },
   { small: [900, 900], merged: [600, 1200] },
@@ -117,5 +155,59 @@ describe("the boxes of the files", () => {
     const across = boxes.map((box) => screenAt(stage, camera, [box.x, box.z])[0] / stage.aspect);
     expect(Math.min(...across)).toBeGreaterThan(0);
     expect(Math.max(...across)).toBeLessThan(1);
+  });
+
+  it.each([
+    ["phone", 390, 844],
+    ["tablet", 820, 1180],
+    ["laptop", 1366, 768],
+    ["wide", 2560, 1080],
+  ])("fit the screen for 1 to 6 partitions of 1 to 300 files: %s", (_, width, height) => {
+    const stage = createStage(width, height, null);
+    for (const partitions of [1, 2, 3, 4, 5, 6]) {
+      for (const files of [1, 2, 15, 100, 300]) {
+        for (const parts of [1, 3, 10]) {
+          const group = {
+            small: Array.from({ length: files }, (_, i) => 10 + (i % 5)),
+            merged: Array<number>(parts).fill(files),
+          };
+          const { boxes } = layoutFiles(Array<FileGroup>(partitions).fill(group), stage.aspect);
+          const bytes = Array.from({ length: partitions }, () => [...group.small, ...group.merged]).flat();
+          const shares = boxes.map((box, i) => volume(box) / (bytes[i] ?? 0));
+          expect(Math.max(...shares) / Math.min(...shares)).toBeCloseTo(1, 9);
+          const edges = boxes
+            .flatMap(corners)
+            .map(([x, z]) => screenAt(stage, { x: 0, y: EYE, horizon: stage.horizon }, [x, z])[0]);
+          expect(Math.min(...edges)).toBeGreaterThan(0);
+          expect(Math.max(...edges)).toBeLessThan(stage.aspect);
+          expect(deepest(boxes.filter((box) => box.merged))).toBe(0);
+        }
+      }
+    }
+  });
+
+  // The last case is the merge-pressure scenario of the evidence.
+  it.each([[[15, 15]], [[15, 15, 15]], [[15, 15, 15, 15]], [[15, 15, 15, 15, 15, 15]], [[19, 17, 16]]])(
+    "does not put small files deep inside each other: partitions of %s files",
+    (counts) => {
+      const groups = counts.map((n) => ({ small: Array<number>(n).fill(10), merged: [10 * n] }));
+      for (const aspect of [1366 / 768, 390 / 844]) {
+        const { boxes } = layoutFiles(groups, aspect);
+        // Boxes of the approved two partitions touch here and there, by a few hundredths of their width.
+        expect(deepest(boxes.filter((box) => !box.merged))).toBeLessThan(0.3);
+      }
+    },
+  );
+
+  it.each([
+    ["before a compaction", { small: [10, 20], merged: [] }],
+    ["after a compaction", { small: [], merged: [30] }],
+    ["nothing", { small: [], merged: [] }],
+  ])("gives every file its volume next to a partition that has only its files %s", (_, group) => {
+    const { boxes } = layoutFiles([{ small: [30], merged: [30] }, group], 1.78);
+    const bytes = [30, 30, ...group.small, ...group.merged];
+    expect(boxes.map((box, i) => volume(box) / (bytes[i] ?? 0) / (volume(boxes[0] ?? box) / 30))).toEqual(
+      bytes.map(() => expect.closeTo(1, 9) as number),
+    );
   });
 });
