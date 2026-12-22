@@ -1,4 +1,5 @@
 // Wires the landing page to what is outside React: the theme, the motion preference and the water.
+import { beginning } from "../basin/plan";
 import { startingTheme } from "../design/theme";
 import type { Scenario } from "../generated/report";
 import { dressPage, followTheme } from "../shell/page";
@@ -79,7 +80,7 @@ export function startLanding(setup: LandingSetup): { water: Water; controller: L
   const reducedMotion = win.matchMedia("(prefers-reduced-motion: reduce)").matches;
   // The time-lapse plays by itself when it is first seen: it draws only while it is on the screen.
   const waterPaused = pausedBefore(win);
-  const lapse = { frame: 0, playing: !reducedMotion && !waterPaused };
+  const lapse = beginning(scenario, reducedMotion || waterPaused);
   store.update((state) => ({ ...state, theme, reducedMotion, waterPaused, lapse }));
   const water = new Water({ theme, reducedMotion: atRest(store.getSnapshot()) });
   water.setFiles(files);

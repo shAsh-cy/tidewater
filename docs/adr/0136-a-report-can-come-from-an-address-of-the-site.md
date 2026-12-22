@@ -18,7 +18,10 @@ take it for the published evidence.
 - On a page that this machine serves (127.0.0.1, localhost or ::1) the bar over the views says "Live run
   on this machine", with the time and the commit, and "This is not the published evidence". On any other
   host it says "Showing your report", whatever the address claims.
-- A time that is no time and a commit that is no hexadecimal number are left out.
+- A report under `evidence/` is published evidence, so it is never called a live run, also on this machine.
+- Only a whole ISO time with its zone and a commit in hexadecimal digits are shown. Others are left out.
+- The page stops reading at 20 MiB, also when the server does not say how large the report is.
+- `/explore/` leaves the view to the kind of the report. The address of any other view keeps that view.
 - The parameters stay in the address while the report is shown, so a reload keeps it. A report that
   could not be opened keeps them too, so a reload tries again.
 

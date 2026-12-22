@@ -14,18 +14,11 @@ import { ViewHead } from "../shell/ViewHead";
 import { activeData, isUserReport } from "../state/selectors";
 import { useStore } from "../state/store";
 import { controlReading, controlRows, workText, type Control, type ControlRow } from "./control";
-import { bugCounts, outcome, type Outcome } from "./outcome";
+import { bugCounts, outcome, SQUARES, type Outcome } from "./outcome";
 import { CHECKS, mistakeWords } from "./words";
 
 /** A miss comes first, so that nobody can read past it. */
 const ORDER: readonly Outcome[] = ["missed", "detected", "by_decision", "not_applicable"];
-
-const SQUARES = {
-  missed: ["critical", "alert"],
-  detected: ["good", "check"],
-  by_decision: ["neutral", "skipped"],
-  not_applicable: ["neutral", "skipped"],
-} as const;
 
 /**
  * One segment per search. With the per-search results of the report the segments are in seed

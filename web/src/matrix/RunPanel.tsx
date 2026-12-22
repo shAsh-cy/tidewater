@@ -375,11 +375,30 @@ function RunBody({ cell }: { cell: Cell | null }) {
   );
 }
 
+/** A run whose report is pending. The report withholds what happened, and the page says no more than that. */
+function Withheld({ cell }: { cell: Cell }) {
+  return (
+    <p>
+      <strong>{statusLabel(cell)}.</strong> The details follow when the report is made.
+    </p>
+  );
+}
+
+function Run({ cell }: { cell: Cell | null }) {
+  return (
+    <>
+      {cell ? <CellSummary cell={cell} /> : null}
+      <RunBody cell={cell} />
+      {cell?.faults && cell.faults.length > 0 ? <FaultTable faults={cell.faults} /> : null}
+    </>
+  );
+}
+
 // A stable function, so React calls it once when the panel mounts and not on every render.
-function bringIntoView(section: HTMLElement | null): void {
-  if (!section) return;
-  section.focus({ preventScroll: true });
-  section.scrollIntoView({ block: "start" });
+function bringIntoView(title: HTMLElement | null): void {
+  if (!title) return;
+  title.focus({ preventScroll: true });
+  title.closest("section")?.scrollIntoView({ block: "start" });
 }
 
 interface RunPanelProps {
@@ -390,17 +409,17 @@ interface RunPanelProps {
 export function RunPanel({ title, onClose }: RunPanelProps) {
   const cell = useStore(openCell);
   return (
-    <section className="section section--2 run" aria-labelledby="run-title" tabIndex={-1} ref={bringIntoView}>
+    <section className="section section--2 run" aria-labelledby="run-title">
       <div className="site-wrap">
         <header className="run__head">
-          <h2 id="run-title">{title}</h2>
+          <h2 id="run-title" tabIndex={-1} ref={bringIntoView}>
+            {title}
+          </h2>
           <button type="button" className="site-button site-button--small" onClick={onClose}>
             Close
           </button>
         </header>
-        {cell ? <CellSummary cell={cell} /> : null}
-        <RunBody cell={cell} />
-        {cell?.faults && cell.faults.length > 0 ? <FaultTable faults={cell.faults} /> : null}
+        {cell?.disclosure === "pending" ? <Withheld cell={cell} /> : <Run cell={cell} />}
       </div>
     </section>
   );

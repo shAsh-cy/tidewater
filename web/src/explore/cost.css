@@ -106,12 +106,12 @@
   display: inline-block;
   width: 28px;
   margin-right: 10px;
-  border-top: 4px solid var(--tw-critical);
+  border-top: 4px dashed var(--tw-text);
   vertical-align: middle;
 }
 
 .payback__key--saving::before {
-  border-color: var(--tw-fill);
+  border-top: 4px solid var(--tw-fill);
 }
 
 .payback__plot {
@@ -165,7 +165,8 @@
 }
 
 .payback__cost {
-  stroke: var(--tw-critical);
+  stroke: var(--tw-text);
+  stroke-dasharray: 10 6;
 }
 
 .payback__saving {

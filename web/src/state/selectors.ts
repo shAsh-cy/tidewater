@@ -17,6 +17,18 @@ export function shownResource(state: AppState): Resource<Scenario> | undefined {
   return activeData(state).scenarios[state.lapse.scenario];
 }
 
+/** The published evidence is complete without a scenario of the name that is asked for. */
+export function isUnknownScenario(state: AppState): boolean {
+  const { scenario } = state.lapse;
+  const matrix = readyData(state.evidence.matrix);
+  return (
+    state.user === null &&
+    shownResource(state)?.status === "missing" &&
+    matrix !== null &&
+    !matrix.scenarios.some(({ name }) => name === scenario)
+  );
+}
+
 export function shownScenario(state: AppState): Scenario | null {
   return readyData(shownResource(state));
 }

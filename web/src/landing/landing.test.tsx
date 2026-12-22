@@ -1,5 +1,6 @@
 import { act, cleanup, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fullestFrame } from "../basin/plan";
 import { fakeBrowser, type FakeBrowser } from "../water/testing/fakeBrowser";
 import type { LandingEvidence } from "./evidence";
 import { COMMANDS } from "./RunIt";
@@ -253,6 +254,19 @@ describe("the time-lapse", () => {
     expect(store.getSnapshot().lapse.playing).toBe(false);
   });
 
+  it("rests on the fullest moment where nothing moves by itself", () => {
+    const { scenario } = published;
+    if (!scenario) throw new Error("no scenario");
+    motion.matches = true;
+    expect(open().store.getSnapshot().lapse).toEqual({ frame: fullestFrame(scenario), playing: false });
+    cleanup();
+    motion.matches = false;
+    open();
+    click("Pause the water");
+    cleanup();
+    expect(open().store.getSnapshot().lapse).toEqual({ frame: fullestFrame(scenario), playing: false });
+  });
+
   it("stops on the last frame", () => {
     const { store, controller } = open();
     const { scenario } = published;
@@ -280,6 +294,27 @@ describe("the findings", () => {
     expect(cells.filter((text) => text.includes("Finding"))).toEqual(
       pending.map(() => "Finding, report pending"),
     );
+  });
+
+  it("sets a missed bug apart from one that is left with a reason", () => {
+    const bugs = (["detected", "by_decision", "missed"] as const).map((outcome) => ({
+      id: outcome,
+      name: outcome,
+      outcome,
+    }));
+    open({ ...published, bugs });
+    const squares = [...document.querySelectorAll(".bugs .square")];
+    expect(squares.map((square) => square.className)).toEqual([
+      "square square--good",
+      "square square--neutral",
+      "square square--critical",
+    ]);
+    expect(squares.map((square) => square.textContent)).toEqual([
+      "detected: caught",
+      "by_decision: not caught, with a written reason",
+      "missed: missed",
+    ]);
+    expect(new Set(squares.map((square) => square.querySelector("path")?.getAttribute("d"))).size).toBe(3);
   });
 
   it("does not name an engine in the story of the deleted row", () => {

@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { palettes } from "../design/tokens";
 import { createStore, initialState, VIEW_IDS, type AppState } from "../state/store";
+import { MAX_REPORT_BYTES } from "../data/parse";
 import { VALIDATORS } from "../data/validators";
 import { VIEW_PAGES } from "../shell/pages";
 import { faviconHref } from "../shell/Mark";
 import { bundle, fixtureFetch, fixtureText, makeHarness, reportFile } from "../testing/harness";
 import { bootstrap } from "./bootstrap";
+import type { FetchedResponse } from "./controller";
 
 const REF = { engine: "engine-b", scenario: "race-the-merge", tier: "model" };
 
@@ -320,15 +322,17 @@ describe("bootstrap", () => {
   const listening = vi.spyOn(window, "addEventListener");
   const listeners = new Map<string, (event: { matches: boolean }) => void>();
 
-  function boot(media: Record<string, boolean>) {
+  function boot(
+    media: Record<string, boolean>,
+    fetch: (url: string) => Promise<FetchedResponse> = fixtureFetch(),
+  ) {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: media[query] ?? false,
       addEventListener: (_: string, changed: (event: { matches: boolean }) => void) => {
         listeners.set(query, changed);
       },
     }));
-    const fetchFixture = fixtureFetch();
-    vi.stubGlobal("fetch", (url: string) => fetchFixture(url));
+    vi.stubGlobal("fetch", fetch);
     const store = createStore<AppState>(initialState);
     const controller = bootstrap({
       store,
@@ -397,7 +401,9 @@ describe("bootstrap", () => {
 
   it("opens the place an address names, and leads an old address to its page", async () => {
     window.history.replaceState(null, "", "/explore/#/matrix?run=engine-b/race-the-merge/model");
+    document.title = VIEW_PAGES.timelapse.title;
     const { store } = boot({});
+    expect(document.title).toBe(VIEW_PAGES.matrix.title);
     expect(window.location.pathname + window.location.search + window.location.hash).toBe(
       "/explore/matrix/?run=engine-b/race-the-merge/model",
     );
@@ -440,7 +446,7 @@ describe("bootstrap", () => {
     const before = window.history.length;
     const { store, controller } = boot({});
     await vi.waitFor(() => {
-      expect(store.getSnapshot().user?.source).toMatchObject({ live: true, commit: "70f8735" });
+      expect(store.getSnapshot().user?.source).toMatchObject({ live: false, commit: "70f8735" });
     });
     expect(store.getSnapshot().view).toBe("matrix");
     expect(window.history.length).toBe(before);
@@ -448,6 +454,41 @@ describe("bootstrap", () => {
     expect(window.location.pathname + window.location.search).toBe(`/explore/cost/?${report}`);
     controller.backToEvidence();
     expect(window.location.search).toBe("");
+  });
+
+  it("keeps the view that the address names for a report of another kind", async () => {
+    const report = "?report=/evidence/scenarios/append-only.json";
+    for (const [address, view] of [
+      [`/explore/matrix/${report}`, "matrix"],
+      ["/explore/?report=/evidence/cost.json", "cost"],
+    ] as const) {
+      window.history.replaceState(null, "", address);
+      const { store } = boot({});
+      await vi.waitFor(() => {
+        expect(store.getSnapshot().user).not.toBeNull();
+      });
+      expect(store.getSnapshot().view).toBe(view);
+    }
+  });
+
+  it("stops reading a report at the limit when the server does not say how large it is", async () => {
+    const chunk = new Uint8Array(MAX_REPORT_BYTES / 4);
+    const stopped = vi.fn();
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
+      pull(stream) {
+        sent += 1;
+        stream.enqueue(chunk);
+      },
+      cancel: stopped,
+    });
+    window.history.replaceState(null, "", "/explore/?report=/endless.json");
+    const { store } = boot({}, () => Promise.resolve(new Response(body)));
+    await vi.waitFor(() => {
+      expect(store.getSnapshot().dropError?.reason).toContain("over the limit of 20 MiB");
+    });
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(sent).toBeLessThan(10);
   });
 
   it("refuses a report of another site and one that is not there, and keeps the address", async () => {

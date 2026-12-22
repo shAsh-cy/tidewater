@@ -111,11 +111,19 @@
   border: 2px solid var(--edge);
   background: var(--fill);
   vertical-align: -1px;
+  /* The picture keeps its colours where the system sets its own, and so does its key. */
+  forced-color-adjust: none;
 }
 
 .lapse__swatch--small {
   --fill: var(--water-warm-0);
   --edge: var(--water-warm-2);
+}
+
+/* Small files lie in low rows, and a well-sized one stands over the full height. */
+.lapse__swatch--small::before {
+  height: 8px;
+  vertical-align: 2px;
 }
 
 .lapse__swatch--good {

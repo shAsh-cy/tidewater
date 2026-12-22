@@ -64,12 +64,7 @@ export function bundle(): Extract<TidewaterDocument, { kind: "bundle" }> {
 export type Reply = string | { status: number } | Error;
 
 function respond(status: number, type: string, body: string): FetchedResponse {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    headers: { get: (name) => (name.toLowerCase() === "content-type" ? type : null) },
-    text: () => Promise.resolve(body),
-  };
+  return new Response(body, { status, headers: { "content-type": type } });
 }
 
 /** A fetch that serves fixtures. Overrides are keyed by path under evidence/; "*" covers the rest. */

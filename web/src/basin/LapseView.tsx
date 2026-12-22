@@ -8,7 +8,13 @@ import type { FileBox, Frame, Scenario } from "../generated/report";
 import { ResourceGate } from "../shell/ResourceGate";
 import { Section } from "../shell/Section";
 import { ViewHead } from "../shell/ViewHead";
-import { activeData, isUserReport, shownPartition, shownResource } from "../state/selectors";
+import {
+  activeData,
+  isUnknownScenario,
+  isUserReport,
+  shownPartition,
+  shownResource,
+} from "../state/selectors";
 import { useStore } from "../state/store";
 import { Lapse } from "./Lapse";
 import { filesOf } from "./plan";
@@ -163,8 +169,21 @@ function Player({ scenario }: { scenario: Scenario }) {
   );
 }
 
+function Unknown() {
+  const name = useStore((s) => s.lapse.scenario);
+  return (
+    <StatePanel kind="empty" title="There is no scenario of this name">
+      <p>
+        The address asks for <code>{name}</code>, which is not among the recorded scenarios. Choose one from
+        the list above.
+      </p>
+    </StatePanel>
+  );
+}
+
 export default function LapseView() {
   const resource = useStore(shownResource);
+  const unknown = useStore(isUnknownScenario);
   const scenario = readyData(resource);
   return (
     <>
@@ -173,9 +192,13 @@ export default function LapseView() {
           <ViewHead title={scenario?.title ?? "Time-lapse"} lead={scenario?.description}>
             <ScenarioChoice />
           </ViewHead>
-          <ResourceGate resource={resource} what="scenario">
-            {(data) => <Player scenario={data} />}
-          </ResourceGate>
+          {unknown ? (
+            <Unknown />
+          ) : (
+            <ResourceGate resource={resource} what="scenario">
+              {(data) => <Player scenario={data} />}
+            </ResourceGate>
+          )}
         </div>
       </section>
       {scenario?.frames.length ? <Moment scenario={scenario} /> : null}

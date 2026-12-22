@@ -88,9 +88,12 @@ test("every view is used by keyboard alone", async ({ page }) => {
   await routeEvidence(page);
   await page.goto("/explore/");
   const moment = page.getByRole("slider", { name: "Moment" });
+  // With reduced motion the time-lapse rests on its fullest moment, not on the first.
+  await expect(moment).not.toHaveValue("0");
+  const rest = Number(await moment.inputValue());
   await moment.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(moment).toHaveValue("1");
+  await expect(moment).toHaveValue(String(rest + 1));
   await tab(page, "Matrix").press("Enter");
   const square = page.getByRole("button", { name: /^engine-b on race-the-merge/ });
   await square.press("Enter");
@@ -140,8 +143,8 @@ test("a dropped report replaces the evidence under a visible label, and nothing 
 test("a report from an address of this site says that it is a live run, on every view and after a reload", async ({
   page,
 }) => {
-  await routeEvidence(page, { "live.json": json(sampleBundle()) });
-  await page.goto("/explore/?report=/evidence/live.json&at=2026-01-02T03:04:00Z&commit=0123abc");
+  await page.route("/live.json", (route) => route.fulfill({ json: sampleBundle() }));
+  await page.goto("/explore/?report=/live.json&at=2026-01-02T03:04:00Z&commit=0123abc");
   const label = page.getByText(
     "Live run on this machine, 2026-01-02 03:04 UTC, commit 0123abc. This is not the published evidence.",
   );
@@ -266,4 +269,41 @@ test("at 320 pixels nothing scrolls sideways, also with long names from a report
     );
     expect(wide, address).toEqual([]);
   }
+});
+
+test("a run whose report is pending says only that", async ({ page }) => {
+  await page.goto("/explore/matrix/?run=zamboni/ambiguous-commit/engine");
+  await expect(page.locator(".run p")).toHaveText([
+    "Finding, report pending. The details follow when the report is made.",
+  ]);
+});
+
+test("an opened run has the focus on its title, and no outline on its wave edge", async ({ page }) => {
+  await page.goto("/explore/matrix/?run=tidewater/race-the-merge/engine");
+  const title = page.getByRole("heading", { name: "Race the merge on tidewater" });
+  await expect(title).toBeFocused();
+  await expect(title).toBeInViewport();
+  await expect(title).toHaveCSS("outline-style", "solid");
+  await expect(page.locator(".run")).toHaveCSS("outline-style", "none");
+});
+
+test("a long list of steps has a shade at the edge where it goes on, and none at its end", async ({
+  page,
+}) => {
+  await page.goto("/explore/matrix/?run=tidewater/race-the-merge/engine");
+  const list = page.locator(".run .story__steps");
+  await expect(list).toBeVisible();
+  // Wide open lists have no edge to go on past.
+  await list.evaluate((el) => (el.style.maxHeight = "200px"));
+  const edge = async (top: number) => {
+    await list.evaluate((el, y) => (el.scrollTop = y), top);
+    await list.scrollIntoViewIfNeeded();
+    const box = await list.boundingBox();
+    if (!box) throw new Error("no list");
+    // The last lines of the list, right of the words.
+    const clip = { x: box.x + box.width - 24, y: box.y + box.height - 3, width: 4, height: 3 };
+    return (await page.screenshot({ clip })).toString("base64");
+  };
+  const middle = await edge(100);
+  expect(await edge(100_000)).not.toBe(middle);
 });

@@ -237,6 +237,22 @@ p + .table {
   max-height: 460px;
 }
 
+/* A shade at the edge where a long list goes on. The first two layers move with the list and cover
+   the shade at its two ends. */
+@media (forced-colors: none) {
+  .moment .scroller,
+  .run .story__steps {
+    --shade: color-mix(in srgb, var(--tw-text) 38%, transparent);
+
+    background:
+      linear-gradient(var(--depth), var(--depth)) top / 100% 16px local,
+      linear-gradient(var(--depth), var(--depth)) bottom / 100% 16px local,
+      linear-gradient(var(--shade), transparent) top / 100% 16px,
+      linear-gradient(transparent, var(--shade)) bottom / 100% 16px;
+    background-repeat: no-repeat;
+  }
+}
+
 /* Numbers stay on their line, and a table that is wider than its place scrolls. */
 .table td:not(.sheet__text) {
   white-space: nowrap;
@@ -304,5 +320,14 @@ p + .table {
   .sheet td {
     padding-left: 8px;
     font-size: 14px;
+  }
+}
+
+/* The browser takes the background away here, and with it the open view. */
+@media (forced-colors: active) {
+  .views [aria-current="page"] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
   }
 }

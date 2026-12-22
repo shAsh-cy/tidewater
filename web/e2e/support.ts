@@ -109,6 +109,13 @@ export async function openReport(page: Page, name: string, content: string): Pro
     .setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(content) });
 }
 
+/** Serves the published bundle at an address of its own, as "tidewater live" serves a report. */
+export async function serveLive(page: Page): Promise<void> {
+  await page.route("/live.json", (route) =>
+    route.continue({ url: new URL("/evidence/bundle.json", route.request().url()).href }),
+  );
+}
+
 /** A browser that has no WebGL2. */
 export async function withoutWebGl(page: Page): Promise<void> {
   await page.addInitScript(() => {

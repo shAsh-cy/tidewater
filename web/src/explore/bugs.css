@@ -87,3 +87,17 @@
     grid-column: 1;
   }
 }
+
+/* The browser takes the backgrounds away here, and with them what each mark says. */
+@media (forced-colors: active) {
+  .mark--detected,
+  .mark--other {
+    border-color: CanvasText;
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+
+  .mark--other {
+    background: linear-gradient(CanvasText 50%, Canvas 50%);
+  }
+}

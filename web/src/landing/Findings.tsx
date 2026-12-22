@@ -1,5 +1,5 @@
 // What the runs found: every engine in every scenario, every planted bug, and what was not tested.
-import { bugCounts } from "../bugs/outcome";
+import { bugCounts, outcomeWords, SQUARES } from "../bugs/outcome";
 import { Icon } from "../design/icons";
 import { matrixReading } from "../matrix/counts";
 import { RunTable } from "../matrix/RunTable";
@@ -41,14 +41,17 @@ function Bugs({ bugs: all }: { bugs: readonly PlantedBug[] }) {
         {counts ? `${counts}.` : "None has been run yet."}
       </p>
       <ul className="bugs">
-        {bugs.map(({ id, name, outcome }) => (
-          <li key={id} className={`square ${outcome === "detected" ? "square--good" : "square--neutral"}`}>
-            <Icon name={outcome === "detected" ? "check" : "skipped"} />
-            <span className="tw-visually-hidden">
-              {name}: {outcome === "detected" ? "caught" : "not caught"}
-            </span>
-          </li>
-        ))}
+        {bugs.map(({ id, name, outcome }) => {
+          const [tone, icon] = SQUARES[outcome];
+          return (
+            <li key={id} className={`square square--${tone}`}>
+              <Icon name={icon} />
+              <span className="tw-visually-hidden">
+                {name}: {outcomeWords(outcome)}
+              </span>
+            </li>
+          );
+        })}
       </ul>
       <p className="source">
         <a href={explorer("bugs")}>See each bug</a>, how often it was caught and why some were not, or read{" "}

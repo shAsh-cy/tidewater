@@ -92,6 +92,20 @@ export async function parseDocument(text: string, validators: Validators): Promi
   return { ok: true, doc: value as unknown as TidewaterDocument };
 }
 
+/** The text of a report that is fetched. Reading stops at the limit: a server need not say the size. */
+export function readReport(body: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<string> {
+  let size = 0;
+  const counted = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+    transform(chunk, passed) {
+      size += chunk.byteLength;
+      if (size > MAX_REPORT_BYTES)
+        throw new Error(`it is over the limit of ${formatBytes(MAX_REPORT_BYTES)}`);
+      passed.enqueue(chunk);
+    },
+  });
+  return new Response(body.pipeThrough(counted)).text();
+}
+
 /** Minimal view of a File, so tests need no browser File. */
 export interface ReportFile {
   readonly name: string;

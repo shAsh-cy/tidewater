@@ -25,8 +25,7 @@ const MISTAKES: Readonly<Record<string, string>> = {
   "delete-after-ambiguous-commit":
     "The reply to a commit gets lost. The engine takes the commit as failed and deletes its files, but it had worked.",
   "row-lineage-not-preserved": "Rows lose the identity that version 3 of the format gives them.",
-  "summary-totals-ignore-removed-files":
-    "The totals recorded with a commit count what was planned, not what was done.",
+  "summary-totals-ignore-removed-files": "The totals recorded with a commit leave out the files it removed.",
   "conflict-reported-as-success": "A commit that was refused is reported as a success.",
   "dangling-pass-removes-applicable-delete":
     "The cleanup of leftover delete files also removes one that still hides a row.",

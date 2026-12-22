@@ -15,6 +15,7 @@ import {
 import {
   parseDocument,
   parseReportFile,
+  readReport,
   type DocumentKind,
   type ReportFile,
   type Validators,
@@ -38,6 +39,8 @@ export interface FetchedResponse {
   readonly ok: boolean;
   readonly status: number;
   readonly headers: { get: (name: string) => string | null };
+  /** Null for an answer that carries nothing. */
+  readonly body: ReadableStream<Uint8Array<ArrayBuffer>> | null;
   text: () => Promise<string>;
 }
 
@@ -226,7 +229,8 @@ export class Controller {
         return;
       }
       const size = Number(response.headers.get("content-length") ?? 0);
-      await this.#openReport({ name, size, text: () => response.text() }, source);
+      const { body } = response;
+      await this.#openReport({ name, size, text: async () => (body ? readReport(body) : "") }, source);
     } catch (error) {
       refuse(`The report could not be fetched (${errorText(error)}).`);
     }
@@ -245,7 +249,10 @@ export class Controller {
       return;
     }
     const doc = result.doc;
-    const view = VIEW_FOR_KIND[doc.kind] ?? this.store.getSnapshot().view;
+    const { view: open } = this.store.getSnapshot();
+    // The first address of the explorer leaves the view to the report. Any other one names it.
+    const named = source !== null && open !== "timelapse";
+    const view = named ? open : (VIEW_FOR_KIND[doc.kind] ?? open);
     this.store.update(
       actions.showUserReport({ fileName: file.name, source, data: datasetFromDocument(doc) }, view),
     );

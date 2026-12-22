@@ -42,6 +42,8 @@ function readAddress({ store, window: win }: BootstrapDeps): void {
   const moved = oldAddress(win.location);
   if (moved !== null) win.history.replaceState(null, "", moved);
   const { view, scenario, cell } = placeAt(win.location);
+  // The page of an old address was built with the title of the time-lapse.
+  win.document.title = VIEW_PAGES[view].title;
   store.update(setView(view));
   if (scenario !== null) store.update(selectScenario(scenario));
   if (cell) store.update(openCell(cell));

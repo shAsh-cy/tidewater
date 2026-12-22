@@ -12,6 +12,7 @@ import {
   type Reply,
 } from "./testing/harness";
 import type { Dataset } from "./data/dataset";
+import { selectScenario } from "./state/actions";
 import { scrolledIntoView } from "./testing/setup";
 
 // The views the page loads on demand. The first test to show one would wait for its modules, and on a
@@ -210,6 +211,17 @@ function raceAs(patch: Record<string, unknown>): string {
 
 const RACE = "playbacks/tidewater--race-the-merge.json";
 
+it("says that a scenario of an unknown name does not exist, and offers the others", async () => {
+  const { store, controller } = makeHarness({}, { reducedMotion: true });
+  store.update(selectScenario("no-such-scenario"));
+  renderApp({ store, controller });
+  await act(() => controller.start());
+  expect(screen.getByText("There is no scenario of this name")).toBeTruthy();
+  expect(screen.queryByText(/has been generated yet/)).toBeNull();
+  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Scenario" }), "merge-pressure");
+  expect(await screen.findByRole("slider", { name: "Moment" })).toBeTruthy();
+});
+
 describe("matrix view", () => {
   it("shows a square per engine and scenario, and only a pass looks like one", async () => {
     await started({}, "matrix");
@@ -242,7 +254,7 @@ describe("matrix view", () => {
   it("opens a finding at the step that broke the table, and goes step by step", async () => {
     const { store } = await started({}, "matrix");
     const panel = await openRun("engine-b", "race-the-merge");
-    expect(document.activeElement).toBe(panel);
+    expect(document.activeElement).toBe(within(panel).getByRole("heading", { level: 2 }));
     expect(scrolledIntoView).toHaveBeenCalledTimes(1);
     expect(await place(panel)).toBe("Step 8 of 10");
     expect(within(panel).getByText("Invariant I5 (no resurrection) violated at step 8 of 10")).toBeTruthy();
@@ -301,7 +313,7 @@ describe("matrix view", () => {
   });
 
   it("says that a report is pending, and nothing more", async () => {
-    await started(
+    const { controller } = await started(
       {
         "matrix.json": raceAs({
           status: "finding",
@@ -316,6 +328,14 @@ describe("matrix view", () => {
     const pending = within(table).getByText("Finding, report pending");
     expect(pending.closest("button")).toBeNull();
     expect(within(table).queryByRole("button", { name: /^tidewater on race-the-merge/ })).toBeNull();
+    // An address can still name the run.
+    act(() => {
+      controller.openCell({ engine: "tidewater", scenario: "race-the-merge", tier: "model" });
+    });
+    expect(document.querySelector(".run p")?.textContent).toBe(
+      "Finding, report pending. The details follow when the report is made.",
+    );
+    expect(document.querySelectorAll(".run :is(p, dl, table, .state)")).toHaveLength(1);
   });
 
   it("covers a matrix without cells, one with two tiers, and a run without steps", async () => {
@@ -724,7 +744,7 @@ describe("injected bugs", () => {
     await started({}, "bugs");
     await screen.findByRole("heading", { level: 1, name: "Bugs planted on purpose" });
     expect(screen.getByText(/^To test the tests/).textContent).toContain(
-      "Of 17 bugs: 15 caught, 1 not caught, each with a written reason and 1 missed.",
+      "Of 17 bugs: 15 caught, 1 not caught, with a written reason and 1 missed.",
     );
     // A miss is first, and what does not apply is last.
     const ids = [...document.querySelectorAll(".bug summary span")].map((span) => span.textContent);

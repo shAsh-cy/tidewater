@@ -1,6 +1,6 @@
 // Pure state transitions. Each takes the arguments and returns a function for store.update.
 import type { PointedFile } from "../basin/BasinView";
-import { fullestFrame } from "../basin/plan";
+import { beginning } from "../basin/plan";
 import {
   playbackKey,
   readyData,
@@ -42,22 +42,14 @@ export function setTopLevel<K extends TopLevelKind>(kind: K, resource: TopLevel[
   return (state) => ({ ...state, evidence: { ...state.evidence, [kind]: resource } });
 }
 
-/** Where the time-lapse of a scenario begins. It plays from the first frame, or rests on the fullest. */
-function beginning(
-  { reducedMotion }: AppState,
-  scenario: Scenario | null,
-): { frame: number; playing: boolean } {
-  return reducedMotion && scenario
-    ? { frame: fullestFrame(scenario), playing: false }
-    : { frame: 0, playing: !reducedMotion };
-}
-
 /** Stores a fetched scenario. The time-lapse starts playing when the scenario on screen arrives. */
 export function setScenario(name: string, resource: Resource<Scenario>): Transition {
   return (state) => {
     const evidence = { ...state.evidence, scenarios: { ...state.evidence.scenarios, [name]: resource } };
     const onScreen = state.user === null && state.lapse.scenario === name && resource.status === "ready";
-    const lapse = onScreen ? { ...state.lapse, ...beginning(state, resource.data) } : state.lapse;
+    const lapse = onScreen
+      ? { ...state.lapse, ...beginning(resource.data, state.reducedMotion) }
+      : state.lapse;
     return { ...state, evidence, lapse };
   };
 }
@@ -76,7 +68,7 @@ export function selectScenario(name: string): Transition {
       scenario: name,
       focus: null,
       pointed: null,
-      ...beginning(state, readyData(activeData(state).scenarios[name])),
+      ...beginning(readyData(activeData(state).scenarios[name]), state.reducedMotion),
     },
   });
 }
@@ -148,7 +140,7 @@ export function showUserReport(report: UserReport, view: ViewId): Transition {
       view,
       user: report,
       dropError: null,
-      lapse: { ...initialState.lapse, scenario, ...(held ? beginning(state, held) : {}) },
+      lapse: { ...initialState.lapse, scenario, ...(held ? beginning(held, state.reducedMotion) : {}) },
       matrix: initialState.matrix,
     };
   };

@@ -14,7 +14,7 @@ export interface Palette {
   readonly focus: string;
   /** A file of a good size, a pass, a measured value. */
   readonly fill: string;
-  /** What needs attention, and nothing else: a finding, a wrong result, a cost. */
+  /** What needs attention, and nothing else: a finding, a miss, a wrong result. */
   readonly critical: string;
   /** The bar over a report of the reader. */
   readonly userBg: string;

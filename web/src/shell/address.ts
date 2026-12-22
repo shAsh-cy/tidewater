@@ -1,7 +1,7 @@
 // What an address of the explorer says, and the address of what the explorer shows.
 import { playbackKey, type CellRef } from "../data/dataset";
 import { VIEW_IDS, type ReportSource, type ViewId } from "../state/store";
-import { explorer } from "./links";
+import { evidenceFile, explorer } from "./links";
 
 export interface Place {
   readonly view: ViewId;
@@ -17,6 +17,31 @@ export interface Place {
 const REPORT_PARAMETERS = ["report", "at", "commit"] as const;
 const THIS_MACHINE = ["127.0.0.1", "localhost", "[::1]"];
 
+/** A whole ISO time with its zone. The browser would read a bare number as a year. */
+const ISO_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
+
+/** A time as the page says it, or null for one that is not whole. */
+function utc(said: string): string | null {
+  const time = ISO_TIME.test(said) ? Date.parse(said) : Number.NaN;
+  return Number.isNaN(time) ? null : `${new Date(time).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
+/** The path of a report on this site, or null. A path that starts with "//" names another host. */
+function pathOnSite(named: string, origin: string): string | null {
+  const url = URL.parse(named, origin);
+  return url?.origin === origin && !url.pathname.startsWith("//") ? url.pathname + url.search : null;
+}
+
+/** Whether a path leads to the published evidence, also when its letters are written as codes. */
+function isPublished(path: string): boolean {
+  try {
+    return decodeURIComponent(path).startsWith(evidenceFile(""));
+  } catch {
+    // Nothing that cannot be read is called a live run.
+    return true;
+  }
+}
+
 /** The report an address names. Its path is null when it leads to another site. */
 export function reportAt({
   href,
@@ -28,15 +53,14 @@ export function reportAt({
   const [named, at, commit] = REPORT_PARAMETERS.map((name) => parameters.get(name) ?? "");
   const query = placeAt({ pathname: "", search }).report;
   if (!named || query === null) return null;
-  const url = URL.parse(named, origin);
-  const time = Date.parse(at ?? "");
+  const path = pathOnSite(named, origin);
   return {
     query,
     name: named,
-    path: url?.origin === origin ? url.pathname + url.search : null,
+    path,
     // Only a page that this machine serves can speak of a run on this machine.
-    live: THIS_MACHINE.includes(hostname),
-    at: Number.isNaN(time) ? null : `${new Date(time).toISOString().slice(0, 16).replace("T", " ")} UTC`,
+    live: THIS_MACHINE.includes(hostname) && path !== null && !isPublished(path),
+    at: utc(at ?? ""),
     commit: /^[0-9a-f]{7,40}$/.test(commit ?? "") ? (commit ?? null) : null,
   };
 }
@@ -64,6 +88,8 @@ function cellFrom(run: string | null): CellRef | null {
 
 export function placeAt({ pathname, search }: Omit<Address, "hash">): Place {
   const parameters = new URLSearchParams(search);
+  // A host may name the file of a page in its address.
+  const page = pathname.replace(/index\.html$/, "");
   const report = new URLSearchParams(
     REPORT_PARAMETERS.flatMap((name) => {
       const value = parameters.get(name);
@@ -71,7 +97,7 @@ export function placeAt({ pathname, search }: Omit<Address, "hash">): Place {
     }),
   );
   return {
-    view: VIEW_IDS.find((id) => explorer(id) === pathname) ?? "timelapse",
+    view: VIEW_IDS.find((id) => explorer(id) === page) ?? "timelapse",
     scenario: parameters.get("scenario"),
     cell: cellFrom(parameters.get("run")),
     report: report.has("report") ? plain(report) : null,

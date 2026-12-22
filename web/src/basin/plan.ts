@@ -67,6 +67,11 @@ export function fullestFrame({ frames }: Scenario): number {
   return Math.max(0, counts.indexOf(Math.max(...counts)));
 }
 
+/** Where a time-lapse begins. It plays from the first frame, or rests on the fullest one. */
+export function beginning(scenario: Scenario | null, still: boolean): { frame: number; playing: boolean } {
+  return { frame: still && scenario ? fullestFrame(scenario) : 0, playing: !still };
+}
+
 /** Whether a frame replaced files of some partition by other files: a compaction, not a write. */
 export function mergesAt(scenario: Scenario, index: number): boolean {
   const step = scenario.frames[index]?.step;

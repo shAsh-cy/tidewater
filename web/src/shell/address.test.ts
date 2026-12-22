@@ -52,6 +52,10 @@ describe("the address of a place", () => {
     );
   });
 
+  it("is the same when it names the file of the page", () => {
+    expect(placeAt({ pathname: "/explore/matrix/index.html", search: "" }).view).toBe("matrix");
+  });
+
   it("opens nothing for a run it cannot read", () => {
     expect(placeAt({ pathname: "/explore/matrix/", search: "?run=zamboni" }).cell).toBeNull();
   });
@@ -72,13 +76,36 @@ describe("a report that an address names", () => {
   });
 
   it("is never fetched from another site", () => {
-    for (const other of ["https://example.org/r.json", "//example.org/r.json", "data:application/json,{}"])
+    for (const other of [
+      "https://example.org/r.json",
+      "//example.org/r.json",
+      "/.//example.org/r.json",
+      "/\\example.org/r.json",
+      "http://127.0.0.1:4000//example.org/r.json",
+      "data:application/json,{}",
+    ])
       expect(at(`report=${encodeURIComponent(other)}`)?.path, other).toBeNull();
   });
 
   it("is a live run only on a page that this machine serves", () => {
     expect(at("report=/r.json", "https://example.org")?.live).toBe(false);
     expect(at("report=/r.json", "http://localhost:4000")?.live).toBe(true);
+  });
+
+  it("is no live run when it is the published evidence", () => {
+    for (const path of [
+      "/evidence/matrix.json",
+      "/live/../evidence/matrix.json",
+      "/%65vidence/matrix.json",
+      "/%",
+    ])
+      expect(at(`report=${encodeURIComponent(path)}`), path).toMatchObject({ live: false });
+  });
+
+  it("states only a whole ISO time", () => {
+    for (const time of ["5", "2026", "2026-12-22", "2026-12-22T19:36:00", "2026-13-40T19:36:00Z"])
+      expect(at(`report=/r.json&at=${time}`)?.at, time).toBeNull();
+    expect(at("report=/r.json&at=2026-12-22T19:36:00.123Z")?.at).toBe("2026-12-22 19:36 UTC");
   });
 
   it("states no time and no commit that cannot be one", () => {

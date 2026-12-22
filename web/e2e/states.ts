@@ -5,7 +5,15 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
-import { fixtureText, json, openReport, sampleBundle, type Overrides, withoutWebGl } from "./support";
+import {
+  fixtureText,
+  json,
+  openReport,
+  sampleBundle,
+  serveLive,
+  type Overrides,
+  withoutWebGl,
+} from "./support";
 
 const evidenceDir = fileURLToPath(new URL("../../evidence/", import.meta.url));
 
@@ -208,8 +216,8 @@ const LAPSE_SHOTS: readonly Shot[] = [
   },
   {
     name: "timelapse-live-run",
-    // The published bundle takes the place of a report that "tidewater live" would serve.
-    address: explorer("?report=/evidence/bundle.json&at=2026-01-02T03:04:00Z&commit=0000000"),
+    prepare: serveLive,
+    address: explorer("?report=/live.json&at=2026-01-02T03:04:00Z&commit=0000000"),
     arrange: see("Live run on this machine"),
   },
 ];
