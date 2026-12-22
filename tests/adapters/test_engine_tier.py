@@ -244,13 +244,14 @@ def test_zamboni_compacts_a_fragmented_table_and_readers_still_agree(scenario: S
     assert scenario.read("ns.t") == expected
     assert scenario.file_kinds("ns.t") == [("DATA", "parquet")]
 
-    preview = run(
-        engine, "ns.t", OpKind.EXPIRE, older_than_ms=SystemClock().now_ms(), retain_last=1, allow_delete=False
-    )
+    # An age, not a time: Zamboni takes whole days and the adapter rounds up, so a cutoff of "now"
+    # becomes one day as soon as a millisecond passes before the adapter reads its clock.
+    preview = run(engine, "ns.t", OpKind.EXPIRE, older_than_age_ms=0, retain_last=1, allow_delete=False)
     assert preview.kind is OutcomeKind.NOTHING_TO_DO, preview.reason
+    assert "expired 0 snapshot(s)" not in preview.reason, preview.reason
     assert len(scenario.catalog.load_table("ns.t").metadata.snapshots) > 1
 
-    expired = run(engine, "ns.t", OpKind.EXPIRE, older_than_ms=SystemClock().now_ms(), retain_last=1, allow_delete=True)
+    expired = run(engine, "ns.t", OpKind.EXPIRE, older_than_age_ms=0, retain_last=1, allow_delete=True)
     assert expired.kind is OutcomeKind.COMMITTED, expired.reason
     assert len(scenario.catalog.load_table("ns.t").metadata.snapshots) == 1
     assert scenario.read("ns.t") == expected
