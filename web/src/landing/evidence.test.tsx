@@ -105,6 +105,14 @@ describe("the published numbers", () => {
     expect(textOf("story")).not.toContain("for every engine");
   });
 
+  it("does not say that every query opens all files, because the files belong to two days", () => {
+    openLanding(readPublished());
+    const { frames } = raw(HEAL) as ScenarioFile;
+    // A query for one day opens the files of that day, as the time-lapse says of the whole table.
+    expect(frames.at(-1)?.partitions).toHaveLength(2);
+    expect(document.querySelector(".hero__files")?.textContent).not.toMatch(/every query/i);
+  });
+
   it("shows the requests and the price of the run, row by row and in total", () => {
     openLanding(readPublished());
     const { operations, price_tables: tables } = raw("cost.json") as CostFile;
@@ -203,6 +211,19 @@ describe("other evidence than the published one", () => {
     expect(textOf("lapse")).toContain(`${title} writes, then one compaction`);
     expect(document.querySelectorAll(".lapse__names li")).toHaveLength(days);
     expect(screen.getByText(`${15 * days} small files`)).toBeTruthy();
+  });
+
+  it("writes whole sentences about a run without cells and without bugs", () => {
+    const { matrix } = changed("matrix.json", (value) => {
+      value.cells = [];
+    });
+    const { bugs } = changed("mutants.json", (value) => {
+      value.mutants = [];
+    });
+    openLanding({ ...readPublished(), matrix, bugs });
+    const sentences = [...document.querySelectorAll("#findings h3 + p")].map((p) => p.textContent);
+    expect(sentences).toHaveLength(2);
+    for (const text of sentences) expect(text).not.toMatch(/^\.|\s\.$/);
   });
 
   it("writes a name from a report as text", () => {

@@ -1,42 +1,39 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
+import { hydrateRoot } from "react-dom/client";
 import evidence from "virtual:landing-evidence";
-import { startLanding } from "./bootstrap";
-import { costFacts, heroFacts } from "./facts";
-import "./index.css";
-import { LandingPage } from "./LandingPage";
+import "virtual:theme.css";
 import { createStore } from "../state/external";
-import { initialLanding, StoreContext } from "./store";
+import { oldAddress } from "./address";
+import { startLanding } from "./bootstrap";
+import { heroFacts } from "./facts";
+import "./index.css";
+import { Landing } from "./Landing";
+import { initialLanding } from "./store";
 
-const store = createStore(initialLanding);
-const { scenario } = evidence;
-const hero = heroFacts(scenario);
-const { water, controller } = startLanding({ store, window, scenario, files: hero?.groups ?? [] });
-const lapse = scenario?.frames.length ? { scenario, source: controller.basinSource(scenario) } : null;
-
+const moved = oldAddress(location);
 const root = document.getElementById("root");
-// The Content Security Policy is a meta tag, which cannot carry frame-ancestors, so the page
-// itself declines to run inside a frame of another page.
-if (root && window.top !== window.self) {
-  root.textContent = "Tidewater does not run inside a frame. Open it in its own tab.";
-} else if (root) {
-  createRoot(root).render(
-    <StrictMode>
-      <StoreContext.Provider value={store}>
-        <LandingPage
-          water={water}
-          controller={controller}
-          evidence={evidence}
-          hero={hero}
-          lapse={lapse}
-          cost={costFacts(evidence.cost)}
-        />
-      </StoreContext.Provider>
-    </StrictMode>,
+
+function start(container: HTMLElement): void {
+  const store = createStore(initialLanding);
+  const hero = heroFacts(evidence.scenario);
+  const files = hero?.groups ?? [];
+  const { water, controller } = startLanding({ store, window, scenario: evidence.scenario, files });
+  hydrateRoot(
+    container,
+    <Landing store={store} water={water} controller={controller} evidence={evidence} hero={hero} />,
   );
   if (new URLSearchParams(location.search).has("fps")) {
     void import("./fps").then(({ showFrameTimes }) => {
       showFrameTimes(window);
     });
   }
+}
+
+// The Content Security Policy is a meta tag, which cannot carry frame-ancestors, so the page
+// itself declines to run inside a frame of another page.
+if (root && window.top !== window.self) {
+  root.textContent = "Tidewater does not run inside a frame. Open it in its own tab.";
+} else if (moved !== null) {
+  location.replace(moved);
+} else if (root) {
+  start(root);
 }

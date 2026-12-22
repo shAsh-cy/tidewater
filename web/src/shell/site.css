@@ -54,8 +54,14 @@
   pointer-events: none;
 }
 
+/* The light links of the footer need all of it. In the dark theme the deep water is dark enough. */
 .veil--deep::before {
   background: var(--water-tone-7);
+  opacity: 0.72;
+}
+
+:root[data-theme="dark"] .veil--deep::before {
+  opacity: 0.6;
 }
 
 .site-header {
@@ -181,11 +187,15 @@
 }
 
 @media (max-width: 520px) {
+  .site-header__row {
+    gap: 6px;
+  }
+
   .site-header__home {
-    font-size: 21px;
+    font-size: clamp(16px, 5.1vw, 20px);
   }
 
   .site-header .site-button {
-    padding: 12px;
+    padding: 12px calc(3vw - 4px);
   }
 }

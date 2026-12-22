@@ -1,9 +1,10 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 import { landingEvidence } from "./scripts/landing-evidence.ts";
+import { prerender } from "./scripts/prerender.ts";
 
 export default defineConfig({
-  plugins: [react(), landingEvidence("../evidence")],
+  plugins: [react(), landingEvidence("../evidence"), prerender("../evidence")],
   build: {
     target: "es2023",
     sourcemap: false,
@@ -22,6 +23,7 @@ export default defineConfig({
         "src/generated/**",
         "src/main.tsx",
         "src/landing/main.tsx",
+        "src/landing/prerender.tsx",
         "src/**/testing/**",
         "src/**/*.test.{ts,tsx}",
         "src/**/*.d.ts",

@@ -311,6 +311,20 @@ describe("the text of the headline", () => {
     frames(1);
     expect(headline.dataset.drawn).toBe("");
   });
+
+  it("is shown by the page when a line of it is too wide and wraps", () => {
+    const { headline } = open();
+    headline.style.fontSize = "30px";
+    const line = headline.children[2] as HTMLElement;
+    const height = vi.spyOn(line, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 60));
+    water.setFiles(sampleFiles);
+    frames(1);
+    expect(headline.dataset.drawn).toBeUndefined();
+    height.mockReturnValue(new DOMRect(0, 0, 300, 30));
+    water.setFiles(sampleFiles);
+    frames(1);
+    expect(headline.dataset.drawn).toBe("");
+  });
 });
 
 describe("a new pixel ratio", () => {

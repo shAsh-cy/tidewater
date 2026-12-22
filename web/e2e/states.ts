@@ -85,8 +85,11 @@ const LANDING_SHOTS: readonly Shot[] = [
     address: "/",
     screenOnly: true,
     arrange: async (page) => {
-      await button(page, "Compact them").click();
-      await expect(page.getByText("fewer files to open")).toBeVisible();
+      // With motion the page compacts the files itself, and a press after that breaks them up again.
+      await expect(async () => {
+        if (await button(page, "Compact them").isVisible()) await button(page, "Compact them").click();
+        await expect(page.getByText("small files became")).toBeVisible({ timeout: 1000 });
+      }).toPass();
       await page.waitForTimeout(4000);
     },
   },

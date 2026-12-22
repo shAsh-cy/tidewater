@@ -4,15 +4,14 @@
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(var(--water-tone-1), var(--water-tone-3) 60%, var(--water-tone-5));
+  background: linear-gradient(
+    light-dark(var(--water-tone-1), var(--water-tone-6)),
+    light-dark(var(--water-tone-3), var(--water-tone-5)) 60%,
+    light-dark(var(--water-tone-5), var(--water-tone-6))
+  );
 }
 
-:root[data-theme="dark"] .water {
-  background: linear-gradient(var(--water-tone-6), var(--water-tone-5) 60%, var(--water-tone-6));
-}
-
-.water[data-view="deep"],
-:root[data-theme="dark"] .water[data-view="deep"] {
+.water[data-view="deep"] {
   background: linear-gradient(var(--water-tone-6), var(--water-tone-7));
 }
 
@@ -29,6 +28,7 @@
 .water-headline > * {
   display: block;
   width: max-content;
+  max-width: 100%;
 }
 
 /* While the canvas draws the headline, the text stays in place and can be selected and read out. */

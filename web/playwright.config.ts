@@ -13,12 +13,16 @@ export default defineConfig({
   workers: 3,
   reporter: [["list"]],
   use: { baseURL: origin, viewport: { width: 1366, height: 768 } },
-  // The budget measurements run first and one at a time, so this suite's own browsers do not
-  // compete with the timing it measures.
+  // The budgets run last and one at a time, so that this suite's own browsers do not compete with
+  // what they measure, and no other test waits for a measurement of the machine.
   // The water specs run on their own page: src/water/testing/playwright.config.ts.
   projects: [
-    { name: "budgets", testMatch: /budgets\.spec\.ts/, fullyParallel: false },
-    { name: "pages", testIgnore: [/budgets\.spec\.ts/, "water*.spec.ts"], dependencies: ["budgets"] },
+    { name: "pages", testIgnore: [/budgets\.spec\.ts/, "water*.spec.ts", "frame-times.spec.ts"] },
+    { name: "budgets", testMatch: /budgets\.spec\.ts/, fullyParallel: false, dependencies: ["pages"] },
+    // The time between frames says something only on a quiet machine (docs/adr/0128).
+    ...(process.env.TIDEWATER_FRAME_TIMES
+      ? [{ name: "frame-times", testMatch: "frame-times.spec.ts", fullyParallel: false }]
+      : []),
   ],
   webServer: {
     command: `npx vite preview --port ${port} --strictPort --host 127.0.0.1`,

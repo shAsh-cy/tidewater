@@ -69,6 +69,19 @@ describe("a burst and a split", () => {
     expect(timeline.rings).toHaveLength(0);
   });
 
+  it("sends its shock through the headline only when asked to", () => {
+    const shocks = (shock?: boolean) => {
+      const timeline = withFiles();
+      run(timeline, 1, 1 / 60);
+      timeline.burst(shock);
+      expect(timeline.rings.map((ring) => ring.since)).toEqual([1, 1]);
+      return timeline.rings.map((ring) => ring.shock);
+    };
+    expect(shocks()).toEqual([1, 1]);
+    // Longer ago than a shock can be seen, which is three seconds.
+    for (const time of shocks(false)) expect(time).toBeLessThan(-3);
+  });
+
   it("lands every small file with its own drop and wakes the sea", () => {
     const timeline = withFiles();
     timeline.burst();

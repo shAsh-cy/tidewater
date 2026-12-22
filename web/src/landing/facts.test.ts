@@ -53,9 +53,8 @@ describe("the hero", () => {
     expect(facts?.before).toBe(`${before.length} small files`);
     expect(facts?.after).toBe(`${after.length} well-sized files`);
     const rows = before.reduce((sum, file) => sum + file[2], 0);
-    expect(facts?.saved).toBe(
-      `The same ${rows.toLocaleString("en-US")} rows, ${before.length - after.length} fewer files to open.`,
-    );
+    expect(facts?.became).toBe(`${before.length} small files became ${after.length}.`);
+    expect(facts?.rows).toBe(`The same ${rows.toLocaleString("en-US")} rows.`);
   });
 
   it("claims the same rows only when they are", () => {
@@ -63,7 +62,7 @@ describe("the hero", () => {
     const at = heal.frames.findIndex((frame) => frame.step.op === "compact");
     const file = changed.frames[at]?.partitions[0]?.files[0];
     if (file) file[2] = 1;
-    expect(heroFacts(changed as unknown as Scenario)?.saved).toBe("28 fewer files to open.");
+    expect(heroFacts(changed as unknown as Scenario)?.rows).toBe("");
   });
 
   it("has nothing to show without a scenario or without a compaction", () => {

@@ -76,7 +76,7 @@ export const palettes: Readonly<Record<Theme, Palette>> = {
   // Night: a deep blue page and surfaces, pale blue ink.
   dark: {
     bg: "#062547",
-    surface: "#082c54",
+    surface: "#0c3d70",
     surfaceRaised: "#0a3563",
     border: "#14497a",
     borderStrong: "#6fa9d2",

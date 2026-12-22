@@ -1,7 +1,7 @@
 // The ramps and the Bayer matrix for style sheets: custom properties and a mask image.
 import type { Theme } from "../design/tokens";
-import { EDGE, edgeCell } from "./dither";
-import { WATER } from "./ramps";
+import { EDGE, edgeCell } from "./dither.ts";
+import { WATER } from "./ramps.ts";
 
 /** Writes the colours of a theme as --water-tone-0 to 7, --water-warm-0 to 2, --water-deep-0 to 2 and --water-ink. */
 export function applyWaterColors(element: HTMLElement, theme: Theme): void {

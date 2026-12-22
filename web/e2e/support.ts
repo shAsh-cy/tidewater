@@ -2,7 +2,7 @@
 // so sample numbers only ever appear inside tests.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { Page, Route } from "@playwright/test";
+import { expect, type Page, type Route } from "@playwright/test";
 
 export const fixturesDir = fileURLToPath(new URL("../src/fixtures/", import.meta.url));
 
@@ -115,4 +115,25 @@ export async function withoutWebGl(page: Page): Promise<void> {
       return kind === "webgl2" ? null : original.call(this, kind, ...rest);
     } as typeof original;
   });
+}
+
+/**
+ * Opens the landing page with its clock held, so that it moves only by page.clock. On a slow machine
+ * the water would otherwise stand still for good, because software draws it.
+ */
+export async function openHeld(page: Page): Promise<void> {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
+  await page.goto("/");
+  await untilDrawn(page);
+}
+
+/** Moves a held clock until the canvas shows the headline. */
+export async function untilDrawn(page: Page): Promise<void> {
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(34);
+      return page.locator("h1").getAttribute("data-drawn");
+    })
+    .toBe("");
 }

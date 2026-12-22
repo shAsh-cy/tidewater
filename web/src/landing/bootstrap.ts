@@ -7,10 +7,12 @@ import { applyWaterColors, edgeMask } from "../water/css";
 import type { FileGroup } from "../water/files";
 import { Water } from "../water/water";
 import { LandingController } from "./controller";
-import type { LandingStore } from "./store";
+import { atRest, type LandingStore } from "./store";
 
-/** The compaction plays once by itself, this long after the page opened. */
-const FIRST_BURST_MS = 3200;
+/** The compaction plays once by itself, this long after the first frame: time to read what is there. */
+const FIRST_BURST_MS = 6000;
+
+const PAUSED = "tidewater:water-paused";
 
 export interface LandingSetup {
   readonly store: LandingStore;
@@ -38,6 +40,23 @@ function followTheme({ store, window: win }: LandingSetup, water: Water): void {
   });
 }
 
+/** Whether the reader has paused the water on this visit. Storage can be switched off in the browser. */
+function pausedBefore(win: Window): boolean {
+  try {
+    return win.sessionStorage.getItem(PAUSED) === "yes";
+  } catch {
+    return false;
+  }
+}
+
+function rememberPause(win: Window, paused: boolean): void {
+  try {
+    win.sessionStorage.setItem(PAUSED, paused ? "yes" : "no");
+  } catch {
+    // Without storage the choice holds until the page is left.
+  }
+}
+
 function followMotion({ store, window: win }: LandingSetup, water: Water): void {
   win.matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", ({ matches }) => {
     store.update((state) => ({
@@ -45,22 +64,34 @@ function followMotion({ store, window: win }: LandingSetup, water: Water): void 
       reducedMotion: matches,
       lapse: { ...state.lapse, playing: state.lapse.playing && !matches },
     }));
-    water.setReducedMotion(matches);
+  });
+  let shown = store.getSnapshot();
+  store.subscribe(() => {
+    const [last, now] = [shown, store.getSnapshot()];
+    shown = now;
+    if (atRest(last) !== atRest(now)) water.setReducedMotion(atRest(now));
+    if (last.waterPaused !== now.waterPaused) rememberPause(win, now.waterPaused);
   });
 }
 
 /** Shows the compaction once to a reader who is still looking at the hero and has not started it. */
 function playOnce({ store, window: win, files }: LandingSetup, controller: LandingController): void {
-  if (files.length === 0) return;
+  if (files.length === 0 || atRest(store.getSnapshot())) return;
   let touched = false;
-  const stop = store.subscribe(() => {
-    touched ||= store.getSnapshot().compacted;
-  });
-  win.setTimeout(() => {
+  const start = () => {
     stop();
-    const atTop = win.scrollY < win.innerHeight / 4;
-    if (!touched && atTop && store.getSnapshot().water === "running") controller.toggleFiles();
-  }, FIRST_BURST_MS);
+    const watched = !win.document.hidden && win.scrollY < win.innerHeight / 4;
+    if (!touched && watched && store.getSnapshot().water === "running") controller.playCompaction();
+  };
+  let waiting = true;
+  const stop = store.subscribe(() => {
+    const { compacted, water } = store.getSnapshot();
+    touched ||= compacted;
+    if (!waiting || water !== "running") return;
+    waiting = false;
+    // The water has asked for this frame already. A hidden tab gets it when it is shown.
+    win.requestAnimationFrame(() => win.setTimeout(start, FIRST_BURST_MS));
+  });
 }
 
 export function startLanding(setup: LandingSetup): { water: Water; controller: LandingController } {
@@ -68,9 +99,10 @@ export function startLanding(setup: LandingSetup): { water: Water; controller: L
   const theme = startingTheme(win);
   const reducedMotion = win.matchMedia("(prefers-reduced-motion: reduce)").matches;
   // The time-lapse plays by itself when it is first seen: it draws only while it is on the screen.
-  const lapse = { frame: 0, playing: !reducedMotion };
-  store.update((state) => ({ ...state, theme, reducedMotion, lapse }));
-  const water = new Water({ theme, reducedMotion });
+  const waterPaused = pausedBefore(win);
+  const lapse = { frame: 0, playing: !reducedMotion && !waterPaused };
+  store.update((state) => ({ ...state, theme, reducedMotion, waterPaused, lapse }));
+  const water = new Water({ theme, reducedMotion: atRest(store.getSnapshot()) });
   water.setFiles(files);
   water.mode.subscribe(() => {
     const mode = water.mode.getSnapshot();

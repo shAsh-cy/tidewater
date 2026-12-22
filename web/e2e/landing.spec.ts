@@ -1,7 +1,7 @@
 // The landing page as built: complete at every size, usable without a pointer, without motion and
 // without WebGL2, and at rest when nobody looks.
 import { expect, test, type Page } from "@playwright/test";
-import { DESKTOP, PHONE, TABLET, WIDE, withoutWebGl } from "./support";
+import { DESKTOP, openHeld, PHONE, TABLET, WIDE, withoutWebGl } from "./support";
 
 const SIZES = [WIDE, DESKTOP, TABLET, PHONE] as const;
 
@@ -329,21 +329,30 @@ for (const colorScheme of ["light", "dark"] as const) {
           body: (await response.text()).replace(/<meta\s+http-equiv[^>]*>/, ""),
         });
       });
-      await open(page);
+      await openHeld(page);
       await control(page).click();
       const found: Record<string, number> = {};
       const measure = async (selector: string) => {
         found[selector] = Math.min(found[selector] ?? 21, await worstContrast(page, selector));
       };
       for (let i = 0; i < 3; i += 1) {
+        await page.clock.runFor(400);
         await measure(".hero__lede > p:first-child");
+        await measure(".hero__pause");
         if (size === DESKTOP) await measure(".site-header__nav");
       }
       await page.evaluate(() => {
         window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" });
       });
-      await expect(page.locator(".water")).toHaveAttribute("data-view", "deep");
+      const water = page.locator(".water");
+      await expect
+        .poll(async () => {
+          await page.clock.runFor(34);
+          return water.getAttribute("data-view");
+        })
+        .toBe("deep");
       for (let i = 0; i < 2; i += 1) {
+        await page.clock.runFor(400);
         await measure(".site-footer__line");
         await measure(".site-footer__links");
       }

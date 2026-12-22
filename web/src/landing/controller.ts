@@ -4,7 +4,10 @@ import { otherTheme } from "../design/theme";
 import type { Scenario } from "../generated/report";
 import type { StoryState } from "../story/steps";
 import type { Water } from "../water/water";
-import type { LandingState, LandingStore, LapseState } from "./store";
+import { atRest, type LandingState, type LandingStore, type LapseState } from "./store";
+
+/** A press this soon after the compaction has started by itself was meant to start it. */
+const LATE_PRESS_MS = 1000;
 
 export interface LandingDeps {
   readonly store: LandingStore;
@@ -15,6 +18,7 @@ export interface LandingDeps {
 
 export class LandingController {
   readonly #deps: LandingDeps;
+  #playedAt = Number.NEGATIVE_INFINITY;
 
   constructor(deps: LandingDeps) {
     this.#deps = deps;
@@ -34,10 +38,22 @@ export class LandingController {
 
   /** Compacts the files on the water, or breaks them up again. */
   toggleFiles(): void {
+    if (performance.now() - this.#playedAt < LATE_PRESS_MS) return;
     const compacted = !this.#state.compacted;
     if (compacted) this.#deps.water.burst();
     else this.#deps.water.split();
     this.#set({ compacted });
+  }
+
+  /** Compacts the files without being asked, and so without a shock through the headline. */
+  playCompaction(): void {
+    this.#playedAt = performance.now();
+    this.#deps.water.burst(false);
+    this.#set({ compacted: true });
+  }
+
+  toggleWater(): void {
+    this.#set({ waterPaused: !this.#state.waterPaused });
   }
 
   #lapse(patch: Partial<LapseState>): void {
@@ -65,8 +81,8 @@ export class LandingController {
     return {
       scenario,
       read: () => {
-        const { lapse, theme, reducedMotion } = store.getSnapshot();
-        return { ...lapse, theme, reducedMotion };
+        const state = store.getSnapshot();
+        return { ...state.lapse, theme: state.theme, reducedMotion: atRest(state) };
       },
       subscribe: store.subscribe,
       next: () => {

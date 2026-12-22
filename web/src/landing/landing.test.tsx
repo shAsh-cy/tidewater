@@ -16,6 +16,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   browser = fakeBrowser();
   localStorage.clear();
+  sessionStorage.clear();
   motion = Object.assign(new EventTarget(), { matches: false });
   vi.stubGlobal("matchMedia", (query: string) => {
     if (query.includes("reduced-motion")) return motion;
@@ -39,8 +40,10 @@ const click = (name: string | RegExp) => {
     screen.getByRole("button", { name }).click();
   });
 };
+/** Draws the first frame, if there is one to draw, and lets the time pass. */
 const seconds = (n: number) => {
   act(() => {
+    browser.frame();
     vi.advanceTimersByTime(n * 1000);
   });
 };
@@ -59,42 +62,83 @@ describe("the hero", () => {
     expect(screen.getByText("30 small files")).toBeTruthy();
   });
 
-  it("plays the compaction once by itself", () => {
-    const { store } = open();
-    seconds(3);
+  it("plays the compaction once by itself, six seconds after the first frame", () => {
+    const { store, water } = open();
+    const burst = vi.spyOn(water, "burst");
+    act(() => {
+      vi.advanceTimersByTime(20_000);
+    });
+    // Nothing has been drawn yet, as in a tab that opened in the background.
     expect(store.getSnapshot().compacted).toBe(false);
-    seconds(1);
+    seconds(5.9);
+    expect(store.getSnapshot().compacted).toBe(false);
+    seconds(0.2);
     expect(store.getSnapshot().compacted).toBe(true);
+    // Without the shock, which would break the headline up.
+    expect(burst).toHaveBeenCalledExactlyOnceWith(false);
+    seconds(2);
     click("Break them up");
     seconds(20);
     expect(store.getSnapshot().compacted).toBe(false);
+  });
+
+  it("does not undo the compaction for a press that came just after it had started", () => {
+    const { store } = open();
+    seconds(6);
+    click("Break them up");
+    expect(store.getSnapshot().compacted).toBe(true);
+    seconds(1);
+    click("Break them up");
+    expect(store.getSnapshot().compacted).toBe(false);
+  });
+
+  it("does not play it in a hidden tab, nor when the reader comes back", () => {
+    const { store } = open();
+    seconds(5);
+    act(() => {
+      browser.hide(true);
+    });
+    seconds(2);
+    act(() => {
+      browser.hide(false);
+    });
+    seconds(20);
+    expect(store.getSnapshot().compacted).toBe(false);
+  });
+
+  it("still tells how many files there were after it has played the compaction", () => {
+    open();
+    seconds(7);
+    expect(screen.getByText("2 well-sized files")).toBeTruthy();
+    // The reader may look at the panel for the first time now.
+    expect(document.querySelector(".hero__files")?.textContent).toMatch(/\b30\b/);
   });
 
   it("does not play it for a reader who has used the control, scrolled on, or wants no motion", () => {
     const used = open();
     click("Compact them");
     click("Break them up");
-    seconds(5);
+    seconds(8);
     expect(used.store.getSnapshot().compacted).toBe(false);
     cleanup();
 
     vi.stubGlobal("scrollY", 700);
     const gone = open();
-    seconds(5);
+    seconds(8);
     expect(gone.store.getSnapshot().compacted).toBe(false);
     cleanup();
 
     vi.stubGlobal("scrollY", 0);
     motion.matches = true;
     const still = open();
-    seconds(5);
+    seconds(8);
     expect(still.store.getSnapshot()).toMatchObject({ compacted: false, water: "still" });
   });
 
   it("tells the same without WebGL2, with no control that does nothing", () => {
     browser.support.webgl2 = false;
     const { store } = open();
-    seconds(5);
+    seconds(8);
     expect(store.getSnapshot()).toMatchObject({ water: "unavailable", compacted: false });
     expect(screen.getByText("30 small files, compacted into 2 well-sized files")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Compact them" })).toBeNull();
@@ -111,6 +155,43 @@ describe("the hero", () => {
       canvas?.dispatchEvent(new Event("webglcontextrestored"));
     });
     expect(screen.getByRole("button", { name: "Compact them" })).toBeTruthy();
+  });
+});
+
+describe("the pause of the water", () => {
+  it("stops the water, the basins and the first compaction, and is kept for the visit", () => {
+    const { store, controller } = open();
+    click("Pause the water");
+    expect(store.getSnapshot()).toMatchObject({ water: "still", waterPaused: true });
+    if (published.scenario)
+      expect(controller.basinSource(published.scenario).read().reducedMotion).toBe(true);
+    seconds(10);
+    expect(store.getSnapshot().compacted).toBe(false);
+    cleanup();
+
+    const again = open();
+    expect(again.store.getSnapshot()).toMatchObject({ water: "still", lapse: { playing: false } });
+    click("Resume the water");
+    seconds(10);
+    expect(again.store.getSnapshot()).toMatchObject({ water: "running", compacted: false });
+  });
+
+  it("is not offered where the water does not move anyway", () => {
+    motion.matches = true;
+    open();
+    expect(screen.queryByRole("button", { name: /the water/ })).toBeNull();
+    cleanup();
+    motion.matches = false;
+    browser.support.webgl2 = false;
+    open();
+    expect(screen.queryByRole("button", { name: /the water/ })).toBeNull();
+  });
+
+  it("works without storage", () => {
+    vi.stubGlobal("sessionStorage", undefined);
+    const { store } = open();
+    click("Pause the water");
+    expect(store.getSnapshot().waterPaused).toBe(true);
   });
 });
 

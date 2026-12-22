@@ -43,8 +43,10 @@ export interface HeroFacts {
   readonly groups: readonly FileGroup[];
   readonly before: string;
   readonly after: string;
-  /** What the compaction changed and what it did not. */
-  readonly saved: string;
+  /** What the compaction did to the number of files. */
+  readonly became: string;
+  /** What it did not change. Empty when the two frames hold different rows. */
+  readonly rows: string;
 }
 
 /** The first compaction of the scenario: the files it found and the files it left. */
@@ -57,15 +59,16 @@ export function heroFacts(scenario: Scenario | null): HeroFacts | null {
     frame.partitions.find((p) => p.partition === name)?.files.map((file) => file[1]) ?? [];
   const [before, after] = [filesOf(found), filesOf(left)];
   const rows = (files: readonly FileBox[]) => sum(files.map((file) => file[2]));
-  const same = rows(before) === rows(after) ? `The same ${formatCount(rows(after))} rows, ` : "";
+  const small = describeFiles(before, scenario.target_file_size_bytes);
   return {
     groups: found.partitions.map(({ partition }) => ({
       small: bytes(found, partition),
       merged: bytes(left, partition),
     })),
-    before: describeFiles(before, scenario.target_file_size_bytes),
+    before: small,
     after: describeFiles(after, scenario.target_file_size_bytes),
-    saved: `${same}${formatCount(before.length - after.length)} fewer files to open.`,
+    became: `${small} became ${formatCount(after.length)}.`,
+    rows: rows(before) === rows(after) ? `The same ${formatCount(rows(after))} rows.` : "",
   };
 }
 

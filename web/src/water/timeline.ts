@@ -25,6 +25,8 @@ export type StepFields = (sea: Drop | undefined, glass: Drop | undefined) => voi
 interface Ring {
   readonly at: Point;
   readonly since: number;
+  /** When its shock went through the headline. */
+  readonly shock: number;
 }
 
 /** A value on its way to a target. Its course does not depend on how often it is read. */
@@ -101,12 +103,13 @@ export class Timeline {
     }
   }
 
-  burst(): void {
+  /** A burst can leave the headline alone, for one that nobody asked for. */
+  burst(shock = true): void {
     if (this.compacted) return;
     this.#turn(true);
     this.compactAt = this.now;
     for (const { x, z } of this.layout.berths) {
-      this.#rings.unshift({ at: [x, z], since: this.now });
+      this.#rings.unshift({ at: [x, z], since: this.now, shock: shock ? this.now : LONG_AGO });
       this.#later.push({ due: this.now + 0.85, drop: seaDrop([x, z], 1.1, 0.5) });
     }
     this.#rings.length = Math.min(this.#rings.length, MAX_RINGS);

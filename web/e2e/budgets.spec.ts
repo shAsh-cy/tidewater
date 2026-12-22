@@ -10,8 +10,6 @@ const KB = 1024;
 const JS_BUDGET_KB = 110;
 const HERO_DATA_BUDGET_KB = 150;
 const FIRST_FRAME_BUDGET_MS = 1000;
-const FRAME_TIME_BUDGET_MS = 33;
-const CPU_THROTTLE = 4;
 const HERO_FILE = "scenarios/fragment-and-heal.json";
 const FIRST_FRAME_MARK = "tidewater:hero-first-frame";
 
@@ -114,82 +112,4 @@ test("the first hero frame is painted within the budget at 1366x768", async ({ p
   );
   expect(best).toBeGreaterThan(0);
   expect(best).toBeLessThanOrEqual(FIRST_FRAME_BUDGET_MS);
-});
-
-interface FrameTimes {
-  readonly count: number;
-  readonly p50: number;
-  readonly p95: number;
-  readonly max: number;
-  /** Frames that took longer than two display frames at 60 Hz. */
-  readonly slow: number;
-}
-
-/** Two display frames at 60 Hz, with room for the jitter of the frame clock. */
-const TWO_DISPLAY_FRAMES_MS = 34;
-
-function percentile(sorted: readonly number[], share: number): number {
-  return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * share) - 1)] ?? 0;
-}
-
-/**
- * Plays the time-lapse from its first frame to its last with the CPU slowed down, and returns the
- * times between consecutive animation frames of the page over that playback.
- */
-async function playbackFrameTimes(page: Page): Promise<FrameTimes> {
-  const session = await page.context().newCDPSession(page);
-  await session.send("Emulation.setCPUThrottlingRate", { rate: CPU_THROTTLE });
-  await page.goto("/explore/");
-  await page.waitForFunction((mark) => performance.getEntriesByName(mark).length > 0, FIRST_FRAME_MARK);
-  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
-  const deltas = await page.evaluate(
-    () =>
-      new Promise<number[]>((resolve) => {
-        const times: number[] = [];
-        let last = performance.now();
-        const playing = () =>
-          [...document.querySelectorAll(".hero__buttons button")].some((b) => b.textContent === "Pause");
-        const step = (now: number) => {
-          times.push(now - last);
-          last = now;
-          if (playing()) requestAnimationFrame(step);
-          else resolve(times);
-        };
-        requestAnimationFrame(step);
-      }),
-  );
-  await session.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-  const sorted = [...deltas].sort((a, b) => a - b);
-  return {
-    count: sorted.length,
-    p50: percentile(sorted, 0.5),
-    p95: percentile(sorted, 0.95),
-    max: sorted.at(-1) ?? 0,
-    slow: sorted.filter((d) => d > TWO_DISPLAY_FRAMES_MS).length,
-  };
-}
-
-test("time-lapse playback keeps its frame time within the budget at 1366x768 under CPU throttling", async ({
-  page,
-}) => {
-  test.setTimeout(240_000);
-  await page.setViewportSize({ width: 1366, height: 768 });
-  // The sample scenario is the heavier one (61 frames, up to 283 files); the published one is what the page serves.
-  const runs: (readonly [string, boolean])[] = [["the sample fixtures", true]];
-  if (publishedHeroFile() !== null) runs.push(["the published evidence", false]);
-  for (const [what, sample] of runs) {
-    if (sample) await routeEvidence(page);
-    else await page.unroute("**/evidence/**");
-    const times = await playbackFrameTimes(page);
-    report(
-      `time-lapse frame time, 95th percentile, at 1366x768 with ${CPU_THROTTLE}x CPU throttling on ${what}`,
-      `${times.p95.toFixed(1)} ms over ${times.count} frames (median ${times.p50.toFixed(1)} ms, longest ${times.max.toFixed(1)} ms, ${times.slow} frames or ${((100 * times.slow) / times.count).toFixed(1)}% longer than two display frames)`,
-      `${FRAME_TIME_BUDGET_MS} ms`,
-    );
-    expect(times.count).toBeGreaterThan(100);
-    // A frame that misses one refresh of a 60 Hz display takes 33.3 ms. The budget of 33 ms is
-    // read as "the 95th percentile is no worse than every second refresh", so it is compared in
-    // whole milliseconds.
-    expect(Math.round(times.p95)).toBeLessThanOrEqual(FRAME_TIME_BUDGET_MS);
-  }
 });

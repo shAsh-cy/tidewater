@@ -9,33 +9,43 @@ body {
   line-height: 1.55;
 }
 
+/* Everything is in the flow, so that larger text pushes what follows it and never covers it. */
 .hero {
   position: relative;
-  height: 100svh;
-  min-height: 640px;
+  display: grid;
+  grid-template: auto 1fr / auto minmax(0, min(350px, 31vw));
+  gap: 24px;
+  justify-content: space-between;
+  min-height: max(640px, 100svh);
+  padding-inline: max(24px, calc(50% - 680px));
 }
 
 .hero__title {
-  --size: clamp(34px, min(6.3vw, 14.5vh), 104px);
-
-  position: absolute;
-  top: clamp(84px, 13vh, 150px);
-  left: max(24px, calc(50% - 680px));
-  font-size: var(--size);
+  margin-top: clamp(84px, 13vh, 150px);
+  font-size: clamp(min(34px, 8.75vw), min(6.3vw, 14.5vh), 104px);
   letter-spacing: -0.02em;
   line-height: 0.98;
 }
 
 .hero__lede {
-  position: absolute;
-  top: clamp(92px, 14vh, 170px);
-  right: max(24px, calc(50% - 680px));
-  width: min(350px, 31vw);
+  align-self: start;
+  margin-top: clamp(92px, 14vh, 170px);
   font-weight: 500;
   line-height: 1.42;
+  text-wrap: pretty;
+}
+
+/* It ends close to the text and does not reach the headline above, but covers all of the lines. */
+.hero__lede > .veil::before {
+  inset: -8px -14px;
+  opacity: 0.8;
+  filter: blur(5px);
 }
 
 .hero__actions {
+  /* Above the soft fields of the text before it and of the button after it. */
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
@@ -46,21 +56,39 @@ body {
   padding: 14px 17px;
 }
 
+.hero__pause {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
 .hero__files {
-  position: absolute;
-  bottom: 58px;
-  left: 50%;
+  position: relative;
+  z-index: 1;
+  grid-column: 1 / -1;
+  align-self: end;
+  justify-self: center;
   display: flex;
   gap: 20px;
   align-items: center;
   justify-content: space-between;
-  width: min(640px, 100% - 48px);
+  width: min(640px, 100%);
+  margin-bottom: 58px;
   padding: 14px 14px 14px 24px;
   border-radius: 14px;
   background: var(--tw-surface);
   font-size: 17px;
   line-height: 1.35;
-  translate: -50%;
 }
 
 .hero__files strong {
@@ -108,7 +136,8 @@ body {
   left: 0;
   height: 60px;
   background: var(--depth);
-  mask: var(--water-edge) 0 0 / 240px 60px repeat-x;
+  /* The script draws the edge. Without it the sections meet in a straight line. */
+  mask: var(--water-edge, linear-gradient(transparent, transparent)) 0 0 / 240px 60px repeat-x;
   image-rendering: pixelated;
   pointer-events: none;
 }
@@ -317,6 +346,11 @@ body {
 .square--warning {
   border-color: var(--water-warm-2);
   background: var(--water-warm-0);
+  color: var(--water-deep-2);
+}
+
+.square--critical .tw-icon,
+.square--warning .tw-icon {
   color: var(--water-warm-2);
 }
 
@@ -325,6 +359,7 @@ body {
 }
 
 .square__word {
+  min-width: 0;
   padding-right: 8px;
   font-size: 15px;
   font-weight: 600;
@@ -482,15 +517,14 @@ body {
     font-size: 17px;
   }
 
-  /* The text follows the three lines of the headline. */
-  .hero__lede {
-    --size: clamp(34px, min(6.3vw, 14.5vh), 104px);
+  .hero {
+    grid-template: auto auto 1fr / minmax(0, 1fr);
+    gap: 20px;
+  }
 
-    top: calc(clamp(84px, 13vh, 150px) + 2.94 * var(--size) + 20px);
-    right: 24px;
-    left: 24px;
-    width: auto;
+  .hero__lede {
     max-width: 640px;
+    margin-top: 0;
   }
 
   .hero__actions .site-button {
@@ -552,6 +586,7 @@ body {
   .runs th {
     padding-right: 4px;
     font-size: 14px;
+    overflow-wrap: anywhere;
   }
 
   .runs td {
@@ -559,8 +594,10 @@ body {
   }
 
   .square__word {
+    max-width: 100%;
     padding: 2px 3px;
     font-size: 12px;
+    overflow-wrap: anywhere;
   }
 
   .runs .square:has(.square__word) {
@@ -569,7 +606,11 @@ body {
   }
 
   .bill {
-    font-size: 15px;
+    font-size: clamp(13px, 4vw, 15px);
+  }
+
+  .bill th {
+    overflow-wrap: anywhere;
   }
 
   .bill thead th {
@@ -578,12 +619,11 @@ body {
 
   .bill th,
   .bill td {
-    padding-left: 6px;
+    padding-left: clamp(3px, 1.5vw, 6px);
   }
 
   .hero__files {
-    bottom: 26px;
-    z-index: 1;
+    margin-bottom: 26px;
   }
 
   .hero__files strong {
@@ -595,5 +635,39 @@ body {
     font-size: 14px;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
+  }
+}
+
+/* Without the script nothing answers these. The text and the links are all there. */
+@media (scripting: none) {
+  .site-header button:not([popovertarget]),
+  .lapse__basin,
+  .lapse__controls,
+  .story__engines,
+  .story__tank button,
+  .terminal button {
+    display: none;
+  }
+}
+
+/* The browser takes the backgrounds away here, and with them the track and the thumb. */
+@media (forced-colors: active) {
+  .lapse__controls input::-webkit-slider-runnable-track {
+    border: 1px solid CanvasText;
+  }
+
+  .lapse__controls input::-moz-range-track {
+    border: 1px solid CanvasText;
+  }
+
+  .lapse__controls input::-webkit-slider-thumb {
+    margin-top: -13px;
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .lapse__controls input::-moz-range-thumb {
+    background: Highlight;
+    forced-color-adjust: none;
   }
 }

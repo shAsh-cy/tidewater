@@ -94,8 +94,10 @@ export class Water {
   /** Lets an h1 stand in the water. Each of its child elements is one line. */
   showHeadline(headline: HTMLElement): () => void {
     this.#headline = headline;
+    this.#resizes.observe(headline);
     this.#refit();
     return () => {
+      this.#resizes.unobserve(headline);
       headline.removeAttribute("data-drawn");
       if (this.#headline === headline) this.#headline = null;
       this.#refit();
@@ -125,10 +127,10 @@ export class Water {
     this.#wake();
   }
 
-  /** Breaks the small files up into their merged ones. */
-  burst(): void {
+  /** Breaks the small files up into their merged ones. The shock goes through the headline as well. */
+  burst(shock?: boolean): void {
     this.#fit();
-    this.#timeline.burst();
+    this.#timeline.burst(shock);
     this.#wake();
   }
 

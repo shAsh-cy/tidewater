@@ -26,9 +26,14 @@ export interface HeadlineImage {
   readonly box: HeadlineBox;
 }
 
-/** Draws the text of the h1 where the page lays it out. Each child element is one line. */
-export function readHeadline(headline: HTMLElement, hero: HTMLElement, ratio: number): HeadlineImage {
+/**
+ * Draws the text of the h1 where the page lays it out. Each child element is one line. When one of
+ * them needs two, there is no picture, and the page shows its own text.
+ */
+export function readHeadline(headline: HTMLElement, hero: HTMLElement, ratio: number): HeadlineImage | null {
   const css = getComputedStyle(headline);
+  const size = Number.parseFloat(css.fontSize);
+  if ([...headline.children].some((line) => line.getBoundingClientRect().height > size * 1.8)) return null;
   const outer = headline.getBoundingClientRect();
   const origin = hero.getBoundingClientRect();
   const image = document.createElement("canvas");
@@ -59,7 +64,7 @@ export function readHeadline(headline: HTMLElement, hero: HTMLElement, ratio: nu
       right: left + image.width / ratio,
       bottom: top + image.height / ratio,
       baseline: top + PAD + baseline,
-      size: Number.parseFloat(css.fontSize),
+      size,
     },
   };
 }

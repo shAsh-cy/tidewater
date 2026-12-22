@@ -1,10 +1,11 @@
 // The first screen: what the project does, and the files of the published scenario on the water.
+import { Icon } from "../design/icons";
 import { attachHeadline, attachHero } from "../water/attach";
 import { useRenderer } from "../water/useRenderer";
 import type { Water } from "../water/water";
 import type { LandingController } from "./controller";
 import type { HeroFacts } from "./facts";
-import { useStore } from "./store";
+import { canPause, useStore } from "./store";
 
 interface HeroProps {
   readonly water: Water;
@@ -12,12 +13,30 @@ interface HeroProps {
   readonly facts: HeroFacts | null;
 }
 
-function Lede() {
+/** Stops the water, and lets it go on. */
+function PauseWater({ controller }: { controller: LandingController }) {
+  const paused = useStore((s) => s.waterPaused);
+  if (!useStore(canPause)) return null;
   return (
-    <div className="hero__lede veil" data-dry="">
-      <p>
-        Apache Iceberg stores tables as many files, which maintenance programs rewrite. Tidewater tests these
-        programs against live writers, crashes and lost replies, and checks every row.
+    <button
+      type="button"
+      className="hero__pause veil"
+      onClick={() => {
+        controller.toggleWater();
+      }}
+    >
+      <Icon name={paused ? "play" : "pause"} />
+      {paused ? "Resume the water" : "Pause the water"}
+    </button>
+  );
+}
+
+function Lede({ controller }: { controller: LandingController }) {
+  return (
+    <div className="hero__lede" data-dry="">
+      <p className="veil">
+        Apache Iceberg stores tables as many files, which maintenance programs rewrite. Tidewater tests them
+        against live writers, crashes and lost replies, and checks every row.
       </p>
       <p className="hero__actions">
         <a className="site-button" href="#findings">
@@ -27,8 +46,15 @@ function Lede() {
           Run it yourself
         </a>
       </p>
+      <PauseWater controller={controller} />
     </div>
   );
+}
+
+/** What the panel says under the number of files. */
+function note(facts: HeroFacts, drawn: boolean, compacted: boolean): string {
+  if (!drawn) return facts.rows;
+  return compacted ? `${facts.became} ${facts.rows}` : "A query over the whole table opens them all.";
 }
 
 /** The files in words, with the control that compacts them. Without the water it only tells. */
@@ -39,8 +65,8 @@ function Files({ controller, facts }: { controller: LandingController; facts: He
   return (
     <div className="hero__files" data-dry="">
       <div role="status">
-        <strong>{drawn ? now : `${facts.before}, compacted into ${facts.after}`}</strong>
-        <span>{drawn && !compacted ? "Every query on the table has to open all of them." : facts.saved}</span>
+        <strong>{drawn ? now : `${facts.before}, compacted into ${facts.after}`}</strong>{" "}
+        <span>{note(facts, drawn, compacted)}</span>
       </div>
       {drawn ? (
         <button
@@ -65,7 +91,7 @@ export function Hero({ water, controller, facts }: HeroProps) {
         <span>maintenance </span>
         <span>lose your data?</span>
       </h1>
-      <Lede />
+      <Lede controller={controller} />
       {facts ? <Files controller={controller} facts={facts} /> : null}
     </div>
   );

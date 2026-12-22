@@ -5,6 +5,8 @@ type Listener = () => void;
 
 export interface Store<S> {
   getSnapshot: () => S;
+  /** The state the store was made with, which is what the build has written into a page. */
+  getInitial: () => S;
   subscribe: (listener: Listener) => () => void;
   update: (fn: (state: S) => S) => void;
 }
@@ -14,6 +16,7 @@ export function createStore<S>(initial: S): Store<S> {
   const listeners = new Set<Listener>();
   return {
     getSnapshot: () => state,
+    getInitial: () => initial,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {
@@ -39,8 +42,12 @@ export type UseStore<S> = <T>(selector: (state: S) => T) => T;
 export function bindStore<S>(standard: Store<S>): { StoreContext: Context<Store<S>>; useStore: UseStore<S> } {
   const StoreContext = createContext(standard);
   const useStore: UseStore<S> = (selector) => {
-    const { subscribe, getSnapshot } = useContext(StoreContext);
-    return useSyncExternalStore(subscribe, () => selector(getSnapshot()));
+    const { subscribe, getSnapshot, getInitial } = useContext(StoreContext);
+    return useSyncExternalStore(
+      subscribe,
+      () => selector(getSnapshot()),
+      () => selector(getInitial()),
+    );
   };
   return { StoreContext, useStore };
 }

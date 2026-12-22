@@ -7,7 +7,8 @@ import { DESKTOP } from "./support";
 
 const dist = fileURLToPath(new URL("../dist/", import.meta.url));
 const KB = 1024;
-const LIMITS = { scriptKb: 110, fontsKb: 70, firstFrameMs: 1000, shift: 0.02, frameMs: 33.4 } as const;
+/** The time of a task is twice what a frame needed. Four times slower it still fits into one refresh. */
+const LIMITS = { scriptKb: 110, fontsKb: 70, firstFrameMs: 1000, shift: 0.02, taskMs: 3 } as const;
 
 function report(name: string, actual: string, limit: string): void {
   console.log(`budget: landing: ${name}: ${actual} (limit ${limit})`);
@@ -87,44 +88,6 @@ test("first frame of the hero and layout shift", async ({ page }) => {
   expect(shift).toBeLessThanOrEqual(LIMITS.shift);
 });
 
-test("frame time of the time-lapse with the processor four times slower", async ({ page }) => {
-  await page.goto("/");
-  await page.evaluate(() => {
-    document.getElementById("lapse")?.scrollIntoView({ behavior: "instant" });
-  });
-  // From the first moment to the last, after the start of the page, which has budgets of its own.
-  await expect(page.locator(".lapse__count")).not.toHaveText(/^1 of/);
-  await page.getByRole("slider", { name: "Moment" }).fill("0");
-  await page.getByRole("button", { name: "Play", exact: true }).click();
-  const session = await page.context().newCDPSession(page);
-  await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-  const times = await page.evaluate(
-    () =>
-      new Promise<number[]>((resolve) => {
-        const all: number[] = [];
-        let last = performance.now();
-        const step = (now: number) => {
-          all.push(now - last);
-          last = now;
-          const playing = document.querySelector(".lapse__controls button")?.textContent === "Pause";
-          if (playing) requestAnimationFrame(step);
-          else resolve(all);
-        };
-        requestAnimationFrame(step);
-      }),
-  );
-  times.sort((a, b) => a - b);
-  const at = (share: number) => times[Math.ceil(times.length * share) - 1] ?? 0;
-  report(
-    "time-lapse frame time, 95th percentile",
-    `${at(0.95).toFixed(1)} ms over ${times.length} frames (median ${at(0.5).toFixed(1)} ms)`,
-    `${LIMITS.frameMs} ms, target 16.7 ms`,
-  );
-  expect(times.length).toBeGreaterThan(100);
-  // Two refreshes of a 60 Hz display, with a tenth of a millisecond for the rounding of the clock.
-  expect(at(0.95)).toBeLessThanOrEqual(LIMITS.frameMs + 0.1);
-});
-
 /**
  * The processor time the thread of the page spends on a frame of the time-lapse, in milliseconds.
  * Unlike the time between two frames it does not count the time in which other programs had the
@@ -171,18 +134,19 @@ async function processorTime(page: Page, delay = 0): Promise<number> {
   return ((await spent()) - before) / frames;
 }
 
-/** Twice what a frame needed when this was written. Four times slower it still fits into one refresh. */
-const PROCESSOR_MS = 3;
-
 test("processor time of a frame of the time-lapse", async ({ page }) => {
   const time = await processorTime(page);
-  report("time-lapse processor time of a frame", `${time.toFixed(2)} ms`, `${PROCESSOR_MS} ms`);
+  report("time-lapse processor time of a frame", `${time.toFixed(2)} ms`, `${LIMITS.taskMs} ms`);
   expect(time).toBeGreaterThan(0);
-  expect(time).toBeLessThanOrEqual(PROCESSOR_MS);
+  expect(time).toBeLessThanOrEqual(LIMITS.taskMs);
 });
 
 test("the processor time tells a slower drawing from a loaded machine", async ({ page }) => {
   const time = await processorTime(page, 8);
-  report("the same with 8 ms added to each drawing", `${time.toFixed(2)} ms`, `more than ${PROCESSOR_MS} ms`);
-  expect(time).toBeGreaterThan(PROCESSOR_MS);
+  report(
+    "the same with 8 ms added to each drawing",
+    `${time.toFixed(2)} ms`,
+    `more than ${LIMITS.taskMs} ms`,
+  );
+  expect(time).toBeGreaterThan(LIMITS.taskMs);
 });

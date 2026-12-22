@@ -48,15 +48,17 @@ export type Point = readonly [number, number];
 
 export function createStage(width: number, height: number, headline: HeadlineBox | null): Stage {
   const wide = width > WIDE;
-  const feet = wide && headline ? 1 - (headline.baseline + headline.size * 0.13) / height : NARROW_LINE;
+  const feet = headline ? 1 - (headline.baseline + headline.size * 0.13) / height : NARROW_LINE;
+  // On a low screen the headline reaches below the usual line, and the water goes down with it.
+  const line = wide ? feet : Math.min(NARROW_LINE, feet);
   const lift = wide && headline ? (headline.size * 0.4) / height : 0;
   return {
     width,
     height,
     aspect: width / height,
-    line: feet,
-    horizon: (feet + lift) * 2 - 1,
-    moon: wide ? { x: 0.24, rise: 0.4, radius: 0.17 } : { x: 0.58, rise: 0.085, radius: 0.078 },
+    line,
+    horizon: (line + lift) * 2 - 1,
+    moon: wide ? { x: 0.24, rise: 0.4, radius: 0.17 } : { x: 0.58, rise: 0.03, radius: 0.078 },
   };
 }
 

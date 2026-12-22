@@ -64,12 +64,13 @@ function RunTable({ matrix: { engines, scenarios, cells } }: { matrix: LandingMa
 
 function Runs({ matrix }: { matrix: LandingMatrix }) {
   const { engines, scenarios } = matrix;
+  const counts = matrixCounts(matrix);
   return (
     <div>
       <h3>
         {engines.length} engines, {scenarios.length} scenarios each
       </h3>
-      <p>{matrixCounts(matrix)}. Only a pass counts as a pass.</p>
+      <p>{counts ? `${counts}. Only a pass counts as a pass.` : "No run has a result yet."}</p>
       <RunTable matrix={matrix} />
       {engineNotes(matrix).map((note) => (
         <p key={note} className="source">
@@ -86,12 +87,13 @@ function Runs({ matrix }: { matrix: LandingMatrix }) {
 
 function Bugs({ bugs: all }: { bugs: readonly PlantedBug[] }) {
   const bugs = planted(all);
+  const counts = bugCounts(bugs);
   return (
     <div>
       <h3>{bugs.length} bugs planted on purpose</h3>
       <p>
         To test the tests, one mistake at a time was put into a copy of the reference engine.{" "}
-        {bugCounts(bugs)}.
+        {counts ? `${counts}.` : "None has been run yet."}
       </p>
       <ul className="bugs">
         {bugs.map(({ id, name, outcome }) => (

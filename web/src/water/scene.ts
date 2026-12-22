@@ -195,7 +195,7 @@ export class Scene {
     );
     block.set(
       "shocks",
-      rings.flatMap(({ at, since }) => [...screenAt(stage, camera, at), since, 0]),
+      rings.flatMap(({ at, shock }) => [...screenAt(stage, camera, at), shock, 0]),
     );
     const up = (from: number) => 1 - from / height + view.scroll;
     const { left, right, top, bottom } = headline?.box ?? NOWHERE;

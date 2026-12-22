@@ -16,6 +16,12 @@ describe("the stage", () => {
     expect(createStage(1366, 768, null).line).toBe(0.455);
   });
 
+  it("keeps the water under a headline that a low screen pushes down", () => {
+    const low = createStage(844, 390, { ...headline, baseline: 226, size: 53 });
+    expect((1 - low.line) * 390).toBeCloseTo(226 + 53 * 0.13);
+    expect(low.horizon).toBeCloseTo(low.line * 2 - 1);
+  });
+
   it("finds the same pixel again for the point of the sea under it", () => {
     const point = seaAt(stage, camera, 300, 600);
     expect(point).not.toBeNull();

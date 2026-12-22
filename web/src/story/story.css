@@ -86,10 +86,13 @@
 /* Three columns: A, B and C above, and right below each the part of D that it becomes. */
 .stage {
   --column: calc((100% - 28px) / 3);
+  /* Heights in lines, so that the boxes grow with the text in them. */
+  --file: calc(2lh + 36px);
+  --merged: calc(4lh + 38px);
 
   position: relative;
   width: 100%;
-  height: 292px;
+  height: calc(var(--file) + 5lh + var(--merged));
   font-size: 15px;
   line-height: 1.35;
 }
@@ -110,7 +113,7 @@
   top: 0;
   z-index: 1;
   width: var(--column);
-  height: 76px;
+  height: var(--file);
   padding: 10px 12px;
   border: 3px solid var(--water-warm-2);
   background: var(--water-warm-0);
@@ -145,7 +148,7 @@
 
 /* The delete file hangs on file B. */
 .stage__removal {
-  top: 64px;
+  top: calc(var(--file) - 12px);
   z-index: 2;
   width: calc(var(--column) + 28px);
   padding: 8px 12px;
@@ -167,7 +170,7 @@
 .stage__merged {
   bottom: 0;
   width: 100%;
-  height: 116px;
+  height: var(--merged);
   padding: 10px 12px;
   border: 3px solid var(--tw-size-near);
   background: var(--tw-depth-1);
@@ -181,8 +184,10 @@
 /* Not written yet, or thrown away: an empty place. */
 .stage[data-merged="none"] .stage__merged,
 .stage[data-merged="discarded"] .stage__merged {
+  border-color: var(--tw-border-strong);
   border-style: dashed;
-  opacity: 0.4;
+  background: none;
+  color: var(--tw-text-muted);
 }
 
 .stage[data-merged="discarded"] .stage__part {
@@ -205,11 +210,7 @@
 }
 
 .stage {
-  --stage-part-ink: #ffffff;
-}
-
-:root[data-theme="dark"] .stage {
-  --stage-part-ink: #052a52;
+  --stage-part-ink: light-dark(#ffffff, var(--story-ink));
 }
 
 .stage[data-merged="none"] .stage__part {
@@ -245,20 +246,35 @@
 
 @media (max-width: 520px) {
   .stage {
+    --file: calc(3lh + 20px);
+
     font-size: 14px;
   }
 
   .stage__file,
   .stage__removal,
   .stage__merged {
-    padding-inline: 8px;
+    padding-inline: 6px;
   }
 
   .stage__part {
-    padding-inline: 6px;
+    padding-inline: 4px;
   }
 
   .story__verdict {
     font-size: 20px;
+  }
+}
+
+/* The browser takes the backgrounds away here, and with them the choice and the place in the story. */
+@media (forced-colors: active) {
+  .story__engines [aria-pressed="true"] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .story__steps [aria-current="step"] {
+    border-color: Highlight;
   }
 }

@@ -6,9 +6,9 @@ import { createStore } from "../../state/external";
 import { validators } from "../../testing/harness";
 import { startLanding } from "../bootstrap";
 import type { LandingEvidence } from "../evidence";
-import { costFacts, heroFacts } from "../facts";
-import { LandingPage } from "../LandingPage";
-import { initialLanding, StoreContext } from "../store";
+import { heroFacts } from "../facts";
+import { Landing } from "../Landing";
+import { initialLanding } from "../store";
 
 /** Reads the published evidence as the build does. */
 export function readPublished(): LandingEvidence {
@@ -20,18 +20,6 @@ export function openLanding(evidence: LandingEvidence) {
   const { scenario } = evidence;
   const hero = heroFacts(scenario);
   const { water, controller } = startLanding({ store, window, scenario, files: hero?.groups ?? [] });
-  const lapse = scenario && { scenario, source: controller.basinSource(scenario) };
-  render(
-    <StoreContext.Provider value={store}>
-      <LandingPage
-        water={water}
-        controller={controller}
-        evidence={evidence}
-        hero={hero}
-        lapse={lapse}
-        cost={costFacts(evidence.cost)}
-      />
-    </StoreContext.Provider>,
-  );
+  render(<Landing store={store} water={water} controller={controller} evidence={evidence} hero={hero} />);
   return { store, water, controller };
 }

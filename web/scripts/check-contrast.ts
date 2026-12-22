@@ -33,6 +33,8 @@ type Vector = readonly [number, number, number];
 
 export const AA_TEXT = 4.5;
 export const AA_GRAPHIC = 3;
+/** What a panel needs to stand out from the page around it. */
+export const SURFACE_APART = 1.2;
 /** OKLab distance times 100 between two status colors as a dichromat sees them. */
 export const CVD_APART = 8;
 /** The same distance for full color vision. Statuses also differ by icon and label. */
@@ -141,6 +143,10 @@ function pairChecks(theme: Theme): Check[] {
       (["text", "textMuted", "accent"] as const).map((fg) =>
         atLeast(theme, "text contrast", `${fg} on depth ${i + 1}`, contrast(p[fg], color), AA_TEXT),
       ),
+    ),
+    // The panels of the landing page stand on its first two depths. Light ones have white water above them.
+    ...(theme === "dark" ? DEPTHS[theme].slice(0, 2) : []).map((color, i) =>
+      atLeast(theme, "surface apart", `surface on depth ${i + 1}`, contrast(p.surface, color), SURFACE_APART),
     ),
     ...GRAPHIC_PAIRS.map(([fg, bg]) =>
       atLeast(theme, "graphic contrast", `${fg} on ${bg}`, contrast(p[fg], p[bg]), AA_GRAPHIC),

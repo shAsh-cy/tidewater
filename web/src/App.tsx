@@ -174,13 +174,15 @@ export function App({ evidenceUrl }: { evidenceUrl: string }) {
           }}
         />
       </nav>
-      <main
-        role="tabpanel"
-        id={panelId("view", view)}
-        aria-labelledby={tabId("view", view)}
-        className="app__main"
-      >
-        {failed ? <DropError /> : <CurrentView view={view} />}
+      <main>
+        <div
+          role="tabpanel"
+          id={panelId("view", view)}
+          aria-labelledby={tabId("view", view)}
+          className="app__main"
+        >
+          {failed ? <DropError /> : <CurrentView view={view} />}
+        </div>
       </main>
       <Footer />
       <Backdrop />
