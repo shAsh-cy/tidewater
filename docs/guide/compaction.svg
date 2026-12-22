@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 195" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif">
+  <title id="t">Compaction</title>
+  <desc id="d">Twelve small files on the left become one large file on the right. The rows are the same.</desc>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#052a52"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="718" height="193" rx="12" fill="#f6fcff" stroke="#3f7196" stroke-width="2"/>
+  <text x="150" y="36" font-size="16" fill="#052a52" text-anchor="middle" font-weight="bold">Before</text>
+  <text x="560" y="36" font-size="16" fill="#052a52" text-anchor="middle" font-weight="bold">After</text>
+  <rect x="45" y="60" width="28" height="30" rx="5" fill="#b8431a" stroke="#b8431a" stroke-width="2"/>
+  <rect x="81" y="60" width="28" height="30" rx="5" fill="#b8431a" stroke="#b8431a" stroke-width="2"/>
+  <rect x="117" y="60" width="28" height="30" rx="5" fill="#b8431a" stroke="#b8431a" stroke-width="2"/>
+  <rect x="153" y="60" width="28" height="30" rx="5" fill="#b8431a" stroke="#b8431a" stroke-width="2"/>
+  <rect x="189" y="60" width="28" height="30" rx="5" fill="#b8431a" stroke="#b8431a" stroke-width="2"/>
+  <rect x="225" y="60" width="28" height="30" rx="5" fill="#b8431a" stroke="#b8431a" stroke-width="2"/>
+  <rect x="45" y="102" width="28" height="30" rx="5" fill="#b8431a" stroke="#b8431a" stroke-width="2"/>
+  <rect x="81" y="102" width="28" height="30" rx="5" fill="#b8431a" stroke="#b8431a" stroke-width="2"/>
+  <rect x="117" y="102" width="28" height="30" rx="5" fill="#b8431a" stroke="#b8431a" stroke-width="2"/>
+  <rect x="153" y="102" width="28" height="30" rx="5" fill="#b8431a" stroke="#b8431a" stroke-width="2"/>
+  <rect x="189" y="102" width="28" height="30" rx="5" fill="#b8431a" stroke="#b8431a" stroke-width="2"/>
+  <rect x="225" y="102" width="28" height="30" rx="5" fill="#b8431a" stroke="#b8431a" stroke-width="2"/>
+  <text x="150" y="172" font-size="14" fill="#2c5478" text-anchor="middle" font-weight="normal">12 files to open</text>
+  <line x1="290" y1="100" x2="440" y2="100" stroke="#052a52" stroke-width="2" marker-end="url(#tip)"/>
+  <text x="365" y="88" font-size="15" fill="#052a52" text-anchor="middle" font-weight="normal">compaction</text>
+  <rect x="460" y="60" width="200" height="80" rx="5" fill="#0b4f8f" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="560.0" y="105.0" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="normal">the same rows</text>
+  <text x="560" y="172" font-size="14" fill="#2c5478" text-anchor="middle" font-weight="normal">1 file to open</text>
+</svg>

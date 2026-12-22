@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 245" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif">
+  <title id="t">Snapshots</title>
+  <desc id="d">Three snapshots. The first lists file A, the second files A and B, the third files A, B and C.</desc>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#052a52"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="718" height="243" rx="12" fill="#f6fcff" stroke="#3f7196" stroke-width="2"/>
+  <text x="360" y="34" font-size="16" fill="#052a52" text-anchor="middle" font-weight="bold">Each change adds a snapshot. The old ones stay.</text>
+  <rect x="50" y="55" width="180" height="40" rx="5" fill="#e0f2fd" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="140.0" y="80.0" font-size="14" fill="#052a52" text-anchor="middle" font-weight="normal">snapshot 1</text>
+  <text x="140" y="113" font-size="13" fill="#2c5478" text-anchor="middle" font-weight="normal">Monday</text>
+  <rect x="270" y="55" width="180" height="40" rx="5" fill="#e0f2fd" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="360.0" y="80.0" font-size="14" fill="#052a52" text-anchor="middle" font-weight="normal">snapshot 2</text>
+  <text x="360" y="113" font-size="13" fill="#2c5478" text-anchor="middle" font-weight="normal">Tuesday</text>
+  <line x1="230" y1="75" x2="267" y2="75" stroke="#052a52" stroke-width="2" marker-end="url(#tip)"/>
+  <rect x="490" y="55" width="180" height="40" rx="5" fill="#e0f2fd" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="580.0" y="80.0" font-size="14" fill="#052a52" text-anchor="middle" font-weight="normal">snapshot 3</text>
+  <text x="580" y="113" font-size="13" fill="#2c5478" text-anchor="middle" font-weight="normal">Wednesday, now</text>
+  <line x1="450" y1="75" x2="487" y2="75" stroke="#052a52" stroke-width="2" marker-end="url(#tip)"/>
+  <rect x="95" y="185" width="90" height="40" rx="5" fill="#0b4f8f" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="140.0" y="210.0" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="normal">file A</text>
+  <rect x="315" y="185" width="90" height="40" rx="5" fill="#0b4f8f" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="360.0" y="210.0" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="normal">file B</text>
+  <rect x="535" y="185" width="90" height="40" rx="5" fill="#0b4f8f" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="580.0" y="210.0" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="normal">file C</text>
+  <line x1="140" y1="122" x2="140" y2="182" stroke="#052a52" stroke-width="2" marker-end="url(#tip)"/>
+  <line x1="360" y1="122" x2="152" y2="182" stroke="#052a52" stroke-width="2" marker-end="url(#tip)"/>
+  <line x1="360" y1="122" x2="360" y2="182" stroke="#052a52" stroke-width="2" marker-end="url(#tip)"/>
+  <line x1="580" y1="122" x2="164" y2="182" stroke="#052a52" stroke-width="2" marker-end="url(#tip)"/>
+  <line x1="580" y1="122" x2="372" y2="182" stroke="#052a52" stroke-width="2" marker-end="url(#tip)"/>
+  <line x1="580" y1="122" x2="580" y2="182" stroke="#052a52" stroke-width="2" marker-end="url(#tip)"/>
+</svg>

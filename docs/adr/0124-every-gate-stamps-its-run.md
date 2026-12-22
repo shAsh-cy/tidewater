@@ -80,6 +80,7 @@ How each gate could end with 0 without its work, and the count that shows the wo
 | `report` | no evidence document exists | documents read |
 | `screenshots` | every test skipped; a test that passes has written its file | tests passed |
 | `linkcheck` | the documents hold no link | links checked |
+| `guide-test` | the guide holds no command | blocks run |
 
 `linkcheck` had been in that state: the documents name each other between backticks and hold no
 markdown link to a file. It now checks those names too.

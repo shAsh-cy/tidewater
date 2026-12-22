@@ -15,7 +15,7 @@ SOAK_STEPS ?= 20000
 # writes its counts there, so that gates can run side by side.
 GATES := lint typecheck test-fast test-web dup check-fast test-py date-shift harness-smoke mutants-quick engine-smoke \
          e2e evidence-budget check engine-required test-slow test-engine mutants-full engines soak bench \
-         report screenshots linkcheck full
+         report screenshots linkcheck guide-test full
 # Not spelled $(MAKE) in the recipe: make would run such a line under `make -n` and stamp a dry run.
 SUBMAKE := $(MAKE)
 RUN_DIR ?= $(CURDIR)/out
@@ -232,8 +232,12 @@ report.run:
 linkcheck.run:
 	$(UV) run python tools/linkcheck.py --summary "$(RUN_DIR)/counts/linkcheck.json"
 
+# The commands of the beginner guide, in a fresh clone of the last commit.
+guide-test.run:
+	$(UV) run python tools/guide_test.py --summary "$(RUN_DIR)/counts/guide-test.json"
+
 # check comes before the gates that write evidence, so its three looks at the evidence are taken again.
-full.run: engine-required check test-slow test-engine mutants-full engines soak bench report evidence-budget screenshots linkcheck
+full.run: engine-required check test-slow test-engine mutants-full engines soak bench report evidence-budget screenshots linkcheck guide-test
 	$(UV) run python tools/check_disclosure.py
 	$(UV) run python tools/check_text.py
 	@echo "full: ok"

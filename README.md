@@ -9,6 +9,8 @@ unmodified as subprocesses against a local REST catalog and a local S3 endpoint.
 a command that reads a catalog and an object store, writes files and exits. There is no
 server.
 
+New to Iceberg? Start with the [beginner guide](docs/BEGINNERS.md).
+
 Every table and number below is generated from a file under `evidence/` by `make report`.
 `docs/STATUS.md` lists the gates, the targets that were missed and the parts that were never
 run.

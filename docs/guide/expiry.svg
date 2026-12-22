@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 245" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif">
+  <title id="t">Snapshot expiry</title>
+  <desc id="d">Snapshot 1 is expired. File A was used only by it and is removed. File B is used by the kept snapshot 2 too and stays.</desc>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#052a52"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="718" height="243" rx="12" fill="#f6fcff" stroke="#3f7196" stroke-width="2"/>
+  <text x="360" y="34" font-size="16" fill="#052a52" text-anchor="middle" font-weight="bold">Expiry removes the old snapshots, and the files only they used.</text>
+  <rect x="70" y="60" width="220" height="40" rx="5" fill="#ffffff" stroke="#5a5d62" stroke-width="2" stroke-dasharray="6 5"/>
+  <text x="180.0" y="85.0" font-size="14" fill="#5a5d62" text-anchor="middle" font-weight="normal">snapshot 1, expired</text>
+  <rect x="430" y="60" width="220" height="40" rx="5" fill="#e0f2fd" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="540.0" y="85.0" font-size="14" fill="#052a52" text-anchor="middle" font-weight="normal">snapshot 2, kept</text>
+  <rect x="60" y="160" width="110" height="40" rx="5" fill="#ffffff" stroke="#5a5d62" stroke-width="2" stroke-dasharray="6 5"/>
+  <text x="115.0" y="185.0" font-size="14" fill="#5a5d62" text-anchor="middle" font-weight="normal">file A</text>
+  <rect x="305" y="160" width="110" height="40" rx="5" fill="#0b4f8f" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="360.0" y="185.0" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="normal">file B</text>
+  <rect x="550" y="160" width="110" height="40" rx="5" fill="#0b4f8f" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="605.0" y="185.0" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="normal">file C</text>
+  <line x1="150" y1="103" x2="118" y2="157" stroke="#052a52" stroke-width="2" stroke-dasharray="5 5" marker-end="url(#tip)"/>
+  <line x1="220" y1="103" x2="335" y2="157" stroke="#052a52" stroke-width="2" stroke-dasharray="5 5" marker-end="url(#tip)"/>
+  <line x1="510" y1="103" x2="385" y2="157" stroke="#052a52" stroke-width="2" marker-end="url(#tip)"/>
+  <line x1="570" y1="103" x2="602" y2="157" stroke="#052a52" stroke-width="2" marker-end="url(#tip)"/>
+  <text x="115" y="222" font-size="14" fill="#5a5d62" text-anchor="middle" font-weight="normal">removed</text>
+  <text x="360" y="222" font-size="14" fill="#2c5478" text-anchor="middle" font-weight="normal">stays: still used</text>
+  <text x="605" y="222" font-size="14" fill="#2c5478" text-anchor="middle" font-weight="normal">stays</text>
+</svg>

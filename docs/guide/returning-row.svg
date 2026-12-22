@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 280" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif">
+  <title id="t">How a deleted row comes back</title>
+  <desc id="d">Three steps: a cleaner copies file A to file X, Ada is deleted with a note about file A, then file X replaces file A and the note no longer applies.</desc>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#052a52"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="718" height="278" rx="12" fill="#f6fcff" stroke="#3f7196" stroke-width="2"/>
+  <text x="360" y="34" font-size="16" fill="#052a52" text-anchor="middle" font-weight="bold">How a deleted row comes back</text>
+  <circle cx="52" cy="84" r="18" fill="#0b4f8f"/>
+  <text x="52" y="90" font-size="16" fill="#ffffff" text-anchor="middle" font-weight="bold">1</text>
+  <text x="88" y="78" font-size="15" fill="#052a52" text-anchor="start" font-weight="normal">The cleaner copies the rows of file A into file X.</text>
+  <text x="88" y="100" font-size="15" fill="#0b4f8f" text-anchor="start" font-weight="normal">Ada is in both.</text>
+  <circle cx="52" cy="156" r="18" fill="#0b4f8f"/>
+  <text x="52" y="162" font-size="16" fill="#ffffff" text-anchor="middle" font-weight="bold">2</text>
+  <text x="88" y="150" font-size="15" fill="#052a52" text-anchor="start" font-weight="normal">Ada is deleted. A note is written:</text>
+  <text x="88" y="172" font-size="15" fill="#0b4f8f" text-anchor="start" font-weight="normal">&quot;in file A, skip Ada&quot;.</text>
+  <circle cx="52" cy="228" r="18" fill="#b8431a"/>
+  <text x="52" y="234" font-size="16" fill="#ffffff" text-anchor="middle" font-weight="bold">3</text>
+  <text x="88" y="222" font-size="15" fill="#052a52" text-anchor="start" font-weight="normal">The cleaner puts file X in the place of file A.</text>
+  <text x="88" y="244" font-size="15" fill="#b8431a" text-anchor="start" font-weight="bold">The note is about file A. Nobody skips Ada in file X.</text>
+  <rect x="545" y="62" width="62" height="44" rx="5" fill="#0b4f8f" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="576.0" y="89.0" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="normal">A: Ada</text>
+  <line x1="609" y1="84" x2="635" y2="84" stroke="#052a52" stroke-width="2" marker-end="url(#tip)"/>
+  <rect x="637" y="62" width="62" height="44" rx="5" fill="#0b4f8f" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="668.0" y="89.0" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="normal">X: Ada</text>
+  <rect x="545" y="134" width="62" height="44" rx="5" fill="#0b4f8f" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="576.0" y="161.0" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="normal">A: Ada</text>
+  <rect x="617" y="134" width="82" height="44" rx="5" fill="#ffffff" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="658.0" y="161.0" font-size="14" fill="#052a52" text-anchor="middle" font-weight="normal">skip Ada</text>
+  <rect x="575" y="206" width="94" height="44" rx="5" fill="#b8431a" stroke="#b8431a" stroke-width="2"/>
+  <text x="622.0" y="233.0" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="normal">X: Ada</text>
+</svg>

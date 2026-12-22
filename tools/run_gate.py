@@ -72,6 +72,7 @@ WORK: Mapping[str, tuple[str, ...] | str] = {
     "report": ("report documents",),
     "screenshots": ("screenshots passed",),
     "linkcheck": ("linkcheck links",),
+    "guide-test": ("guide-test blocks run",),
     "full": PARTS,
 }
 """What a gate must have run to be a pass: each count named is above zero, or for a gate made of

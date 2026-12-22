@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 235" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif">
+  <title id="t">A table made of files</title>
+  <desc id="d">On the left a table with four rows. On the right the two data files that hold the rows.</desc>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#052a52"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="718" height="233" rx="12" fill="#f6fcff" stroke="#3f7196" stroke-width="2"/>
+  <text x="130" y="36" font-size="16" fill="#052a52" text-anchor="middle" font-weight="bold">What you see: one table</text>
+  <text x="530" y="36" font-size="16" fill="#052a52" text-anchor="middle" font-weight="bold">What is stored: files</text>
+  <rect x="40" y="55" width="90" height="32" rx="5" fill="#e0f2fd" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="85.0" y="76.0" font-size="14" fill="#052a52" text-anchor="middle" font-weight="normal">visitor</text>
+  <rect x="130" y="55" width="90" height="32" rx="5" fill="#e0f2fd" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="175.0" y="76.0" font-size="14" fill="#052a52" text-anchor="middle" font-weight="normal">pages</text>
+  <rect x="40" y="87" width="90" height="32" rx="5" fill="#ffffff" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="85.0" y="108.0" font-size="14" fill="#052a52" text-anchor="middle" font-weight="normal">Ada</text>
+  <rect x="130" y="87" width="90" height="32" rx="5" fill="#ffffff" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="175.0" y="108.0" font-size="14" fill="#052a52" text-anchor="middle" font-weight="normal">3</text>
+  <rect x="40" y="119" width="90" height="32" rx="5" fill="#ffffff" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="85.0" y="140.0" font-size="14" fill="#052a52" text-anchor="middle" font-weight="normal">Bo</text>
+  <rect x="130" y="119" width="90" height="32" rx="5" fill="#ffffff" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="175.0" y="140.0" font-size="14" fill="#052a52" text-anchor="middle" font-weight="normal">1</text>
+  <rect x="40" y="151" width="90" height="32" rx="5" fill="#ffffff" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="85.0" y="172.0" font-size="14" fill="#052a52" text-anchor="middle" font-weight="normal">Cy</text>
+  <rect x="130" y="151" width="90" height="32" rx="5" fill="#ffffff" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="175.0" y="172.0" font-size="14" fill="#052a52" text-anchor="middle" font-weight="normal">4</text>
+  <rect x="40" y="183" width="90" height="32" rx="5" fill="#ffffff" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="85.0" y="204.0" font-size="14" fill="#052a52" text-anchor="middle" font-weight="normal">Di</text>
+  <rect x="130" y="183" width="90" height="32" rx="5" fill="#ffffff" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="175.0" y="204.0" font-size="14" fill="#052a52" text-anchor="middle" font-weight="normal">2</text>
+  <line x1="235" y1="119" x2="405" y2="119" stroke="#052a52" stroke-width="2" marker-end="url(#tip)"/>
+  <line x1="235" y1="183" x2="405" y2="183" stroke="#052a52" stroke-width="2" marker-end="url(#tip)"/>
+  <rect x="415" y="95" width="235" height="48" rx="5" fill="#e0f2fd" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="532.5" y="124.0" font-size="14" fill="#052a52" text-anchor="middle" font-weight="normal">data file 1: Ada, Bo</text>
+  <rect x="415" y="159" width="235" height="48" rx="5" fill="#e0f2fd" stroke="#0b4f8f" stroke-width="2"/>
+  <text x="532.5" y="188.0" font-size="14" fill="#052a52" text-anchor="middle" font-weight="normal">data file 2: Cy, Di</text>
+</svg>

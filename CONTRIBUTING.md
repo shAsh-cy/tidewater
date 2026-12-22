@@ -10,6 +10,7 @@ make setup      # uv sync, npm ci, generated types, git hook
 make check-fast # lint, types, fast tests, web unit tests, duplication
 make check      # the same with the model tests and coverage, harness smoke, quick mutants, engine smoke, Playwright smoke
 make full       # everything, including benchmarks and the full mutant suite
+make guide-test # the commands of docs/BEGINNERS.md, in a fresh clone
 make status     # which gates ran on the current code, from their stamps
 ```
 
