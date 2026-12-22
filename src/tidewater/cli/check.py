@@ -23,7 +23,7 @@ from tidewater.harness.engine_check import EngineCheckOptions, EngineCheckResult
 from tidewater.harness.engine_world import ENGINES
 from tidewater.harness.machine import MachineConfig, MachineResult, run_machine
 from tidewater.harness.reference import REFERENCE_SPEC
-from tidewater.harness.run import load_factory, primary
+from tidewater.harness.run import RunResult, load_factory, primary
 from tidewater.harness.scenarios import DEFAULT_SCALE, PUBLISHED_SIZING, SCENARIOS, Sizing, scenario_named
 from tidewater.report.build import timestamp
 from tidewater.report.disclosure import PENDING_REASON, REFERENCE_ENGINE
@@ -223,6 +223,11 @@ def engine_summary(result: EngineCheckResult) -> dict[str, int]:
     return {"cells run": len(result.cells) - not_run, "cells not run": not_run}
 
 
+def _notes(result: RunResult | None) -> list[str]:
+    """What a run saw and did not judge, so that it does not look like one in which all was judged."""
+    return [f"    note: {text}" for text in result.observations] if result is not None else []
+
+
 def model_lines(result: CheckResult) -> list[str]:
     lines = [f"engine {result.engine} {result.engine_version}, tier {result.tier}"]
     for checked in (*result.scenarios, *result.seeded):
@@ -231,6 +236,7 @@ def model_lines(result: CheckResult) -> list[str]:
         if checked.missing:
             verdict = f"NOT EXERCISED, the subject did not occur: {', '.join(checked.missing)}"
         lines.append(f"  {checked.name}: {len(checked.result.steps)} steps, {verdict}")
+        lines += _notes(checked.result)
         if checked.repro_dir is not None:
             lines.append(f"    reproduction: {checked.repro_dir}")
     lines.append(f"{len(result.failures)} of {len(result.scenarios) + len(result.seeded)} runs violated an invariant")
@@ -262,11 +268,13 @@ def _engine_tier(args: argparse.Namespace, names: tuple[str, ...], scenarios: tu
 
 
 def engine_lines(result: EngineCheckResult) -> list[str]:
-    lines = [
-        f"  {cell.engine} / {cell.scenario.name}: {cell.status} "
-        f"({PENDING_REASON if result.pending(cell) else cell.reason})"
-        for cell in result.cells
-    ]
+    lines = []
+    for cell in result.cells:
+        pending = result.pending(cell)
+        reason = PENDING_REASON if pending else cell.reason
+        lines.append(f"  {cell.engine} / {cell.scenario.name}: {cell.status} ({reason})")
+        if not pending:
+            lines += _notes(cell.result)
     lines.append(f"{len(result.findings)} of {len(result.cells)} cells are findings")
     for status in (documents.CellStatus.OBSERVED, documents.CellStatus.NOT_EXERCISED):
         count = sum(1 for cell in result.cells if cell.status == status)

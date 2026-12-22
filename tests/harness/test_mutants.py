@@ -113,6 +113,8 @@ def record(
         "lane": lane if invariants else None,
         "op": op if invariants else None,
         "work": {"compact": {"runs": 3, "with_work": 2}, "orphans": {"runs": 2, "with_work": 0}},
+        "excused_refs": 1,
+        "not_judged": 2,
         "summary": "x" if invariants else None,
         "steps": 12,
         "seconds": 1.5,
@@ -174,6 +176,7 @@ class TestCounting:
         assert "[1] B21: Masked by the local store (docs/adr/0071)" in table
         assert "| compact | 3 | 2 |" in table
         assert "| orphans | 2 | 0 |" in table
+        assert "(in all searches): 1 (3) ref losses excused, 2 (6) times a rule was not applied" in table
 
     def test_a_control_violation_takes_precedence(self) -> None:
         found = MutantOutcome(spec("B09"), STATUS_RAN, [record(1, ["I1"])])

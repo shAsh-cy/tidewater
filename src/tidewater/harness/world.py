@@ -444,7 +444,9 @@ class World:
         journaled = JournalStore(CountingStore(self._base, tally), self.journal, label, self.clock, listed)
         clock = SkewedClock(self.clock, self.config.max_skew_ms)
         handles = EngineHandles(
-            catalog=JournalCatalog(self.catalog, partial(FaultyCatalog, injector=injector), commits),
+            catalog=JournalCatalog(
+                self.catalog, partial(FaultyCatalog, injector=injector), commits, lambda: self.step_index
+            ),
             store=FaultyStore(journaled, injector),
             clock=clock,
             ids=SeededIds(derive_seed(self.config.seed, label)),
@@ -990,9 +992,14 @@ class World:
         since the metadata the run had to judge them by."""
         named = (*outcome.files_removed, *(path for group in outcome.groups for path in group.files_removed))
         judge = history.NamedFiles(self.store, state, self._reachable)
+        wrong: frozenset[str] = frozenset()
         if run.request.op is OpKind.EXPIRE:
-            return judge.after_commit(named, run.commits)
-        return judge.after_listing(named, run.listings) if run.request.op is OpKind.ORPHANS else frozenset()
+            wrong = judge.after_commit(named, run.commits)
+        elif run.request.op is OpKind.ORPHANS:
+            wrong = judge.after_listing(named, run.listings)
+        if judge.unread:
+            worldops.note_unjudged(self, "the files it named for removal (I8)")
+        return wrong
 
     def _left_behind(self, run: Run, state: TableState) -> frozenset[int]:
         """Snapshots the expiry had to remove by every version of the table from its start to
@@ -1001,11 +1008,14 @@ class World:
         if not left:
             return left
         seen = history.versions(self.store, state, run.started_from)
+        if not seen:
+            worldops.note_unjudged(self, "the snapshots it left (I9)")
+            return frozenset()
         locations = [version.metadata_location for version in seen]
         own = run.commits[-1].after.metadata_location if run.commits else None
         for version in seen[: locations.index(own) if own in locations else None]:
             left &= self._expirable(run.request, version, run.started_ms)
-        return left if seen else frozenset()
+        return left
 
     def window_open(self, name: str, tracked: worldops.TrackedRef) -> bool:
         """Whether an expiry in flight removed the ref unseen and has yet to say how it ended."""
@@ -1013,7 +1023,8 @@ class World:
 
     def _dropped_unseen(self, run: Run, name: str, tracked: worldops.TrackedRef) -> bool:
         return run.request.op is OpKind.EXPIRE and any(
-            history.dropped_unseen(self.store, commit, name, tracked.snapshot_id) for commit in run.commits
+            history.dropped_unseen(self.store, commit, name, tracked.snapshot_id, tracked.step)
+            for commit in run.commits
         )
 
     def _ended(self, run: Run, effect: Effect, state: TableState, outcome: str) -> None:
@@ -1022,7 +1033,7 @@ class World:
         self._note_facts(run, outcome)
         lost = [name for name in sorted(self.refs) if name not in state.metadata.refs]
         unseen = [name for name in lost if self._dropped_unseen(run, name, self.refs[name])]
-        effect.violations.extend(worldops.judge_unseen_losses(self, unseen, self.step_index, outcome))
+        effect.violations.extend(worldops.judge_unseen_losses(self, unseen, run.deleted, outcome))
 
     def _note_landed(self, run: Run, state: TableState, created: set[int]) -> None:
         """Record the files of the snapshots the run has just committed.

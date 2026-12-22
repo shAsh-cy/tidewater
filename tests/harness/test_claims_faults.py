@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import gzip
+from collections.abc import Callable, Sequence
 
 import pytest
 from pyiceberg.table.update import SetPropertiesUpdate, SetSnapshotRefUpdate
@@ -15,11 +16,16 @@ from tidewater.core.outcome import GroupOutcome, Outcome, OutcomeKind
 from tidewater.core.protocols import MaintenanceRequest
 from tidewater.core.types import OpKind, Phase
 from tidewater.core.units import DAY_MS, HOUR_MS
-from tidewater.harness import ops
+from tidewater.engine import expiry
+from tidewater.engine.config import EngineConfig
+from tidewater.harness import history, ops
 from tidewater.harness.faults import FaultKind
 from tidewater.harness.ops import Op
 from tidewater.harness.reference import reference_engine
+from tidewater.harness.world import World
 from tidewater.iceberg.reachability import snapshot_reachable
+
+Mistake = Callable[[pytest.MonkeyPatch], None]
 
 
 @pytest.mark.parametrize(
@@ -149,3 +155,60 @@ def test_a_ref_lost_in_the_window_is_judged_when_the_run_has_spoken(make_world: 
     step = world.apply(ops.finish(9)).step
     assert (step["outcome"], step["deleted_objects"]) == ("safety-abort", 0)
     assert world.violations == []
+
+
+def expiry_with_appends(world: World, log_length: int | None = None) -> World:
+    """An expiry with two appends of another client before its first phase and two after its commit."""
+    if log_length is not None:
+        kept = {"write.metadata.previous-versions-max": str(log_length)}
+        world.catalog.commit(world.table, (), (SetPropertiesUpdate(updates=kept),))
+    appended(world, 4)
+    world.apply(ops.start(9, OpKind.EXPIRE, options=EXPIRE))
+    world.apply(ops.append(40, 2))
+    world.apply(ops.append(50, 2))
+    world.apply(ops.step(9))
+    world.apply(ops.step(9))
+    world.apply(ops.append(60, 2))
+    world.apply(ops.append(70, 2))
+    world.apply(ops.finish(9))
+    return world
+
+
+def names_shared_files(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(expiry, "newly_unreachable", lambda expired, _still: expired)
+
+
+def keeps_every_snapshot(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(EngineConfig, "snapshot_age_ms", lambda _config, now_ms: now_ms)
+
+
+@pytest.mark.parametrize(("mistake", "invariant"), [(names_shared_files, "I8"), (keeps_every_snapshot, "I9")])
+def test_a_run_whose_history_cannot_be_read_does_not_look_clean(
+    make_world: WorldMaker, monkeypatch: pytest.MonkeyPatch, mistake: Mistake, invariant: str
+) -> None:
+    """With a metadata log of one entry the versions since the start are gone. The run cannot
+    be judged, and says so; with the whole log it is reported."""
+    mistake(monkeypatch)
+    short = expiry_with_appends(make_world((reference_engine,)), log_length=1)
+    assert short.violations == []
+    assert short.facts["runs:not-judged"] == 1
+    assert any(invariant in told and "not judged" in told for told in short.observations)
+    whole = expiry_with_appends(make_world((reference_engine,)))
+    assert fired(whole) == [invariant]
+    assert "runs:not-judged" not in whole.facts
+
+
+def test_metadata_files_may_be_gzip(make_world: WorldMaker) -> None:
+    world = appended(make_world((reference_engine,)))
+    state = world.state()
+    first = state.metadata.metadata_log[0].metadata_file
+    plain = history.versions(world.store, state, first)
+    for entry in state.metadata.metadata_log:
+        data = world.store.get(entry.metadata_file)
+        world.store.delete(entry.metadata_file)
+        world.store.put(entry.metadata_file, gzip.compress(data))
+    assert len(plain) > 3
+    assert history.versions(world.store, state, first) == plain
+    world.store.delete(first)
+    world.store.put(first, gzip.compress(b"{}")[:-4])
+    assert history.versions(world.store, state, first) == []

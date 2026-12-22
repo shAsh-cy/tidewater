@@ -36,6 +36,7 @@ from tidewater.harness.ops import Op
 from tidewater.harness.reference import reference_engine
 from tidewater.harness.run import invariants_of, run_script
 from tidewater.harness.world import WorldConfig
+from tidewater.harness.worldops import FACT_LOST_IN_THE_WINDOW, FACT_NOT_JUDGED
 from tidewater.report import SCHEMA_VERSION
 from tidewater.report.documents import dump_json, write_document
 from tidewater.report.validate import validate_document
@@ -284,6 +285,8 @@ def search(seed: int, steps: int, work: Path) -> dict[str, Any]:
         "lane": result.steps[-1]["lane"] if violation is not None and result.steps else None,
         "op": result.steps[-1]["op"] if violation is not None and result.steps else None,
         "work": work_counts(result.ops, result.steps),
+        "excused_refs": result.facts.get(FACT_LOST_IN_THE_WINDOW, 0),
+        "not_judged": result.facts.get(FACT_NOT_JUDGED, 0),
         "summary": violation.summary if violation is not None else None,
         "steps": len(result.steps),
         "seconds": round(seconds, 3),
@@ -534,6 +537,18 @@ class MutantsResult:
         validate_document(document)
         return document
 
+    def _left_open(self) -> str:
+        """What the searches ended with that is no violation and no proof either."""
+        searches = [*self.control, *(record for mutant in self.mutants for record in mutant.records)]
+        control, every = (
+            [sum(record[key] for record in records) for key in ("excused_refs", "not_judged")]
+            for records in (self.control, searches)
+        )
+        return (
+            f"Left open in the control searches (in all searches): {control[0]} ({every[0]}) ref losses excused, "
+            f"{control[1]} ({every[1]}) times a rule was not applied because a table version could not be read."
+        )
+
     def markdown(self) -> str:
         """The detection table for docs/HARNESS.md."""
         lines = [
@@ -553,6 +568,7 @@ class MutantsResult:
             f"Control: {clean} of {len(self.control)} searches on the unmutated package ended with no violation. "
             f"Budget: {self.options.budget_steps} steps per search."
         )
+        lines.extend(["", self._left_open()])
         work = self.work()
         if work:
             lines.extend(["", "Work in the control searches: finished maintenance runs, and how many of them"])

@@ -61,8 +61,8 @@ detection in `evidence/mutants.json` and `docs/HARNESS.md`):
 | T3 | B12 and B12+P01, B17 |
 | T4 | B01, B02, B11, B16, B18, B19 |
 
-B05, B06, B21 and P01 alone are not detected by the harness; `docs/HARNESS.md` gives the
-reason for each.
+B21 and S01 alone are not detected by the harness; `docs/HARNESS.md` gives the reason for
+each.
 
 ## What the audit chain detects
 

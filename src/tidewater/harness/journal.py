@@ -63,20 +63,20 @@ class Listing:
 @dataclass(frozen=True, slots=True)
 class OwnCommit:
     """A commit of a maintainer that the catalog applied: the table it left, and the table as
-    the maintainer had last loaded it when it sent the commit."""
+    the maintainer had last loaded it when it sent the commit, at step ``sent_at``."""
 
     after: TableState
     loaded: TableState | None
+    sent_at: int
 
 
 class _Recorder:
     """The inner catalog for one commit attempt: reports the commit when it is applied, which
     for a commit that lands late is after ``commit`` has raised."""
 
-    def __init__(self, inner: Catalog, commits: list[OwnCommit], loaded: TableState | None) -> None:
+    def __init__(self, inner: Catalog, record: Callable[[TableState], None]) -> None:
         self._inner = inner
-        self._commits = commits
-        self._loaded = loaded
+        self._record = record
 
     def load(self, identifier: str) -> TableState:
         return self._inner.load(identifier)
@@ -85,7 +85,7 @@ class _Recorder:
         self, identifier: str, requirements: Sequence[TableRequirement], updates: Sequence[TableUpdate]
     ) -> TableState:
         after = self._inner.commit(identifier, requirements, updates)
-        self._commits.append(OwnCommit(after, self._loaded))
+        self._record(after)
         return after
 
     def table_locations(self) -> Mapping[str, str]:
@@ -93,12 +93,16 @@ class _Recorder:
 
 
 class JournalCatalog:
-    """The catalog of one maintainer. ``through`` puts what injects faults around the real one."""
+    """The catalog of one maintainer. ``through`` puts what injects faults around the real one,
+    ``step`` tells the current step."""
 
-    def __init__(self, inner: Catalog, through: Callable[[Catalog], Catalog], commits: list[OwnCommit]) -> None:
+    def __init__(
+        self, inner: Catalog, through: Callable[[Catalog], Catalog], commits: list[OwnCommit], step: Callable[[], int]
+    ) -> None:
         self._inner = inner
         self._through = through
         self._commits = commits
+        self._step = step
         self._loaded: TableState | None = None
 
     def load(self, identifier: str) -> TableState:
@@ -108,7 +112,8 @@ class JournalCatalog:
     def commit(
         self, identifier: str, requirements: Sequence[TableRequirement], updates: Sequence[TableUpdate]
     ) -> TableState:
-        recorder = _Recorder(self._inner, self._commits, self._loaded)
+        loaded, sent_at = self._loaded, self._step()
+        recorder = _Recorder(self._inner, lambda after: self._commits.append(OwnCommit(after, loaded, sent_at)))
         return self._through(recorder).commit(identifier, requirements, updates)
 
     def table_locations(self) -> Mapping[str, str]:

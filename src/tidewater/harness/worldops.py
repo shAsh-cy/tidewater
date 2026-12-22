@@ -23,6 +23,7 @@ from tidewater.core.outcome import OutcomeKind
 from tidewater.core.protocols import TableState
 from tidewater.core.types import MAIN_BRANCH, FileContent, FileRef
 from tidewater.harness.canonical import KEY
+from tidewater.harness.history import comparable
 from tidewater.harness.invariants import (
     MAX_REPORTED_PATHS,
     Violation,
@@ -37,6 +38,11 @@ from tidewater.harness.workloads import TABLE_PROPERTIES, build_rows, table_sche
 from tidewater.iceberg.datafile import UNASSIGNED_SEQUENCE
 from tidewater.iceberg.days import DAY_SPEC
 from tidewater.store.location import parse_location
+
+FACT_LOST_IN_THE_WINDOW = "refs:lost-in-the-window"
+FACT_NOT_JUDGED = "runs:not-judged"
+"""What a run without a violation may still hold: a ref loss that was excused, and a rule that
+could not be applied because a version of the table could not be read."""
 
 if TYPE_CHECKING:
     from tidewater.harness.world import World
@@ -183,24 +189,38 @@ def _lost(name: str, tracked: TrackedRef, step: int, what: str) -> Violation:
     return Violation(InvariantId.I2.value, step, summary)
 
 
-def judge_unseen_losses(world: World, names: Sequence[str], step: int, outcome: str) -> list[Violation]:
+def _note(world: World, fact: str, text: str) -> None:
+    world.facts[fact] = world.facts.get(fact, 0) + 1
+    world.observations.append(f"step {world.step_index}: {text}")
+
+
+def note_unjudged(world: World, what: str) -> None:
+    """A rule was not applied to the run that ended; the run must not look clean."""
+    _note(world, FACT_NOT_JUDGED, f"{what} were not judged: a version of the table since then cannot be read")
+
+
+def judge_unseen_losses(
+    world: World, names: Sequence[str], deleted: Sequence[Deletion], outcome: str
+) -> list[Violation]:
     """Refs an expiry removed that were created after its last load, under names its commit
     could not carry. The loss is not held against a run that says it went wrong, or that died
-    before it could say anything, while every file of the ref's snapshot is still stored."""
+    before it could say anything, when it ``deleted`` no file of the ref's snapshot itself."""
+    gone = comparable(deletion.path for deletion in deleted)
     excused = outcome in (OutcomeKind.SAFETY_ABORT.value, OUTCOME_FAILED, OUTCOME_CRASHED)
     found: list[Violation] = []
     for name in names:
         tracked = world.refs.pop(name)
         if _outlived(world, tracked):
             continue
-        if not (excused and all(world.store.exists(path) for path in tracked.paths)):
-            found.append(_lost(name, tracked, step, "is gone"))
+        if not excused or gone & comparable(tracked.paths):
+            found.append(_lost(name, tracked, world.step_index, "is gone"))
             continue
-        world.facts["refs:lost-in-the-window"] = world.facts.get("refs:lost-in-the-window", 0) + 1
-        world.observations.append(
-            f"step {step}: ref {name!r}, created by another client between the maintainer's load and its "
-            f"commit, was removed with snapshot {tracked.snapshot_id}; the run ended {outcome} and every "
-            "file of the snapshot is still in storage"
+        _note(
+            world,
+            FACT_LOST_IN_THE_WINDOW,
+            f"ref {name!r}, created by another client between the maintainer's load and its "
+            f"commit, was removed with snapshot {tracked.snapshot_id}; the run ended {outcome} and "
+            "deleted no file of the snapshot",
         )
     return found
 

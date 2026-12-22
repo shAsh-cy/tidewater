@@ -31,6 +31,7 @@ from tidewater.harness.mutants import (
     MutantsResult,
     chosen_mutants,
 )
+from tidewater.harness.run import RunResult
 from tidewater.harness.scenarios import scenario_named
 from tidewater.harness.soak import STOPPED_BY_STEPS, STOPPED_BY_TIME, Part, SeedRecord, SoakConfig, SoakResult
 from tidewater.harness.soak_workers import SoakBounds
@@ -453,13 +454,18 @@ def test_a_finding_in_another_engine_fails_the_gate_only_without_the_flag() -> N
 
 def test_check_lines_withhold_the_details_of_a_pending_violation() -> None:
     scenario = scenario_named("race-the-merge")
+    told = ("step 3: I9 was not applied",)
+    seen = RunResult(Path(), 1, "engine-x", "1", (), (), (), (), None, observations=told)
     cells = [
-        EngineCell("engine-x", scenario, documents.CellStatus.FINDING, "rows came back"),
-        EngineCell("tidewater", scenario, documents.CellStatus.FINDING, "our own defect"),
+        EngineCell("engine-x", scenario, documents.CellStatus.FINDING, "rows came back", seen),
+        EngineCell("tidewater", scenario, documents.CellStatus.FINDING, "our own defect", seen),
     ]
     lines = check.engine_lines(EngineCheckResult(EngineCheckOptions(engines=("engine-x", "tidewater")), cells))
-    assert lines[0] == "  engine-x / race-the-merge: finding (report pending)"
-    assert lines[1] == "  tidewater / race-the-merge: finding (our own defect)"
+    assert lines[:3] == [
+        "  engine-x / race-the-merge: finding (report pending)",
+        "  tidewater / race-the-merge: finding (our own defect)",
+        "    note: step 3: I9 was not applied",
+    ]
 
 
 def test_an_engine_run_keeps_the_details_of_a_pending_violation_out_of_its_output(

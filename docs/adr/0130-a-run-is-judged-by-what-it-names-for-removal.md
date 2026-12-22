@@ -52,8 +52,11 @@ Reading the runs showed that four of these misses belonged to the harness:
 7. The excuse of ADR 0038 for a lost ref is decided by these records and no longer by the
    step at which the ref was created. It holds when the expiry's own commit removed the ref
    with its snapshot, the metadata file that commit replaced had the ref, and the last load
-   before the commit did not. Such a loss is judged when the run ends: excused after
-   `safety-abort`, `failed` or a crash, when every file of the snapshot is still stored.
+   before the commit did not. The ref must also be younger than the start of the phase that
+   sent the commit: an engine that commits from the load of an earlier phase has to load
+   again. Such a loss is judged when the run ends: excused after `safety-abort`, `failed` or
+   a crash, when the run itself deleted no file of the snapshot. Another maintainer may
+   rightly clean them up before that.
 8. B05, B06, B22 and P01 lose their decision texts, so the gate requires a detection.
 
 ## Why these rules raise no false alarm
@@ -70,11 +73,13 @@ Reading the runs showed that four of these misses belonged to the harness:
   snapshot at the moment the engine chooses. That moment is one of the versions.
 - A commit or a dropped ref of another client is never taken for the run's own.
 - A version of the table that cannot be read, or that the metadata log no longer reaches,
-  excuses the run. I3 reports missing metadata files.
+  leaves that rule unjudged. The run then carries an observation, and `tidewater mutants`
+  prints how often that happened next to the number of excused ref losses. Metadata files
+  may be plain or gzip.
 
 A crash is no way to hide a loss. A ref that the last load showed is reported at once,
-whatever happens to the run, and an unseen ref is reported when a file of its snapshot is
-gone. `tests/harness/test_claims_refs.py` holds an engine for each case. What a crash does
+whatever happens to the run, and an unseen ref is reported when the run deleted a file
+of its snapshot. `tests/harness/test_claims_refs.py` holds an engine for each case. What a crash does
 hide is whether the engine would have noticed: a process that dies right after its commit
 cannot say so.
 
@@ -133,7 +138,9 @@ With B21 the only such requests were HEAD, and the number of deletes was the sam
   B04, B05, B06, `B05+P01` and `B06+P01`. The runs that also fired I2 or I3 are listed per
   search in `evidence/mutants.json`.
 - The records of point 6 exist in the model tier only, so I8 judges named files there and
-  nowhere else, and the engine tier reports every lost ref. The snapshot rule of I9 applies
-  in both; in the engine tier it uses every version up to the end of the run.
+  nowhere else, and the engine tier has no excuse for a ref lost between a load and a
+  commit. The snapshot rule of I9 applies in both. In the engine tier it uses every version
+  up to the end of the run, as far as the metadata log reaches and its files can be read;
+  otherwise the run is not judged by it, and says so in its observations.
 - A lost ref of a run that is still in flight when a script ends is not judged. Every motif
   and scenario ends its runs.

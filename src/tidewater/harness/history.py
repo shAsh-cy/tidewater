@@ -7,6 +7,8 @@ metadata version the run could have seen (docs/adr/0130).
 
 from __future__ import annotations
 
+import gzip
+import zlib
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
@@ -21,13 +23,17 @@ from tidewater.iceberg.paths import normalize_location
 
 MIN_SNAPSHOTS = "history.expire.min-snapshots-to-keep"
 MAX_AGE = "history.expire.max-snapshot-age-ms"
+_GZIP_MAGIC = b"\x1f\x8b"
 
 
 def _version(store: ObjectStore, identifier: str, location: str) -> TableState | None:
-    """One metadata version, or None when it cannot be read any more."""
+    """One metadata version, plain or gzip as some catalogs write it, or None when it cannot
+    be read any more."""
     try:
-        metadata = TableMetadataUtil.parse_raw(store.get(location).decode("utf-8"))
-    except (TidewaterError, OSError, ValueError):
+        data = store.get(location)
+        text = gzip.decompress(data) if data.startswith(_GZIP_MAGIC) else data
+        metadata = TableMetadataUtil.parse_raw(text.decode("utf-8"))
+    except (TidewaterError, OSError, EOFError, zlib.error, ValueError):
         return None
     return TableState(identifier, metadata, location)
 
@@ -105,7 +111,8 @@ def expirable(state: TableState, options: Mapping[str, Any], now_ms: int) -> fro
 
 
 class NamedFiles:
-    """Judges the files an outcome names by every metadata version since the run had to know."""
+    """Judges the files an outcome names by every metadata version since the run had to know.
+    ``unread`` tells whether a version was missing, so that some file was not judged."""
 
     def __init__(
         self, store: ObjectStore, state: TableState, reachable: Callable[[TableState], frozenset[str]]
@@ -113,6 +120,7 @@ class NamedFiles:
         self._store = store
         self._state = state
         self._reachable = reachable
+        self.unread = False
 
     def _referenced_since(self, paths: frozenset[str], since: str) -> frozenset[str]:
         """Those of ``paths`` that every version from ``since`` to the end references."""
@@ -120,6 +128,7 @@ class NamedFiles:
             return paths
         seen = versions(self._store, self._state, since)
         if not seen:
+            self.unread = True
             return frozenset()
         for version in seen:
             paths &= comparable(self._reachable(version))
@@ -152,12 +161,13 @@ class NamedFiles:
 # --- refs lost between a load and a commit --------------------------------------------------
 
 
-def dropped_unseen(store: ObjectStore, commit: OwnCommit, name: str, snapshot_id: int) -> bool:
+def dropped_unseen(store: ObjectStore, commit: OwnCommit, name: str, snapshot_id: int, set_at: int) -> bool:
     """Whether ``commit`` removed the ref together with its snapshot although the last load
-    before the commit did not show the ref: it was created in between, under a new name, so
-    no requirement of the commit could carry it (docs/adr/0038)."""
+    before the commit did not show the ref. It was created, at step ``set_at``, under a new
+    name after the phase that sent the commit had begun, so no requirement of the commit could
+    carry it (docs/adr/0038). An engine that commits from an older load has to load again."""
     after = commit.after.metadata
-    if commit.loaded is None or name in commit.loaded.metadata.refs or name in after.refs:
+    if set_at < commit.sent_at or commit.loaded is None or name in commit.loaded.metadata.refs or name in after.refs:
         return False
     if after.snapshot_by_id(snapshot_id) is not None or not after.metadata_log:
         return False
