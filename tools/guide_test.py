@@ -185,11 +185,12 @@ def fits(expected: str, actual: str) -> bool:
 
 
 def reader_environment(environment: Mapping[str, str]) -> dict[str, str]:
-    """What a new terminal has: nothing of the gate or of the virtual environment around this run."""
+    """What a new terminal has: nothing of the gate or of the virtual environment around this run. A page
+    that a command opens goes to the program ``true``, not to the browser of whoever runs the test."""
     kept = {name: environment[name] for name in KEPT_VARIABLES if name in environment}
     own = environment.get("VIRTUAL_ENV", "")
     paths = [path for path in environment["PATH"].split(os.pathsep) if not own or not path.startswith(own)]
-    return {**kept, "PATH": os.pathsep.join(paths), "TERM": "dumb"}
+    return {**kept, "PATH": os.pathsep.join(paths), "TERM": "dumb", "BROWSER": "true"}
 
 
 class Terminal:

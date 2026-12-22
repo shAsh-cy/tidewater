@@ -244,7 +244,7 @@ def test_a_command_that_runs_on_is_stopped_once_it_is_ready(
 
 def test_the_reader_has_nothing_of_the_environment_of_the_gate() -> None:
     environment = {"PATH": "/x/.venv/bin:/usr/bin", "VIRTUAL_ENV": "/x/.venv", "MAKEFLAGS": "k", "HOME": "/h"}
-    assert TOOL.reader_environment(environment) == {"PATH": "/usr/bin", "HOME": "/h", "TERM": "dumb"}
+    assert TOOL.reader_environment(environment) == {"PATH": "/usr/bin", "HOME": "/h", "TERM": "dumb", "BROWSER": "true"}
 
 
 def test_times_go_into_the_table_of_the_guide(repository: Path) -> None:

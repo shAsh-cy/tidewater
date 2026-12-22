@@ -301,9 +301,61 @@ computer is described in [this list](ENVIRONMENT.md).
 
 ## 3. Run it
 
-### One scenario
+### A live run
 
-This plays one scenario. Small files arrive for two days, then the reference engine cleans up.
+This is the first thing to try. Tidewater plays a story on your computer and checks every step. Then it
+opens the result as a moving picture in your browser. First build the website. You do this once.
+
+```sh
+cd web
+npm run build
+cd ..
+```
+
+```text
+...
+dist/index.html ...
+...
+...built in ...
+...
+```
+
+Runs until you press Ctrl and C. The browser may open by itself.
+
+```sh
+uv run tidewater live --scenario fragment-and-heal
+```
+
+```text
+running fragment-and-heal on this machine
+...
+  fragment-and-heal: 44 steps, pass
+0 of 1 runs violated an invariant
+live run on this machine, ...
+open http://127.0.0.1:...
+Ctrl-C stops the page
+...
+```
+
+If no page opens, copy the address after `open` into your browser. `127.0.0.1` means "this computer".
+Nobody else can see the page. Each block is a file. Watch many small files arrive and a few large ones
+take their place.
+
+How to read it:
+
+- The box at the top says "Live run on this machine", with the time. That is how you tell your own run
+  from the recorded results.
+- `44 steps` are the small things that happened: a write, a delete, a cleaning. All invariants were checked
+  after each one.
+- `pass` and `0 of 1 runs violated an invariant` mean that no rule was broken.
+
+The page only shows. It has no button that starts or deletes anything. When you are done, press Ctrl and C
+in the terminal. For another story, put `race-the-merge` in the place of `fragment-and-heal`.
+
+### The same without a picture
+
+This plays a smaller size of the scenario and prints only the verdict. Small files arrive for two days,
+then the reference engine cleans up.
 
 ```sh
 uv run tidewater check --scenario fragment-and-heal
@@ -320,29 +372,11 @@ How to read it:
 - `engine tidewater` is the engine under test: the reference engine.
 - `tier model` means that everything runs on your computer with a pretend clock. Two days pass in
   seconds.
-- `28 steps` are the small things that happened: a write, a delete, a cleaning. All invariants were
-  checked after each one.
-- `pass` and `0 of 1 runs violated an invariant` mean that no rule was broken.
+- `28 steps`: the smaller size has fewer writes.
 
 ### The website
 
-The website shows recorded results. It does not run a scenario. First build it.
-
-```sh
-cd web
-npm run build
-cd ..
-```
-
-```text
-...
-dist/index.html ...
-...
-...built in ...
-...
-```
-
-Then start it.
+The website shows recorded results. It does not run a scenario. You built it above. Now start it.
 
 Not run by the test: this command goes on until you stop it. It was started by hand, on another port,
 and the site answered.

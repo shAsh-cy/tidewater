@@ -75,6 +75,7 @@ versions and how each was installed, and `uv run tidewater doctor` reports what 
 ```
 make setup     # Python and web dependencies, git hook
 make demo      # one scenario against the reference engine, then the web app on its evidence
+uv run tidewater live --scenario fragment-and-heal   # a real run on this machine, shown in the built web app
 make check     # lint, types, tests, harness smoke, quick mutants, engine smoke, browser tests
 ```
 

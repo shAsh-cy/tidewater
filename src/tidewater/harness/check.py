@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -56,6 +56,8 @@ class CheckOptions:
     readers: tuple[str, ...] = WorldConfig().readers
     faults: bool = False
     """Whether the seeded schedules arm faults."""
+    on_step: Callable[[Mapping[str, Any]], None] | None = None
+    """Hears of each step of the runs, not of the replays that make a failure smaller."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,7 +210,12 @@ class _Runner:
         self._count += 1
         config = WorldConfig(seed=seed, record_frames=frames, readers=self._options.readers)
         root = self._work_dir / f"run-{self._count:05d}"
-        result = run_script(root, self._engines, config, script, duckdb_reader=self._duckdb)
+
+        def told(world: World) -> None:
+            world.on_step = self._options.on_step
+            script(world)
+
+        result = run_script(root, self._engines, config, told, duckdb_reader=self._duckdb)
         if result.passed:
             self._retention.passed(root)
             return CheckedRun(name, scenario, seed, result)

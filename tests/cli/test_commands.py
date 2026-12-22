@@ -451,6 +451,7 @@ def test_commands_are_listed_in_one_tuple() -> None:
         "explain",
         "apply",
         "check",
+        "live",
         "mutants",
         "soak",
         "bench",

@@ -342,6 +342,8 @@ class World:
         self.steps: list[dict[str, Any]] = []
         self.frames: list[dict[str, Any]] = []
         self.ops: list[Op] = []
+        self.on_step: Callable[[Mapping[str, Any]], None] | None = None
+        """Hears of each step once it has been checked."""
         self.violations: list[Violation] = []
         self.table = TABLE
         self.refs: dict[str, worldops.TrackedRef] = {}
@@ -531,6 +533,8 @@ class World:
         self.ops.append(op)
         self.steps.append(document)
         self.violations.extend(violations)
+        if self.on_step is not None:
+            self.on_step(document)
         changed = effect.snapshot_id is not None or effect.deleted_objects or index == 0
         if self.config.record_frames and state is not None and changed:
             self.frames.append(self._frame(state, document))
