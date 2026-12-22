@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createStore } from "./store";
+import { createStore } from "./external";
 
 describe("createStore", () => {
   it("notifies subscribers only when the state object changes", () => {

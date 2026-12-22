@@ -1,8 +1,8 @@
-// A small external store: subscribe and snapshot, read through useStore(selector).
-import { createContext, useContext, useSyncExternalStore } from "react";
+// The state of the explorer, read through useStore(selector).
 import { loadingDataset, type CellRef, type Dataset } from "../data/dataset";
 import type { Theme } from "../design/tokens";
 import type { FileBox } from "../generated/report";
+import { bindStore, createStore } from "./external";
 
 export type ViewId = "timelapse" | "matrix" | "cost" | "teeth";
 
@@ -78,45 +78,9 @@ export const initialState: AppState = {
   cost: { priceTable: null, measure: "class_a", operation: null, targetIndex: 4, readsIndex: 6 },
 };
 
-type Listener = () => void;
-
-export interface Store<S> {
-  getSnapshot: () => S;
-  subscribe: (listener: Listener) => () => void;
-  update: (fn: (state: S) => S) => void;
-}
-
-export function createStore<S>(initial: S): Store<S> {
-  let state = initial;
-  const listeners = new Set<Listener>();
-  return {
-    getSnapshot: () => state,
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    update: (fn) => {
-      const next = fn(state);
-      if (next !== state) {
-        state = next;
-        listeners.forEach((listener) => {
-          listener();
-        });
-      }
-    },
-  };
-}
+export { createStore, type Store } from "./external";
 
 export const appStore = createStore<AppState>(initialState);
 
-/** Lets tests and the entry point supply their own store; the default is appStore. */
-export const StoreContext = createContext<Store<AppState>>(appStore);
-
-/** Selectors must return a primitive or a reference held in the state, never a new object. */
-export function useStore<T>(selector: (state: AppState) => T, store?: Store<AppState>): T {
-  const fromContext = useContext(StoreContext);
-  const source = store ?? fromContext;
-  return useSyncExternalStore(source.subscribe, () => selector(source.getSnapshot()));
-}
+/** Tests and the entry point supply their own store through the context; the default is appStore. */
+export const { StoreContext, useStore } = bindStore(appStore);

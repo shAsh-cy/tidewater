@@ -34,12 +34,12 @@ export const HOOK_ALLOW_LIST = [
   },
   {
     hook: "useContext",
-    file: "src/state/store.ts",
+    file: "src/state/external.ts",
     reason: "The body of useStore: the store is passed down by context, so tests can supply their own.",
   },
   {
     hook: "useSyncExternalStore",
-    file: "src/state/store.ts",
+    file: "src/state/external.ts",
     reason: "The body of useStore: the one subscription of React to the external store.",
   },
   {

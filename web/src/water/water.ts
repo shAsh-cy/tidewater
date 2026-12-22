@@ -1,7 +1,7 @@
 // The water of the site: one canvas with one WebGL2 context, kept for as long as the page lives.
 // This class decides when to draw. What is drawn is in Scene, what happens on it is in Timeline.
 import type { Theme } from "../design/tokens";
-import { createStore, type Store } from "../state/store";
+import { createStore, type Store } from "../state/external";
 import { applyWaterColors } from "./css";
 import { layoutFiles, type FileGroup } from "./files";
 import { FrameLoop } from "./frameLoop";

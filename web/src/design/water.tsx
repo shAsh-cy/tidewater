@@ -41,8 +41,8 @@ export function Wordmark() {
   );
 }
 
-const FAVICON_INK = "#5fd3c0";
-const FAVICON_GROUND = "#0d1b2a";
+const FAVICON_INK = "#eaf7ff";
+const FAVICON_GROUND = "#0b4f8f";
 
 /** The mark as an image address for the page icon: the same lines, on a deep-water tile. */
 export function faviconHref(): string {

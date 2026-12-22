@@ -15,8 +15,9 @@ export interface Palette {
   readonly accentText: string;
   readonly focus: string;
   /**
-   * File size classes, from far under the target size to over it. One sequential scale that runs
-   * from foam (pale, little color) to deep water (teal, then navy) in both themes.
+   * File size classes, from far under the target size to over it. The two classes that are too small
+   * are orange, which means "needs attention" everywhere on the site; the others are blue. Each class
+   * is darker than the one before it.
    */
   readonly sizeTiny: string;
   readonly sizeSmall: string;
@@ -41,68 +42,77 @@ export interface Palette {
 }
 
 export const palettes: Readonly<Record<Theme, Palette>> = {
-  // Shoreline: a pale sand page, white surfaces, deep navy ink.
+  // Daylight: a pale blue page, near-white surfaces, deep blue ink.
   light: {
-    bg: "#f6f2e9",
-    surface: "#ffffff",
-    surfaceRaised: "#eef4f3",
-    border: "#d0d8d6",
-    borderStrong: "#667986",
-    text: "#0b2239",
-    textMuted: "#41566a",
-    accent: "#0a6a6f",
-    accentText: "#ffffff",
-    focus: "#0a6a6f",
-    sizeTiny: "#73928f",
-    sizeSmall: "#3f8587",
-    sizeNear: "#0f6470",
-    sizeOver: "#0b3558",
-    sizeTinyMuted: "#77858e",
-    sizeSmallMuted: "#63717b",
-    sizeNearMuted: "#4b5963",
-    sizeOverMuted: "#2f3b45",
-    sedimentDark: "#0b2239",
+    bg: "#e6f5ff",
+    surface: "#f6fcff",
+    surfaceRaised: "#e0f2fd",
+    border: "#a9d6f3",
+    borderStrong: "#3f7196",
+    text: "#052a52",
+    textMuted: "#2c5478",
+    accent: "#0b5798",
+    accentText: "#f4fbff",
+    focus: "#052a52",
+    sizeTiny: "#d5652a",
+    sizeSmall: "#b8431a",
+    sizeNear: "#0b4f8f",
+    sizeOver: "#042a52",
+    sizeTinyMuted: "#8a8179",
+    sizeSmallMuted: "#6f6a66",
+    sizeNearMuted: "#4c5a68",
+    sizeOverMuted: "#2c3744",
+    sedimentDark: "#052a52",
     sedimentLight: "#ffffff",
-    good: "#007a6b",
-    warning: "#6b4000",
-    critical: "#c43c2a",
-    neutral: "#3d4a5c",
-    userBg: "#fdf0d5",
-    userText: "#4a3000",
-    seriesA: "#1d5f8f",
-    seriesB: "#b07d1e",
+    good: "#0a5cb0",
+    warning: "#463700",
+    critical: "#b8431a",
+    neutral: "#5a5d62",
+    userBg: "#c3e6fb",
+    userText: "#052a52",
+    seriesA: "#08406f",
+    seriesB: "#2380c4",
   },
-  // Deep water: a near-black blue page, navy surfaces, a sea-glass teal accent.
+  // Night: a deep blue page and surfaces, pale blue ink.
   dark: {
-    bg: "#071019",
-    surface: "#0d1b2a",
-    surfaceRaised: "#16293b",
-    border: "#27405a",
-    borderStrong: "#7f98ae",
-    text: "#e6f0f5",
-    textMuted: "#a3b8c8",
-    accent: "#5fd3c0",
-    accentText: "#04201f",
-    focus: "#8be4d4",
-    sizeTiny: "#d5e6e2",
-    sizeSmall: "#8fcfc6",
-    sizeNear: "#2ea69c",
-    sizeOver: "#3a78c2",
-    sizeTinyMuted: "#c3cbd1",
-    sizeSmallMuted: "#a3aeb6",
-    sizeNearMuted: "#7d8c98",
-    sizeOverMuted: "#63758a",
-    sedimentDark: "#071019",
+    bg: "#062547",
+    surface: "#082c54",
+    surfaceRaised: "#0a3563",
+    border: "#14497a",
+    borderStrong: "#6fa9d2",
+    text: "#eaf7ff",
+    textMuted: "#a9cfe9",
+    accent: "#8fd0f6",
+    accentText: "#04142b",
+    focus: "#eaf7ff",
+    sizeTiny: "#ffe2c7",
+    sizeSmall: "#ff9e66",
+    sizeNear: "#5fa9e0",
+    sizeOver: "#4a8fc9",
+    sizeTinyMuted: "#dcdad8",
+    sizeSmallMuted: "#b3b0ae",
+    sizeNearMuted: "#8f9ba6",
+    sizeOverMuted: "#7a8896",
+    sedimentDark: "#041730",
     sedimentLight: "#ffffff",
-    good: "#4fd8bb",
-    warning: "#f5cb4d",
-    critical: "#ff8a70",
-    neutral: "#8b9aa8",
-    userBg: "#3d2c05",
-    userText: "#ffe2a6",
-    seriesA: "#6cb6e8",
-    seriesB: "#e6d3a3",
+    good: "#62bcf7",
+    warning: "#f0dc82",
+    critical: "#ff9e66",
+    neutral: "#b4b2ae",
+    userBg: "#0b4f8f",
+    userText: "#eaf7ff",
+    seriesA: "#b9e3fb",
+    seriesB: "#4d9ad6",
   },
+};
+
+/**
+ * The page colour of each section of the landing page, from the surface to the deep. The dithered
+ * edge between two sections has the colour of the lower one.
+ */
+export const DEPTHS: Readonly<Record<Theme, readonly string[]>> = {
+  light: ["#e6f5ff", "#d5edfd", "#c3e6fb", "#b0ddf8", "#9dd5f6"],
+  dark: ["#07305c", "#062b54", "#06264b", "#052142", "#041c39"],
 };
 
 /** 4 px spacing grid: --tw-space-n is n steps. */
@@ -128,6 +138,9 @@ export function applyTheme(root: HTMLElement, theme: Theme): void {
   for (const [name, value] of Object.entries(palettes[theme])) {
     root.style.setProperty(`--tw-${kebab(name)}`, value as string);
   }
+  DEPTHS[theme].forEach((color, i) => {
+    root.style.setProperty(`--tw-depth-${i + 1}`, color);
+  });
   const small = palettes[theme].sizeSmall;
   root.style.setProperty("--tw-sediment-line", sedimentInk(palettes[theme], small));
   root.style.setProperty("--tw-sediment-grain", sedimentGrain(palettes[theme], small));

@@ -6,6 +6,7 @@
 import {
   BACKDROP_OPACITY,
   contrast,
+  DEPTHS,
   linear,
   luminance,
   mix,
@@ -136,6 +137,11 @@ function pairChecks(theme: Theme): Check[] {
     ...TEXT_PAIRS.map(([fg, bg]) =>
       atLeast(theme, "text contrast", `${fg} on ${bg}`, contrast(p[fg], p[bg]), AA_TEXT),
     ),
+    ...DEPTHS[theme].flatMap((color, i) =>
+      (["text", "textMuted", "accent"] as const).map((fg) =>
+        atLeast(theme, "text contrast", `${fg} on depth ${i + 1}`, contrast(p[fg], color), AA_TEXT),
+      ),
+    ),
     ...GRAPHIC_PAIRS.map(([fg, bg]) =>
       atLeast(theme, "graphic contrast", `${fg} on ${bg}`, contrast(p[fg], p[bg]), AA_GRAPHIC),
     ),
@@ -155,7 +161,7 @@ function scaleChecks(theme: Theme): Check[] {
   for (const keys of [SIZE_KEYS, MUTED_KEYS]) {
     keys.slice(1).forEach((key, i) => {
       const paler = keys[i] ?? key;
-      // Foam to deep water: each class is darker than the one before it, in both themes.
+      // Each class is darker than the one before it, in both themes.
       checks.push(
         atLeast(
           theme,

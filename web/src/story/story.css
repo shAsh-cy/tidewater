@@ -1,0 +1,264 @@
+/* The stepped comparison. The files change their place and look by transitions only, so a step can
+   be interrupted, and with reduced motion each one is simply there. */
+.story {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 56px;
+  align-items: start;
+}
+
+.story__engines {
+  display: inline-flex;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--tw-surface);
+}
+
+.story__engines button {
+  padding: 13px 16px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.story__engines [aria-pressed="true"] {
+  background: var(--tw-text);
+  color: var(--tw-bg);
+}
+
+.story__steps button {
+  width: 100%;
+  padding: 12px 18px;
+  border: 0;
+  border-left: 5px solid var(--tw-border-strong);
+  background: none;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.story__steps button:hover {
+  background: color-mix(in srgb, var(--tw-surface) 50%, transparent);
+}
+
+.story__steps [aria-current="step"] {
+  border-color: var(--tw-text);
+  background: var(--tw-surface);
+  font-weight: 650;
+}
+
+.story__tank {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 28px;
+  border-radius: 14px;
+  background: var(--tw-surface);
+}
+
+.story__verdict {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 2.4em;
+  font-family: var(--tw-font-display);
+  font-size: 24px;
+  font-weight: 750;
+  font-stretch: 112.5%;
+  line-height: 1.2;
+}
+
+.story__verdict--wrong {
+  color: var(--tw-critical);
+}
+
+.story__verdict .tw-icon {
+  width: 28px;
+  height: 28px;
+}
+
+/* Three columns: A, B and C above, and right below each the part of D that it becomes. */
+.stage {
+  --column: calc((100% - 28px) / 3);
+
+  position: relative;
+  width: 100%;
+  height: 292px;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.stage b,
+.stage span {
+  display: block;
+}
+
+.stage > * {
+  position: absolute;
+  transition:
+    transform 0.6s cubic-bezier(0.3, 1.2, 0.5, 1),
+    opacity 0.4s;
+}
+
+.stage__file {
+  top: 0;
+  z-index: 1;
+  width: var(--column);
+  height: 76px;
+  padding: 10px 12px;
+  border: 3px solid var(--water-warm-2);
+  background: var(--water-warm-0);
+  color: var(--story-ink);
+}
+
+.stage {
+  /* The file colours are light in both themes, so the text on them is dark in both. */
+  --story-ink: #052a52;
+}
+
+.stage__file--a,
+.stage__part--a {
+  left: 0;
+}
+
+.stage__file--b,
+.stage__part--b,
+.stage__removal {
+  left: calc(var(--column) + 14px);
+}
+
+.stage__file--c,
+.stage__part--c {
+  left: calc((var(--column) + 14px) * 2);
+}
+
+.stage[data-sources="dropped"] .stage__file {
+  opacity: 0;
+  transform: translateY(150px) scale(0.9);
+}
+
+/* The delete file hangs on file B. */
+.stage__removal {
+  top: 64px;
+  z-index: 2;
+  width: calc(var(--column) + 28px);
+  padding: 8px 12px;
+  border: 3px dashed var(--story-ink);
+  background: var(--water-tone-0);
+  color: var(--story-ink);
+}
+
+.stage[data-removal="none"] .stage__removal {
+  opacity: 0;
+  transform: translateX(90px);
+}
+
+.stage[data-removal="lost"] .stage__removal {
+  border-color: var(--water-warm-2);
+  transform: rotate(-4deg);
+}
+
+.stage__merged {
+  bottom: 0;
+  width: 100%;
+  height: 116px;
+  padding: 10px 12px;
+  border: 3px solid var(--tw-size-near);
+  background: var(--tw-depth-1);
+  color: var(--tw-text);
+}
+
+.stage[data-merged="written"] .stage__merged {
+  border-style: dashed;
+}
+
+/* Not written yet, or thrown away: an empty place. */
+.stage[data-merged="none"] .stage__merged,
+.stage[data-merged="discarded"] .stage__merged {
+  border-style: dashed;
+  opacity: 0.4;
+}
+
+.stage[data-merged="discarded"] .stage__part {
+  opacity: 0;
+  transform: translateY(40px) scale(0.9);
+}
+
+/* The contents of A, B and C come down into D. */
+.stage__part {
+  position: absolute;
+  bottom: 10px;
+  width: calc(var(--column) - 10px);
+  margin-left: 5px;
+  padding: 10px;
+  background: var(--water-deep-1);
+  color: var(--stage-part-ink);
+  transition:
+    transform 0.7s cubic-bezier(0.3, 1.1, 0.5, 1),
+    opacity 0.4s;
+}
+
+.stage {
+  --stage-part-ink: #ffffff;
+}
+
+:root[data-theme="dark"] .stage {
+  --stage-part-ink: #052a52;
+}
+
+.stage[data-merged="none"] .stage__part {
+  opacity: 0;
+  transform: translateY(-176px);
+}
+
+.stage__row {
+  font-style: normal;
+  transition: opacity 0.3s;
+}
+
+.stage[data-carries="false"] .stage__row {
+  opacity: 0;
+}
+
+.stage[data-merged="live"][data-carries="true"] .stage__part--b {
+  background: var(--water-warm-0);
+  color: var(--story-ink);
+  outline: 3px solid var(--water-warm-2);
+}
+
+@media (max-width: 1000px) {
+  .story {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+  }
+
+  .story__tank {
+    padding: 18px;
+  }
+}
+
+@media (max-width: 520px) {
+  .stage {
+    font-size: 14px;
+  }
+
+  .stage__file,
+  .stage__removal,
+  .stage__merged {
+    padding-inline: 8px;
+  }
+
+  .stage__part {
+    padding-inline: 6px;
+  }
+
+  .story__verdict {
+    font-size: 20px;
+  }
+}

@@ -370,7 +370,7 @@ a.strip__source {
 }
 
 .hero__label-name {
-  font-family: "JetBrains Mono Variable", ui-monospace, monospace;
+  font-family: var(--tw-font-mono);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -731,7 +731,7 @@ a.strip__source {
 
 .matrix__scenario {
   display: block;
-  font-family: "JetBrains Mono Variable", ui-monospace, monospace;
+  font-family: var(--tw-font-mono);
 }
 
 .matrix__description {
@@ -2230,7 +2230,9 @@ a.strip__source {
 
 /* The small heading of the strip stays in the text face; the display face is for titles. */
 .strip__title {
-  font-family: "Inter Variable", system-ui, sans-serif;
+  font-family: var(--tw-font-text);
+  font-weight: 650;
+  font-stretch: normal;
 }
 
 /* The evidence strip has a wave for its top edge. The wave is outside the grid of the strip. */
