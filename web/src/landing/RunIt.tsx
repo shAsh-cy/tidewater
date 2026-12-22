@@ -36,8 +36,11 @@ export function RunIt({ controller }: { controller: LandingController }) {
             void controller.copy(COMMANDS);
           }}
         >
-          <span role="status">{COPY_WORDS[copy]}</span>
+          {COPY_WORDS[copy]}
         </button>
+        <span className="tw-visually-hidden" role="status">
+          {copy === "ready" ? "" : COPY_WORDS[copy]}
+        </span>
       </div>
       <p className="source">
         For Linux, with uv, Node 26 and npm. The last command runs one scenario against the reference engine

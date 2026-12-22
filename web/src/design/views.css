@@ -1827,7 +1827,12 @@ a.strip__source {
     right: 0;
   }
 
+  .cost__body {
+    gap: var(--tw-space-2);
+  }
+
   .cost__price {
+    gap: var(--tw-space-1);
     font-size: var(--tw-font-xs);
     line-height: var(--tw-line-xs);
   }

@@ -124,3 +124,65 @@ test("frame time of the time-lapse with the processor four times slower", async 
   // Two refreshes of a 60 Hz display, with a tenth of a millisecond for the rounding of the clock.
   expect(at(0.95)).toBeLessThanOrEqual(LIMITS.frameMs + 0.1);
 });
+
+/**
+ * The processor time the thread of the page spends on a frame of the time-lapse, in milliseconds.
+ * Unlike the time between two frames it does not count the time in which other programs had the
+ * processor, so it says the same on a loaded machine. A delay is added to every drawing on request.
+ */
+async function processorTime(page: Page, delay = 0): Promise<number> {
+  await page.addInitScript((ms) => {
+    const { prototype } = CanvasRenderingContext2D;
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- called with its own this below
+    const put = prototype.putImageData as (this: unknown, ...rest: unknown[]) => void;
+    prototype.putImageData = function (this: unknown, ...rest: unknown[]) {
+      const end = performance.now() + ms;
+      while (performance.now() < end);
+      put.apply(this, rest);
+    };
+  }, delay);
+  const session = await page.context().newCDPSession(page);
+  await session.send("Performance.enable", { timeDomain: "threadTicks" });
+  const spent = async () => {
+    const { metrics } = await session.send("Performance.getMetrics");
+    return (metrics.find(({ name }) => name === "TaskDuration")?.value ?? 0) * 1000;
+  };
+  await page.goto("/");
+  await page.evaluate(() => {
+    document.getElementById("lapse")?.scrollIntoView({ behavior: "instant" });
+  });
+  await expect(page.locator(".lapse__count")).not.toHaveText(/^1 of/);
+  await page.getByRole("slider", { name: "Moment" }).fill("0");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  const before = await spent();
+  const frames = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let count = 0;
+        const step = () => {
+          count += 1;
+          const playing = document.querySelector(".lapse__controls button")?.textContent === "Pause";
+          if (playing) requestAnimationFrame(step);
+          else resolve(count);
+        };
+        requestAnimationFrame(step);
+      }),
+  );
+  return ((await spent()) - before) / frames;
+}
+
+/** Twice what a frame needed when this was written. Four times slower it still fits into one refresh. */
+const PROCESSOR_MS = 3;
+
+test("processor time of a frame of the time-lapse", async ({ page }) => {
+  const time = await processorTime(page);
+  report("time-lapse processor time of a frame", `${time.toFixed(2)} ms`, `${PROCESSOR_MS} ms`);
+  expect(time).toBeGreaterThan(0);
+  expect(time).toBeLessThanOrEqual(PROCESSOR_MS);
+});
+
+test("the processor time tells a slower drawing from a loaded machine", async ({ page }) => {
+  const time = await processorTime(page, 8);
+  report("the same with 8 ms added to each drawing", `${time.toFixed(2)} ms`, `more than ${PROCESSOR_MS} ms`);
+  expect(time).toBeGreaterThan(PROCESSOR_MS);
+});

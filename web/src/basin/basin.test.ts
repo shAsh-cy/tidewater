@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Scenario } from "../generated/report";
+import type { FileBox, Scenario } from "../generated/report";
 import { published } from "../testing/harness";
 import { fakeBrowser, type FakeBrowser } from "../water/testing/fakeBrowser";
 import { attachBasin, type BasinState } from "./BasinView";
@@ -62,6 +62,83 @@ describe.each([heal, pressure])("the plan of $name", (scenario: Scenario) => {
         if (blocks.some((block) => !now.some((b) => b.id === block.id))) return;
         for (const block of blocks) expect(now).toContainEqual(block);
       });
+    }
+  });
+});
+
+/** Scenarios with one to three partitions and files from a byte to twenty targets, from a seed. */
+function randomScenario(seed: number): Scenario {
+  let state = seed * 7919 + 1;
+  const random = (below: number) => {
+    state = (state * 48271) % 2147483647;
+    return state % below;
+  };
+  const target = 1000;
+  const names = Array.from({ length: 1 + random(3) }, (_, k) => `part=${k}`);
+  let id = 0;
+  let parts = names.map((partition) => ({ partition, files: [] as FileBox[] }));
+  const frames = Array.from({ length: 8 }, (_, index) => {
+    const merges = index > 0 && random(4) === 0;
+    parts = parts.map(({ partition, files }) => {
+      const bytes = files.reduce((sum, file) => sum + file[1], 0);
+      if (merges && files.length > 1) return { partition, files: [[(id += 1), bytes, 1, 0, 0]] };
+      const size = () => 1 + random([10, 400, 2000, 20_000][random(4)] ?? 1);
+      const added = Array.from({ length: random(6) }, (): FileBox => [(id += 1), size(), 1, 0, 0]);
+      return { partition, files: [...files, ...added] };
+    });
+    return {
+      ...heal.frames[0],
+      partitions: parts,
+      step: { op: merges ? "compact" : "append", outcome: "committed" },
+    };
+  });
+  return { ...heal, target_file_size_bytes: target, frames } as unknown as Scenario;
+}
+
+describe("any scenario", () => {
+  const seeds = Array.from({ length: 60 }, (_, seed) => seed);
+
+  it("draws a file to its bytes to within one cell of width, and never past the basin", () => {
+    for (const seed of seeds) {
+      const scenario = randomScenario(seed);
+      const plan = new BasinPlan(scenario, 375, 110);
+      scenario.frames.forEach((frame, index) => {
+        for (const [k, { blocks, height }] of plan.at(index, 1).entries()) {
+          const files = frame.partitions[k]?.files ?? [];
+          expect(blocks.map(({ id }) => id).sort()).toEqual(files.map(([id]) => id).sort());
+          for (const block of blocks) {
+            const bytes = files.find(([id]) => id === block.id)?.[1] ?? 0;
+            expect(Math.abs(block.w - plan.area(bytes) / block.h)).toBeLessThanOrEqual(1);
+            expect(block.x + block.w).toBeLessThanOrEqual(plan.width);
+            expect(block.y + block.h).toBeLessThanOrEqual(height);
+          }
+        }
+      });
+    }
+  });
+
+  it("keeps the identity of every file during a change, and moves it from its old place to its new one", () => {
+    for (const seed of seeds) {
+      const scenario = randomScenario(seed);
+      const plan = new BasinPlan(scenario, 375, 110);
+      for (let index = 1; index < scenario.frames.length; index += 1) {
+        const [was, now] = [plan.at(index - 1, 1), plan.at(index, 1)];
+        for (const progress of [0, 0.3, 0.7, 0.99]) {
+          plan.at(index, progress).forEach(({ blocks }, k) => {
+            const [from, to] = [was[k]?.blocks ?? [], now[k]?.blocks ?? []];
+            const ids = blocks.map(({ id }) => id);
+            expect(new Set(ids).size).toBe(ids.length);
+            expect(new Set(ids)).toEqual(new Set([...from, ...to].map(({ id }) => id)));
+            for (const block of blocks) {
+              const [a, b] = [from, to].map((all) => all.find(({ id }) => id === block.id));
+              if (!a || !b) continue;
+              expect(block.gone).toBe(0);
+              expect(block.x).toBeGreaterThanOrEqual(Math.min(a.x, b.x));
+              expect(block.x).toBeLessThanOrEqual(Math.max(a.x, b.x));
+            }
+          });
+        }
+      }
     }
   });
 });

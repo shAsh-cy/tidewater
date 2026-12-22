@@ -1,18 +1,11 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
-import { resolve } from "node:path";
+import { act, cleanup, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readLandingEvidence } from "../../scripts/landing-evidence.ts";
-import { createStore } from "../state/external";
-import { validators } from "../testing/harness";
 import { fakeBrowser, type FakeBrowser } from "../water/testing/fakeBrowser";
-import { startLanding } from "./bootstrap";
 import type { LandingEvidence } from "./evidence";
-import { costFacts, heroFacts } from "./facts";
-import { LandingPage } from "./LandingPage";
 import { COMMANDS } from "./RunIt";
-import { initialLanding, StoreContext } from "./store";
+import { openLanding, readPublished } from "./testing/openLanding";
 
-const published = readLandingEvidence(resolve(process.cwd(), "../evidence"), validators);
+const published = readPublished();
 const NOTHING: LandingEvidence = { scenario: null, matrix: null, bugs: null, cost: null };
 
 let browser: FakeBrowser;
@@ -39,26 +32,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function open(evidence: LandingEvidence = published) {
-  const store = createStore(initialLanding);
-  const { scenario } = evidence;
-  const hero = heroFacts(scenario);
-  const { water, controller } = startLanding({ store, window, scenario, files: hero?.groups ?? [] });
-  const lapse = scenario && { scenario, source: controller.basinSource(scenario) };
-  render(
-    <StoreContext.Provider value={store}>
-      <LandingPage
-        water={water}
-        controller={controller}
-        evidence={evidence}
-        hero={hero}
-        lapse={lapse}
-        cost={costFacts(evidence.cost)}
-      />
-    </StoreContext.Provider>,
-  );
-  return { store, water, controller };
-}
+const open = (evidence = published) => openLanding(evidence);
 
 const click = (name: string | RegExp) => {
   act(() => {
