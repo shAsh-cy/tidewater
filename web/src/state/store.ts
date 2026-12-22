@@ -38,8 +38,23 @@ export interface CostState {
   readonly readsIndex: number;
 }
 
+/** Where a report that an address names comes from. */
+export interface ReportSource {
+  /** The parameters of the address, kept while the report is shown. */
+  readonly query: string;
+  readonly name: string;
+  /** The address on this site, or null when the report is on another one. */
+  readonly path: string | null;
+  /** The report was made and is served on the reader's own machine. */
+  readonly live: boolean;
+  readonly at: string | null;
+  readonly commit: string | null;
+}
+
 export interface UserReport {
   readonly fileName: string;
+  /** Null for a file that the reader chose. */
+  readonly source: ReportSource | null;
   readonly data: Dataset;
 }
 
@@ -54,7 +69,7 @@ export interface AppState {
   readonly reducedMotion: boolean;
   /** Published evidence fetched from /evidence/. */
   readonly evidence: Dataset;
-  /** A report the user dropped. While set, every view reads it instead of the evidence. */
+  /** A report of the reader. While set, every view reads it instead of the evidence. */
   readonly user: UserReport | null;
   readonly dropError: DropError | null;
   readonly lapse: LapseState;

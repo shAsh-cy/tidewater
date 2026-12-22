@@ -31,8 +31,8 @@
 
 html {
   font-family: var(--tw-font-text);
-  font-size: var(--tw-font-md);
-  line-height: var(--tw-line-md);
+  font-size: 15px;
+  line-height: 24px;
   background: var(--tw-bg);
   color: var(--tw-text);
   -webkit-text-size-adjust: 100%;
@@ -71,28 +71,27 @@ h2 {
 
 h1 {
   font-size: 24px;
-  line-height: var(--tw-line-xl);
+  line-height: 32px;
 }
 
 h2 {
   font-size: 20px;
-  line-height: var(--tw-line-lg);
+  line-height: 28px;
 }
 
 h3 {
-  font-size: var(--tw-font-md);
-  line-height: var(--tw-line-md);
+  font-size: 15px;
+  line-height: 24px;
   font-weight: 650;
 }
 
 h4 {
-  font-size: var(--tw-font-sm);
-  line-height: var(--tw-line-sm);
+  font-size: 13px;
+  line-height: 20px;
   font-weight: 650;
 }
 
-code,
-.tw-mono {
+code {
   font-family: var(--tw-font-mono);
   font-size: 0.92em;
   overflow-wrap: anywhere;
@@ -114,7 +113,7 @@ select {
   background: var(--tw-surface);
   border: 1px solid var(--tw-border-strong);
   border-radius: 6px;
-  padding: var(--tw-space-1) var(--tw-space-2);
+  padding: 4px 8px;
   min-height: 32px;
   max-width: 100%;
 }
@@ -134,13 +133,8 @@ input[type="range"] {
 
 .tw-muted {
   color: var(--tw-text-muted);
-  font-size: var(--tw-font-sm);
-  line-height: var(--tw-line-sm);
-}
-
-.tw-lede {
-  color: var(--tw-text-muted);
-  max-width: 78ch;
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .tw-visually-hidden {
@@ -171,19 +165,5 @@ input[type="range"] {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
-  }
-}
-
-.tw-lede--short {
-  display: none;
-}
-
-@media (max-width: 520px) {
-  .tw-lede--full {
-    display: none;
-  }
-
-  .tw-lede--short {
-    display: block;
   }
 }

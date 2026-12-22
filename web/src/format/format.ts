@@ -109,3 +109,8 @@ export function plural(count: number, singular: string, pluralForm = `${singular
 export function orNotAvailable(value: number | null | undefined, format: (v: number) => string): string {
   return value === null || value === undefined ? NOT_AVAILABLE : format(value);
 }
+
+/** "a, b and c". */
+export function joined(parts: readonly string[]): string {
+  return parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
+}

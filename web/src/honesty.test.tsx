@@ -8,6 +8,7 @@ import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { act } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { mistakeWords } from "./bugs/words";
 import { datasetFromDocument, playbackKey } from "./data/dataset";
 import { formatBytes, formatCount, formatDecimal, formatDuration } from "./format/format";
 import { frameSnapshots, groupSteps, narrate, narrateFrame } from "./format/narrate";
@@ -363,30 +364,35 @@ describe.each(BUNDLES)("matrix view of the %s", (_, docs) => {
     const { container } = await show(docs, "matrix");
     const counts = new Map<string, number>();
     for (const cell of matrix.cells) counts.set(cell.status, (counts.get(cell.status) ?? 0) + 1);
-    const legend = texts(container, ".matrix__legend li");
-    expect(legend).toHaveLength(counts.size);
+    // The sentence above the table and the key below it both state the counts.
+    const lead = text(container, ".view__head p");
+    const key = texts(container, ".results li");
+    expect(key).toHaveLength(counts.size);
     for (const [status, count] of counts) {
       const label = STATUS_LABELS[status as Cell["status"]];
-      expect(legend.filter((line) => line.startsWith(`${label}${formatCount(count)} cell`))).toHaveLength(1);
+      expect(key.filter((line) => line.startsWith(`${label}, ${formatCount(count)} run`))).toHaveLength(1);
+      expect(lead).toContain(`${formatCount(count)} ${label.toLowerCase()}`);
     }
-    expect(text(container, ".matrix__engines")).toBe(
-      `Engines: ${matrix.engines.map((e) => `${e.name} ${e.version}${e.note ? " *" : ""}`).join(", ")}.`,
-    );
+    expect(texts(container, ".engines dt")).toEqual(matrix.engines.map((e) => `${e.name} ${e.version}`));
     const tiers = new Set(matrix.cells.map((c) => c.tier));
-    const tierNote = text(container, ".matrix__tiers");
-    expect(/Every cell belongs to the (\w+) tier/.exec(tierNote)?.[1]).toBe(
-      tiers.size === 1 ? [...tiers][0] : undefined,
-    );
-    expect(tierNote.includes("Cells belong to two tiers")).toBe(tiers.size > 1);
-    // One button per cell, and its label is the status of that cell.
-    for (const cell of matrix.cells) {
+    expect(
+      texts(container, "#reading .source")
+        .map((line) => /^The runs of the (\w+) tier/.exec(line)?.[1])
+        .sort(),
+    ).toEqual([...tiers].sort());
+    // One square per cell, with its status. A pending report has nothing to open and says no more.
+    const pending = matrix.cells.filter((cell) => cell.disclosure === "pending");
+    for (const cell of matrix.cells.filter((one) => !pending.includes(one))) {
       const start = `${cell.engine} on ${cell.scenario}, ${cell.tier} tier: ${STATUS_LABELS[cell.status]}`;
-      const buttons = [...container.querySelectorAll("button.matrix__cell")].filter((b) =>
+      const buttons = [...container.querySelectorAll(".runs button")].filter((b) =>
         (b.getAttribute("aria-label") ?? "").startsWith(start),
       );
       expect(buttons, start).toHaveLength(1);
     }
-    expect(container.querySelectorAll("button.matrix__cell")).toHaveLength(matrix.cells.length);
+    expect(container.querySelectorAll(".runs button")).toHaveLength(matrix.cells.length - pending.length);
+    expect(texts(container, ".runs span.square").filter((said) => said.includes("pending"))).toHaveLength(
+      pending.length,
+    );
   });
 
   it('"a cell that did not run says why": every cell that did not run carries a reason', () => {
@@ -402,7 +408,7 @@ describe.each(BUNDLES)("matrix view of the %s", (_, docs) => {
       act(() => {
         store.update((s) => ({ ...s, matrix: { cell: playback, step: null } }));
       });
-      const panel = container.querySelector(".playback");
+      const panel = container.querySelector(".run");
       if (!panel) throw new Error("no playback panel");
       const page = panel.textContent;
       if (playback.steps.length === 0) {
@@ -413,14 +419,14 @@ describe.each(BUNDLES)("matrix view of the %s", (_, docs) => {
       expect(page).toContain(`${playback.tier} tier`);
       if (playback.seed !== undefined) expect(page).toContain(`seed ${String(playback.seed)}`);
       const violation = playback.violation;
-      const clean = text(panel, ".playback__clean, .playback__violation").includes(
-        "No invariant was violated",
+      expect(page.includes("The table is wrong")).toBe(
+        Boolean(violation) && page.includes("violated at step"),
       );
-      expect(clean).toBe(!violation);
+      expect(Boolean(panel.querySelector(".run__violation"))).toBe(Boolean(violation));
       if (violation) {
         const position = playback.steps.findIndex((s) => s.index === violation.step);
         const said = /violated at step ([\d,]+) of ([\d,]+)$/.exec(
-          text(panel, ".playback__violation .tw-state__title"),
+          text(panel, ".run__violation .state__title"),
         );
         if (position < 0) expect(page).toContain("at a step this playback does not hold");
         else expect([number(said?.[1]), number(said?.[2])]).toEqual([position + 1, playback.steps.length]);
@@ -449,51 +455,57 @@ describe.each(BUNDLES)("injected-bug view of the %s", (_, docs) => {
   if (!mutants) throw new Error("no mutants");
   const rows = mutants.mutants;
   const of = (kind: string) => rows.filter((m) => outcomeOf(m) === kind).length;
-  const ran = rows.filter((m) => m.status !== "not_applicable").length;
 
   it("states the counts of its rows", async () => {
     const { container } = await show(docs, "bugs");
-    const summary = text(container, ".teeth__summary");
-    const head = /^([\d,]+) of ([\d,]+) injected bugs that ran were detected in at least one search\./.exec(
-      summary,
+    const lead = text(container, ".view__head p");
+    const planted = rows.length - of("not_applicable");
+    expect(stated(lead, /Of ([\d,]+) bugs?:/)).toBe(planted);
+    // A bug that was caught less often than required is a miss and is not among the caught.
+    expect(stated(lead, /([\d,]+) caught/)).toBe(of("detected"));
+    expect(stated(lead, /([\d,]+) not caught/)).toBe(of("by_decision"));
+    expect(stated(lead, /([\d,]+) missed/)).toBe(of("missed"));
+    expect(text(container, "main")).toContain(
+      `Each search may take ${formatCount(mutants.budget_steps)} steps.`,
     );
-    expect([number(head?.[1]), number(head?.[2])]).toEqual([
-      rows.filter((m) => m.status === "ran" && m.detected > 0).length,
-      ran,
-    ]);
-    const same = rows
-      .filter((m) => m.status === "ran")
-      .every((m) => m.searches === mutants.searches_per_mutant);
-    expect(
-      summary.includes(`Each ran ${formatCount(mutants.searches_per_mutant)} independent searches`),
-    ).toBe(same);
-    expect(summary).toContain(`with a budget of ${formatCount(mutants.budget_steps)} steps.`);
-    const counts = texts(container, ".teeth__counts li").map((line) => number(/^[\d,]+/.exec(line)?.[0]));
-    expect(counts).toEqual([
-      of("missed"),
-      of("by_decision"),
-      of("not_applicable"),
-      rows.filter((m) => (m.other ?? 0) > 0).length,
-    ]);
-    const caption = texts(container, ".tw-table__caption")[0] ?? "";
-    const said = /: ([\d,]+) rows? \(([\d,]+) ran, ([\d,]+) not applicable\)/.exec(caption);
-    expect(said?.slice(1).map(number)).toEqual([rows.length, ran, of("not_applicable")]);
-    // Each row states its own detections and searches.
-    for (const m of rows.filter((row) => row.status !== "not_applicable")) {
-      const row = [...container.querySelectorAll("tbody tr")].find(
-        (tr) => tr.querySelector("th")?.textContent === m.id,
+    const shown = [...container.querySelectorAll(".bug")];
+    expect(shown).toHaveLength(rows.length);
+    for (const m of rows) {
+      const row = shown.find((one) => one.querySelector("summary span")?.textContent === ` of ${m.id}`);
+      if (!row) throw new Error(`no row for ${m.id}`);
+      const result = text(row, ".bug__result p");
+      if (outcomeOf(m) === "not_applicable") {
+        expect(result, m.id).toBe("Does not apply to this engine");
+        continue;
+      }
+      const all = `${formatCount(m.searches)} search`;
+      expect(result, m.id).toContain(
+        outcomeOf(m) === "by_decision"
+          ? `Not caught in any of ${all}`
+          : `aught in ${formatCount(m.detected)} of ${all}`,
       );
-      expect(row?.textContent ?? "", m.id).toContain(
-        `${formatCount(m.detected)} of ${formatCount(m.searches)} search`,
-      );
+      // "Each with a written reason" holds for every one of them, and the marks are the searches.
+      if (outcomeOf(m) === "by_decision") expect(m.decision?.trim(), m.id).toBeTruthy();
+      expect(row.querySelectorAll(".mark"), m.id).toHaveLength(m.searches);
+      expect(row.querySelectorAll(".mark--detected"), m.id).toHaveLength(m.detected);
+      expect(row.textContent, m.id).toContain(m.mistake);
+      // The check said to have caught the bug is one that spoke up, by the document.
+      const said = texts(row, ".bug__checks strong");
+      const caught = m.expected.filter((id) => m.fired.includes(id));
+      expect(said, m.id).toHaveLength(m.detected > 0 ? caught.length : m.expected.length);
     }
+  });
+
+  it("has plain words for every published bug that is not a pair", () => {
+    for (const m of rows)
+      if (!m.mistake.includes("Sample")) expect(mistakeWords(m), m.id).not.toBe(`${m.mistake}.`);
   });
 
   it("reads the control searches as their rows show them", async () => {
     const control = mutants.control;
     if (!control) return;
     const { container } = await show(docs, "bugs");
-    const reading = text(container, ".teeth__control > p");
+    const reading = text(container, "#control .reading__text");
     const head = /no bug injected: ([\d,]+) search(?:es)?, ([\d,]+) violations?\./.exec(reading);
     expect([number(head?.[1]), number(head?.[2])]).toEqual([control.searches, control.violations]);
     const known = ["compact", "dangling", "expire", "orphans"];
@@ -515,7 +527,7 @@ describe.each(BUNDLES)("injected-bug view of the %s", (_, docs) => {
       ops.filter((op) => (work.get(op)?.runs ?? 0) === 0).length,
     );
     for (const w of control.work.filter((item) => item.runs > 0)) {
-      const cells = texts(container, ".teeth__control tbody tr").join(" | ");
+      const cells = texts(container, "#control tbody tr").join(" | ");
       expect(cells).toContain(`${formatCount(w.with_work)} of ${formatCount(w.runs)} run`);
     }
   });
@@ -525,7 +537,7 @@ describe.each(BUNDLES)("injected-bug view of the %s", (_, docs) => {
     if (!soak) return;
     const { container } = await show(docs, "bugs");
     const stats = new Map(
-      [...container.querySelectorAll(".soak__stats > div")].map((div) => [
+      [...container.querySelectorAll("#soak .facts > div")].map((div) => [
         div.querySelector("dt")?.textContent ?? "",
         div.querySelector("dd")?.textContent ?? "",
       ]),
@@ -534,7 +546,7 @@ describe.each(BUNDLES)("injected-bug view of the %s", (_, docs) => {
     expect(number(stats.get("Seeds"))).toBe(soak.seeds);
     expect(number(stats.get("Violations"))).toBe(soak.violations);
     expect(stats.get("Duration")).toBe(formatDuration(soak.seconds * 1000));
-    expect(stats.get("Rate")).toBe(`${formatDecimal(soak.steps_per_second)} steps per second`);
+    expect(stats.get("Speed")).toBe(`${formatDecimal(soak.steps_per_second)} steps per second`);
   });
 });
 
@@ -544,7 +556,7 @@ describe.each(BUNDLES)("cost view of the %s", (_, docs) => {
   it("marks a benchmark as met or missed as the document records it", async () => {
     const { container } = await show(docs, "cost");
     const results = docs.benchmarks?.results ?? [];
-    const pills = texts(container, ".tw-badge");
+    const pills = texts(container, "#benchmarks td");
     expect(pills.filter((pill) => pill.startsWith("met (")).length).toBe(
       results.filter((r) => r.met === true).length,
     );

@@ -1,6 +1,6 @@
 // The one module that turns report fields into sentences. Reports never carry prose for steps.
 import type { AffectedRow, Frame, Step } from "../generated/report";
-import { formatDuration, plural } from "./format";
+import { formatDuration, plural, joined } from "./format";
 import { plainText } from "./prose";
 
 const OUTCOME_LABELS: Readonly<Record<string, string>> = {
@@ -107,21 +107,16 @@ export function outcomeLabel(outcome: string): string {
   return OUTCOME_LABELS[outcome] ?? outcome;
 }
 
-function joinClauses(clauses: string[]): string {
-  if (clauses.length <= 1) return clauses.join("");
-  return `${clauses.slice(0, -1).join(", ")} and ${clauses.at(-1) ?? ""}`;
-}
-
 function fileChanges(step: Step): string[] {
   const clauses: string[] = [];
   const added: string[] = [];
   if (step.added_data_files) added.push(plural(step.added_data_files, "data file"));
   if (step.added_delete_files) added.push(plural(step.added_delete_files, "delete file"));
-  if (added.length > 0) clauses.push(`added ${joinClauses(added)}`);
+  if (added.length > 0) clauses.push(`added ${joined(added)}`);
   const removed: string[] = [];
   if (step.removed_data_files) removed.push(plural(step.removed_data_files, "data file"));
   if (step.removed_delete_files) removed.push(plural(step.removed_delete_files, "delete file"));
-  if (removed.length > 0) clauses.push(`removed ${joinClauses(removed)}`);
+  if (removed.length > 0) clauses.push(`removed ${joined(removed)}`);
   if (step.deleted_objects) clauses.push(`deleted ${plural(step.deleted_objects, "object")} from storage`);
   return clauses;
 }
@@ -200,7 +195,7 @@ function doneAction(step: Step, subject: string): string {
   if (step.op === "append" && !step.phase && changes.length === 1 && !step.added_delete_files) {
     return `appended ${plural(step.added_data_files ?? 0, "data file")}`;
   }
-  if (changes.length > 0) return `${subject} ${joinClauses(changes)}`;
+  if (changes.length > 0) return `${subject} ${joined(changes)}`;
   return OP_PHRASES[step.op] ?? `${subject} ${step.outcome === "ok" ? "finished" : step.outcome}`;
 }
 
@@ -239,15 +234,16 @@ function armedText(step: Step): RegExpExecArray | null {
   return step.outcome === "ok" ? /^armed: [\w-]+: (.+)$/.exec(step.reason ?? "") : null;
 }
 
-/** True for a step in which the harness arms a fault. The lanes draw it with its own marker. */
-export function isArmedFault(step: Step): boolean {
-  return armedText(step) !== null;
+/** Whether the sentence of a step tells how many files it added and removed. */
+export function changesFiles(step: Step): boolean {
+  return (
+    stepSucceeded(step) && quietStep(step) === null && !isArmedFault(step) && fileChanges(step).length > 0
+  );
 }
 
-/** How often and how far the harness moved the clock in a playback, for the one-row summary. */
-export function clockTicks(steps: readonly Step[]): { readonly count: number; readonly totalMs: number } {
-  const ticks = steps.filter((step) => step.op === "advance-clock");
-  return { count: ticks.length, totalMs: ticks.reduce((sum, step) => sum + (step.amount_ms ?? 0), 0) };
+/** True for a step in which the harness arms a fault. */
+function isArmedFault(step: Step): boolean {
+  return armedText(step) !== null;
 }
 
 /**

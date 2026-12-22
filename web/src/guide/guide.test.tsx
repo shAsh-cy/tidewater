@@ -29,6 +29,26 @@ describe("the guide", () => {
     expect(container.querySelector("blockquote")?.textContent).toBe("A remark over two lines.");
   });
 
+  it("keeps comments out, also those beside a line of text or a table", () => {
+    const { container } = show("src/fixtures/guide.md");
+    expect(container.textContent).not.toMatch(/generated|remark for the|writers|--/);
+    expect(screen.getByText("A line right above the table.").tagName).toBe("P");
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2);
+  });
+
+  it("shows a picture with its words, and with its size before it is loaded", () => {
+    show("src/fixtures/guide.md");
+    const picture = screen.getByRole("img", { name: "Two boxes with an arrow between them." });
+    expect(picture.getAttribute("src")).toBe("../guide/sample.svg");
+    expect([picture.getAttribute("width"), picture.getAttribute("height")]).toEqual(["720", "195"]);
+  });
+
+  it("sets what a command prints apart from the command", () => {
+    const { container } = show("src/fixtures/guide.md");
+    const boxes = [...container.querySelectorAll("pre")];
+    expect(boxes.map((box) => box.classList.contains("guide__output"))).toEqual([false, true]);
+  });
+
   it("shows markup in the document as text", () => {
     const { container } = show("src/fixtures/guide.md");
     expect(container.querySelector("pre")?.textContent).toBe("make demo # <b>not markup</b>");

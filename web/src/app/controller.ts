@@ -25,7 +25,14 @@ import type { BasinSource } from "../basin/BasinView";
 import type { Scenario, TidewaterDocument } from "../generated/report";
 import { shownPartition } from "../state/selectors";
 import type { Place } from "../shell/address";
-import { DEFAULT_SCENARIO, type AppState, type CostState, type Store, type ViewId } from "../state/store";
+import {
+  DEFAULT_SCENARIO,
+  type AppState,
+  type CostState,
+  type ReportSource,
+  type Store,
+  type ViewId,
+} from "../state/store";
 
 export interface FetchedResponse {
   readonly ok: boolean;
@@ -198,7 +205,34 @@ export class Controller {
   }
 
   /** Validates a file the user chose and shows it. The file is read in the page and sent nowhere. */
-  async openFile(file: ReportFile): Promise<void> {
+  openFile(file: ReportFile): Promise<void> {
+    return this.#openReport(file, null);
+  }
+
+  /** Shows the report that the address names, from this site only. */
+  async openSource(source: ReportSource): Promise<void> {
+    const { name, path } = source;
+    const refuse = (reason: string) => {
+      this.store.update(actions.dropFailed(name, reason));
+    };
+    if (path === null) {
+      refuse("The page opens a report from its own address only.");
+      return;
+    }
+    try {
+      const response = await this.#deps.fetch(path);
+      if (!response.ok) {
+        refuse(`The server answered with status ${response.status}.`);
+        return;
+      }
+      const size = Number(response.headers.get("content-length") ?? 0);
+      await this.#openReport({ name, size, text: () => response.text() }, source);
+    } catch (error) {
+      refuse(`The report could not be fetched (${errorText(error)}).`);
+    }
+  }
+
+  async #openReport(file: ReportFile, source: ReportSource | null): Promise<void> {
     let result;
     try {
       result = await parseReportFile(file, this.#deps.validators);
@@ -212,7 +246,9 @@ export class Controller {
     }
     const doc = result.doc;
     const view = VIEW_FOR_KIND[doc.kind] ?? this.store.getSnapshot().view;
-    this.store.update(actions.showUserReport(file.name, datasetFromDocument(doc), view));
+    this.store.update(
+      actions.showUserReport({ fileName: file.name, source, data: datasetFromDocument(doc) }, view),
+    );
     if (doc.kind === "playback") this.store.update(actions.openCell(doc));
   }
 

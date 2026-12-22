@@ -17,7 +17,9 @@ export type Block =
       readonly children: readonly Inline[];
     }
   | { readonly kind: "text"; readonly children: readonly Inline[] }
-  | { readonly kind: "code"; readonly text: string }
+  /** The language is the word after the fence. */
+  | { readonly kind: "code"; readonly text: string; readonly language: string }
+  | ({ readonly kind: "picture"; readonly words: string } & Picture)
   | { readonly kind: "list"; readonly ordered: boolean; readonly items: readonly Item[] }
   | { readonly kind: "quote"; readonly children: readonly Block[] }
   | {
@@ -26,8 +28,17 @@ export type Block =
       readonly rows: readonly (readonly (readonly Inline[])[])[];
     };
 
-/** Turns the address of a link in the document into one that works on the site. */
-type Resolve = (href: string) => string;
+export interface Picture {
+  readonly src: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Turns what a document points at into what works on the site. */
+export interface Resolve {
+  readonly link: (href: string) => string;
+  readonly picture: (href: string) => Picture;
+}
 
 const INLINE = /`([^`]+)`|\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)\s]+)\)|\*([^*\s][^*]*)\*|\b_([^_]+)_\b/g;
 
@@ -41,7 +52,7 @@ export function parseInline(text: string, resolve: Resolve): readonly Inline[] {
     if (code !== undefined) out.push({ kind: "code", text: code });
     else if (strong !== undefined) out.push({ kind: "strong", children: parseInline(strong, resolve) });
     else if (label !== undefined && href !== undefined)
-      out.push({ kind: "link", href: resolve(href), children: parseInline(label, resolve) });
+      out.push({ kind: "link", href: resolve.link(href), children: parseInline(label, resolve) });
     else out.push({ kind: "em", children: parseInline(star ?? line ?? "", resolve) });
   }
   if (from < text.length) out.push(text.slice(from));
@@ -58,7 +69,9 @@ export function slug(text: string): string {
 }
 
 const ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
-const FENCE = /^\s*```/;
+const FENCE = /^\s*```(\S*)/;
+const PICTURE = /^!\[([^\]]+)\]\(([^)\s]+)\)\s*$/;
+const COMMENT = /^\s*<!--/;
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*$/;
 const RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
 
@@ -98,13 +111,24 @@ class Reader {
     const blocks: Block[] = [];
     while (this.#line !== undefined) {
       const line = this.#line;
-      if (line.trim() === "" || line.startsWith("<!--")) this.#at += 1;
+      if (line.trim() === "") this.#at += 1;
+      else if (COMMENT.test(line)) this.#comment();
       else blocks.push(this.#block(line));
     }
     return blocks;
   }
 
+  #comment(): void {
+    this.#take((line) => !line.includes("-->"));
+    this.#at += 1;
+  }
+
   #block(line: string): Block {
+    const [, words, picture] = PICTURE.exec(line) ?? [];
+    if (words !== undefined && picture !== undefined) {
+      this.#at += 1;
+      return { kind: "picture", words, ...this.#resolve.picture(picture) };
+    }
     const heading = HEADING.exec(line);
     if (heading) {
       this.#at += 1;
@@ -112,7 +136,7 @@ class Reader {
       const id = slug(text.replace(/\]\([^)]*\)/g, "]"));
       return { kind: "heading", level: heading[1]?.length ?? 1, id, children: this.#inline(text) };
     }
-    if (FENCE.test(line)) return this.#fence();
+    if (FENCE.test(line)) return this.#fence(line);
     if (ITEM.test(line)) return this.#list(line);
     if (line.startsWith(">")) {
       const inside = this.#take((l) => l.startsWith(">")).map((l) => l.replace(/^>\s?/, ""));
@@ -122,11 +146,11 @@ class Reader {
     return this.#text();
   }
 
-  #fence(): Block {
+  #fence(line: string): Block {
     this.#at += 1;
-    const inside = this.#take((line) => !FENCE.test(line));
+    const inside = this.#take((l) => !FENCE.test(l));
     this.#at += 1;
-    return { kind: "code", text: inside.join("\n") };
+    return { kind: "code", text: inside.join("\n"), language: FENCE.exec(line)?.[1] ?? "" };
   }
 
   #table(): Block {
@@ -141,7 +165,7 @@ class Reader {
       (line) =>
         this.#at === first ||
         (line.trim() !== "" &&
-          ![HEADING, FENCE, ITEM].some((start) => start.test(line)) &&
+          ![HEADING, FENCE, ITEM, PICTURE, COMMENT].some((start) => start.test(line)) &&
           !line.startsWith(">")),
     );
     return { kind: "text", children: this.#inline(lines.map((line) => line.trim()).join(" ")) };

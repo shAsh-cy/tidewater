@@ -7,28 +7,12 @@
   align-items: start;
 }
 
-.story__engines {
-  display: inline-flex;
-  flex-wrap: wrap;
+.story .switch {
   margin-bottom: 22px;
-  padding: 5px;
-  border-radius: 12px;
-  background: var(--tw-surface);
 }
 
-.story__engines button {
-  padding: 13px 16px;
-  border: 0;
-  border-radius: 9px;
-  background: none;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.story__engines [aria-pressed="true"] {
-  background: var(--tw-text);
-  color: var(--tw-bg);
+.story__steps {
+  position: relative;
 }
 
 .story__steps button {
@@ -172,7 +156,7 @@
   width: 100%;
   height: var(--merged);
   padding: 10px 12px;
-  border: 3px solid var(--tw-size-near);
+  border: 3px solid var(--tw-fill);
   background: var(--tw-depth-1);
   color: var(--tw-text);
 }
@@ -268,7 +252,7 @@
 
 /* The browser takes the backgrounds away here, and with them the choice and the place in the story. */
 @media (forced-colors: active) {
-  .story__engines [aria-pressed="true"] {
+  .switch [aria-pressed="true"] {
     background: Highlight;
     color: HighlightText;
     forced-color-adjust: none;

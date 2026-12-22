@@ -182,8 +182,7 @@
   }
 
   .lapse__names {
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
   }
 
   .lapse__names button {

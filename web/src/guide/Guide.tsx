@@ -88,9 +88,15 @@ function Piece({ block }: { block: Block }): ReactNode {
       );
     case "code":
       return (
-        <pre tabIndex={0}>
+        <pre tabIndex={0} className={block.language === "text" ? "guide__output" : undefined}>
           <code>{block.text}</code>
         </pre>
+      );
+    case "picture":
+      return (
+        <div className="guide__picture" role="group" tabIndex={0} aria-label="Picture">
+          <img src={block.src} width={block.width} height={block.height} alt={block.words} loading="lazy" />
+        </div>
       );
     case "list":
       return <List list={block} />;

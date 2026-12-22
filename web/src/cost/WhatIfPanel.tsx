@@ -1,8 +1,7 @@
 // The what-if panel: target file size and reads per day, computed in the page from the
 // cost model's published coefficients, with the payback curve.
-import { useId } from "react";
 import { useController } from "../app/controller";
-import { Slider, StatePanel } from "../design/components";
+import { StatePanel } from "../design/StatePanel";
 import {
   cssPercent,
   formatBytes,
@@ -68,26 +67,20 @@ interface CrossingProps {
   readonly label: string;
 }
 
-/** The payback point: a marker line, a dot, and one text run on one filled box. */
+/** The payback point: a marker line, a dot, and one text beside it. */
 function Crossing({ x, y, left, label }: CrossingProps) {
-  const labelBox = useId();
   // Right of the marker the saving line runs above the cost line, so the label goes below it;
   // left of the marker it is the other way round.
   return (
     <>
       <line className="payback__marker" x1={x} x2={x} y1="0" y2="100%" />
-      <circle className="payback__point" cx={x} cy={y} r="4" />
-      <filter id={labelBox} x="-0.03" y="-0.2" width="1.06" height="1.4">
-        <feFlood className="payback__label-box" result="box" />
-        <feComposite in="SourceGraphic" in2="box" operator="over" />
-      </filter>
+      <circle className="payback__point" cx={x} cy={y} r="5" />
       <text
         className="payback__label"
-        filter={`url(#${labelBox})`}
         x={x}
         y={y}
-        dx={left ? -12 : 12}
-        dy={left ? -12 : 22}
+        dx={left ? -14 : 14}
+        dy={left ? -14 : 28}
         textAnchor={left ? "end" : "start"}
       >
         {label}
@@ -101,7 +94,7 @@ function DollarAxis({ maxDollars }: { maxDollars: number }) {
   return (
     <>
       <p className="payback__y-title" aria-hidden="true">
-        cumulative request dollars
+        request dollars
       </p>
       <div className="payback__y" aria-hidden="true">
         {[...TICKS].reverse().map((share) => (
@@ -160,17 +153,11 @@ function PaybackPlot({ result, payback }: PlotProps) {
 function PaybackLegend({ result }: { result: WhatIf }) {
   return (
     <ul className="payback__legend">
-      <li>
-        <span className="payback__key payback__key--cost" aria-hidden="true" />
-        one-time compaction cost in this model ({formatDollars(result.compactionDollars)})
+      <li className="payback__key payback__key--cost">
+        What the compaction costs once: {formatDollars(result.compactionDollars)}
       </li>
-      <li>
-        <span className="payback__key payback__key--saving" aria-hidden="true" />
-        cumulative read saving ({formatDollars(result.savedDollarsPerDay)} per day)
-      </li>
-      <li>
-        <span className="payback__key payback__key--marker" aria-hidden="true" />
-        payback point
+      <li className="payback__key payback__key--saving">
+        What readers have saved: {formatDollars(result.savedDollarsPerDay)} per day
       </li>
     </ul>
   );
@@ -180,14 +167,13 @@ function PaybackChart({ result }: { result: WhatIf }) {
   const payback = result.paybackDays === null ? null : formatDuration(daysToMs(result.paybackDays));
   return (
     <figure className="payback">
-      <figcaption>Payback curve: cumulative request dollars against time after compaction</figcaption>
+      <PaybackLegend result={result} />
       <PaybackPlot result={result} payback={payback} />
       {payback === null ? null : (
         <p className="payback__crossing">
-          Crossing: paid back after {payback}, at {formatDollars(result.compactionDollars)}.
+          Paid back after {payback}, at {formatDollars(result.compactionDollars)}.
         </p>
       )}
-      <PaybackLegend result={result} />
     </figure>
   );
 }
@@ -200,9 +186,9 @@ interface ResultsProps {
 
 function Results({ result, baseline, readsPerDay }: ResultsProps) {
   return (
-    <dl className="whatif__results">
+    <dl className="facts whatif__results">
       <div className="whatif__headline">
-        <dt>Payback in this model</dt>
+        <dt>The compaction has paid for itself</dt>
         <dd>{paybackHeadline(result, readsPerDay)}</dd>
       </div>
       <div>
@@ -211,10 +197,7 @@ function Results({ result, baseline, readsPerDay }: ResultsProps) {
           {formatCount(result.filesBefore)} before ({baseline.source === "recorded" ? "recorded" : "estimate"}
           ), {formatCount(result.filesAfter)} after at this target
           {baseline.recordedFilesAfter === null ? null : (
-            <span className="whatif__recorded">
-              {" "}
-              (the run itself ended with {formatCount(baseline.recordedFilesAfter)})
-            </span>
+            <span> (the run itself ended with {formatCount(baseline.recordedFilesAfter)})</span>
           )}
         </dd>
       </div>
@@ -244,9 +227,9 @@ function TwoBases({
   table: PriceTable;
 }) {
   return (
-    <div className="whatif__bases">
-      <h4>Two payback figures, two bases</h4>
-      <dl>
+    <details className="whatif__bases">
+      <summary>Two payback figures, two bases</summary>
+      <dl className="facts">
         <div>
           <dt>Report, as measured</dt>
           <dd>
@@ -268,7 +251,7 @@ function TwoBases({
         coefficients for the target size you choose and counts only data file reads and writes, so the two
         agree only where the model matches the run.
       </p>
-    </div>
+    </details>
   );
 }
 
@@ -296,25 +279,55 @@ interface OperationPickerProps {
 
 function OperationPicker({ compactions, operation, baseline }: OperationPickerProps) {
   const controller = useController();
-  const selectId = useId();
   return (
-    <div className="whatif__field">
-      <label htmlFor={selectId}>Start from measured operation</label>
-      <select
-        id={selectId}
-        value={operation.id}
+    <>
+      <label className="choice whatif__start">
+        Start from this measured run
+        <select
+          value={operation.id}
+          onChange={(event) => {
+            controller.patchCost({ operation: event.currentTarget.value });
+          }}
+        >
+          {compactions.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="source">{baselineSentence(baseline)}</p>
+    </>
+  );
+}
+
+interface SliderProps {
+  readonly label: string;
+  /** The number of values the slider steps through. */
+  readonly count: number;
+  readonly value: number;
+  /** The value as the reader should read it, with its unit. */
+  readonly text: string;
+  readonly onChange: (value: number) => void;
+}
+
+function Slider({ label, count, value, text, onChange }: SliderProps) {
+  return (
+    <label className="slider">
+      <span>{label}</span>
+      <strong>{text}</strong>
+      <input
+        type="range"
+        min={0}
+        max={count - 1}
+        value={value}
+        aria-label={label}
+        aria-valuetext={text}
         onChange={(event) => {
-          controller.patchCost({ operation: event.currentTarget.value });
+          onChange(Number(event.currentTarget.value));
         }}
-      >
-        {compactions.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <p className="tw-muted">{baselineSentence(baseline)}</p>
-    </div>
+      />
+    </label>
   );
 }
 
@@ -325,20 +338,18 @@ function Settings({ targetIndex, readsIndex }: { targetIndex: number; readsIndex
     <>
       <Slider
         label="Target file size"
-        min={0}
-        max={TARGET_SIZES_MB.length - 1}
+        count={TARGET_SIZES_MB.length}
         value={targetIndex}
-        valueText={`${TARGET_SIZES_MB[targetIndex] ?? DEFAULT_TARGET_MB} MiB`}
+        text={`${TARGET_SIZES_MB[targetIndex] ?? DEFAULT_TARGET_MB} MiB`}
         onChange={(value) => {
           controller.patchCost({ targetIndex: value });
         }}
       />
       <Slider
         label="Full reads of this data per day"
-        min={0}
-        max={READS_PER_DAY.length - 1}
+        count={READS_PER_DAY.length}
         value={readsIndex}
-        valueText={`${plural(READS_PER_DAY[readsIndex] ?? DEFAULT_READS_PER_DAY, "read")} per day`}
+        text={`${plural(READS_PER_DAY[readsIndex] ?? DEFAULT_READS_PER_DAY, "read")} per day`}
         onChange={(value) => {
           controller.patchCost({ readsIndex: value });
         }}
@@ -349,7 +360,7 @@ function Settings({ targetIndex, readsIndex }: { targetIndex: number; readsIndex
 
 function Method({ coefficients: c }: { coefficients: Cost["coefficients"] }) {
   return (
-    <details className="whatif__method">
+    <details>
       <summary>How this is computed</summary>
       <p>
         Files after = rewritten bytes / target size, rounded up. Compaction cost = files after x{" "}
@@ -393,15 +404,17 @@ export function WhatIfPanel({ cost, table, benchmarks }: WhatIfPanelProps) {
   return (
     <div className="whatif">
       <div className="whatif__inputs">
-        <OperationPicker compactions={compactions} operation={operation} baseline={baseline} />
         <Settings targetIndex={targetIndex} readsIndex={readsIndex} />
-        <TwoBases operation={operation} result={result} table={table} />
+        <OperationPicker compactions={compactions} operation={operation} baseline={baseline} />
       </div>
       <div className="whatif__output" aria-live="polite">
         <Results result={result} baseline={baseline} readsPerDay={readsPerDay} />
         <PaybackChart result={result} />
       </div>
-      <Method coefficients={cost.coefficients} />
+      <div className="whatif__more">
+        <TwoBases operation={operation} result={result} table={table} />
+        <Method coefficients={cost.coefficients} />
+      </div>
     </div>
   );
 }

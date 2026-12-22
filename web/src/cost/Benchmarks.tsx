@@ -1,5 +1,5 @@
 // Benchmark results shown under the cost view: time against the computed floor, and engines compared.
-import { Badge, DataTable, type Column } from "../design/components";
+import { DataTable, type Column } from "../design/DataTable";
 import {
   formatBytes,
   formatCount,
@@ -37,20 +37,17 @@ function targetWords(result: BenchResult, goal: number): string {
 function target(result: BenchResult) {
   if (result.met === null || result.met === undefined) return NOT_AVAILABLE;
   const goal = orNotAvailable(result.target_ratio, (v) => targetWords(result, v));
-  return (
-    <Badge tone={result.met ? "good" : "critical"}>{result.met ? `met (${goal})` : `missed (${goal})`}</Badge>
-  );
+  return result.met ? `met (${goal})` : <strong>missed ({goal})</strong>;
 }
 
 const RESULT_COLUMNS: readonly Column<BenchResult>[] = [
   { key: "label", header: "Benchmark", rowHeader: true, cell: (r) => groupDigits(r.label) },
-  { key: "suite", header: "Suite", detail: true, cell: (r) => r.suite },
+  { key: "suite", header: "Suite", cell: (r) => r.suite },
   { key: "stat", header: "Median (min to max)", numeric: true, cell: (r) => stat(r.stat, r.unit) },
   {
     key: "floor",
     header: "Floor, median (min to max)",
     numeric: true,
-    detail: true,
     cell: (r) => stat(r.floor, r.unit),
   },
   {
@@ -64,7 +61,7 @@ const RESULT_COLUMNS: readonly Column<BenchResult>[] = [
 
 function files(before: number | undefined, after: number | undefined): string {
   if (before === undefined || after === undefined) return NOT_AVAILABLE;
-  return `from ${formatCount(before)} to ${formatCount(after)} files`;
+  return `${formatCount(before)} to ${formatCount(after)}`;
 }
 
 const ENGINE_COLUMNS: readonly Column<EngineComparison>[] = [
@@ -76,11 +73,11 @@ const ENGINE_COLUMNS: readonly Column<EngineComparison>[] = [
       e.engine === "none" ? (
         "no maintenance, the baseline"
       ) : e.status === "ran" ? (
-        <Badge tone="good">ran</Badge>
+        "ran"
       ) : (
         <>
-          <Badge tone={e.status === "failed" ? "critical" : "neutral"}>{e.status.replace("_", " ")}</Badge>:{" "}
-          {e.reason ?? "no reason recorded"}
+          <strong>{e.status.replace("_", " ")}</strong>
+          {`: ${e.reason ?? "no reason recorded"}`}
         </>
       ),
   },
@@ -95,40 +92,33 @@ const ENGINE_COLUMNS: readonly Column<EngineComparison>[] = [
     key: "deletes",
     header: "Delete files",
     numeric: true,
-    detail: true,
     cell: (e) => files(e.delete_files_before, e.delete_files_after),
   },
   {
     key: "requests",
-    header: "Requests",
+    header: "Requests, class A and B",
     numeric: true,
-    detail: true,
     cell: (e) =>
       e.class_a === undefined || e.class_b === undefined
         ? NOT_AVAILABLE
-        : `${formatCount(e.class_a)} Class A, ${formatCount(e.class_b)} Class B`,
+        : `${formatCount(e.class_a)} and ${formatCount(e.class_b)}`,
   },
   {
     key: "dollars",
-    header: "Dollars (R2)",
-    cardLabel: "Request dollars (R2 prices)",
+    header: "Request dollars, R2 prices",
     numeric: true,
     cell: (e) => orNotAvailable(e.dollars_r2, formatDollars),
   },
   {
     key: "bytes",
-    header: "Rewritten",
-    cardLabel: "Bytes rewritten",
+    header: "Bytes rewritten",
     numeric: true,
-    detail: true,
     cell: (e) => orNotAvailable(e.bytes_rewritten, formatBytes),
   },
   {
     key: "query",
     header: "Query time",
-    cardLabel: "Query time before to after",
     numeric: true,
-    detail: true,
     cell: (e) =>
       e.query_ms_before && e.query_ms_after
         ? queryChange(e.query_ms_before.median, e.query_ms_after.median)
@@ -148,18 +138,10 @@ function osName(os: string): string {
   return /WSL2/i.test(os) ? `${name} (WSL2)` : name;
 }
 
-/** What a floor is, shown under the section heading in every state. */
-export const BENCHMARKS_INTRO =
-  "The floor of a benchmark is the least the work can take, measured in the same run on the same inputs: for a rewrite, a plain copy of the same files. A ratio is the median over the median of the floor.";
-
 export function BenchmarksBody({ benchmarks }: { benchmarks: Benchmarks }) {
   const m = benchmarks.machine;
   return (
     <>
-      <p className="tw-muted">
-        {formatCount(benchmarks.runs)} runs each on {m.cpu}, {formatCount(m.cores)} cores,{" "}
-        {formatDecimal(m.memory_gb)} GB memory, {osName(m.os)}.
-      </p>
       {benchmarks.results.length > 0 ? (
         <DataTable
           caption="Each benchmark against its floor"
@@ -170,12 +152,17 @@ export function BenchmarksBody({ benchmarks }: { benchmarks: Benchmarks }) {
       ) : null}
       {benchmarks.engines.length > 0 ? (
         <DataTable
-          caption="The same compaction on each engine. Wall time is the median with its range. Dollars are request dollars at R2 prices. Query time is the median before and after the compaction."
+          caption="The same compaction on each engine"
+          lead="Wall time is the median with its range. Query time is the median before and after the compaction."
           columns={ENGINE_COLUMNS}
           rows={benchmarks.engines}
           rowKey={(e) => e.engine}
         />
       ) : null}
+      <p className="source">
+        {formatCount(benchmarks.runs)} runs each on {m.cpu}, {formatCount(m.cores)} cores,{" "}
+        {formatDecimal(m.memory_gb)} GB memory, {osName(m.os)}.
+      </p>
     </>
   );
 }

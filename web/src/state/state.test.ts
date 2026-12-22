@@ -154,9 +154,10 @@ describe("cost", () => {
 
 describe("user report", () => {
   const data = datasetFromDocument(bundle());
+  const own = (fileName: string, held: typeof data) => ({ fileName, source: null, data: held });
 
   it("switches every view to the dropped report", () => {
-    const state = actions.showUserReport("mine.json", data, "matrix")(loaded);
+    const state = actions.showUserReport(own("mine.json", data), "matrix")(loaded);
     expect(isUserReport(state)).toBe(true);
     expect(activeData(state)).toBe(data);
     expect(state.view).toBe("matrix");
@@ -165,15 +166,17 @@ describe("user report", () => {
 
   it("keeps the current scenario name when the report has it, or has none", () => {
     const same = datasetFromDocument(scenario);
-    expect(actions.showUserReport("s.json", same, "timelapse")(loaded).lapse.scenario).toBe("append-only");
+    expect(actions.showUserReport(own("s.json", same), "timelapse")(loaded).lapse.scenario).toBe(
+      "append-only",
+    );
     const none = datasetFromDocument(fixture("soak.json", "soak"));
-    expect(actions.showUserReport("s.json", none, "bugs")(loaded).lapse.scenario).toBe("append-only");
+    expect(actions.showUserReport(own("s.json", none), "bugs")(loaded).lapse.scenario).toBe("append-only");
   });
 
   it("does not autoplay evidence that arrives while a report is shown", () => {
     const state = apply(
       initialState,
-      actions.showUserReport("mine.json", data, "timelapse"),
+      actions.showUserReport(own("mine.json", data), "timelapse"),
       actions.setScenario("merge-pressure", ready(scenario)),
     );
     expect(state.lapse.playing).toBe(false);
@@ -191,7 +194,11 @@ describe("user report", () => {
   });
 
   it("goes back to the published evidence", () => {
-    const state = apply(loaded, actions.showUserReport("mine.json", data, "cost"), actions.backToEvidence());
+    const state = apply(
+      loaded,
+      actions.showUserReport(own("mine.json", data), "cost"),
+      actions.backToEvidence(),
+    );
     expect(state.user).toBeNull();
     expect(state.dropError).toBeNull();
     expect(state.lapse.scenario).toBe("fragment-and-heal");

@@ -3,13 +3,13 @@
 import { lazy, Suspense, type ComponentType, type MouseEvent } from "react";
 import { useController } from "./app/controller";
 import { MAX_REPORT_BYTES } from "./data/parse";
-import { StatePanel } from "./design/components";
+import { StatePanel } from "./design/StatePanel";
 import { formatBytes } from "./format/format";
 import { explorer } from "./shell/links";
 import { SiteFooter } from "./shell/SiteFooter";
 import { SiteHeader } from "./shell/SiteHeader";
 import { isUserReport } from "./state/selectors";
-import { useStore, VIEW_IDS, type ViewId } from "./state/store";
+import { useStore, VIEW_IDS, type UserReport, type ViewId } from "./state/store";
 
 const LOADERS: Readonly<Record<ViewId, () => Promise<{ default: ComponentType }>>> = {
   timelapse: () => import("./basin/LapseView"),
@@ -86,16 +86,32 @@ function focusViews(): void {
   document.querySelector<HTMLElement>(".views [aria-current]")?.focus();
 }
 
-function OwnReport() {
-  const controller = useController();
-  const fileName = useStore((s) => s.user?.fileName ?? null);
-  if (fileName === null) return null;
-  return (
-    <div className="own" role="status">
+/** Says whose report is shown. A live run must not be taken for the published evidence. */
+function Whose({ fileName, source }: Pick<UserReport, "fileName" | "source">) {
+  if (!source?.live) {
+    return (
       <p>
         <strong>Showing your report:</strong> <code>{fileName}</code>. It stays in your browser and is not
         sent anywhere.
       </p>
+    );
+  }
+  const made = [source.at, source.commit && `commit ${source.commit.slice(0, 7)}`].filter(Boolean).join(", ");
+  return (
+    <p>
+      <strong>Live run on this machine</strong>
+      {made ? `, ${made}` : ""}. This is not the published evidence.
+    </p>
+  );
+}
+
+function OwnReport() {
+  const controller = useController();
+  const user = useStore((s) => s.user);
+  if (user === null) return null;
+  return (
+    <div className={user.source?.live ? "own own--live" : "own"} role="status">
+      <Whose {...user} />
       <button
         type="button"
         className="site-button site-button--small"
@@ -118,6 +134,7 @@ function Refused() {
   if (!error) return null;
   return (
     <div className="site-wrap">
+      <h1 className="tw-visually-hidden">Your report</h1>
       <StatePanel kind="error" title="This report file cannot be shown">
         <p>
           <code>{error.fileName}</code>: {error.reason}
@@ -156,11 +173,11 @@ export function App() {
           controller.toggleTheme();
         }}
       />
-      <div className="site-wrap explore-bar">
+      <section className="site-wrap explore-bar" aria-label="What is shown">
         <Views />
         <FilePicker />
         <OwnReport />
-      </div>
+      </section>
       <main>
         {failed ? (
           <Refused />

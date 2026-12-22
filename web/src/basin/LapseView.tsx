@@ -1,7 +1,7 @@
 // The time-lapse of the explorer: any recorded scenario, with the files of a partition as a list.
 import { useController } from "../app/controller";
 import { readyData, type Dataset } from "../data/dataset";
-import { StatePanel } from "../design/components";
+import { StatePanel } from "../design/StatePanel";
 import { formatBytes, formatCount, formatDuration, plural } from "../format/format";
 import { frameSnapshots, narrateFrame } from "../format/narrate";
 import type { FileBox, Frame, Scenario } from "../generated/report";

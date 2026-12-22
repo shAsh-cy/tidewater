@@ -3,7 +3,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { AxeResults } from "axe-core";
-import { DESKTOP, PHONE, withoutWebGl } from "./support";
+import { DESKTOP, onPlainColour, PHONE, withoutWebGl } from "./support";
 
 interface State {
   readonly name: string;
@@ -25,17 +25,6 @@ const STATES: readonly State[] = [
   { name: "where the deleted row is back", arrange: (page) => press(page, "Does not check") },
   { name: "with the menu of a phone open", size: PHONE, arrange: (page) => press(page, "Menu") },
 ];
-
-/** Takes the moving water away: the scan cannot tell a colour behind it and would skip all contrast. */
-async function onPlainColour(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(
-      ".water { display: none } .section::before, .section::after, .veil::before { content: none !important }",
-    );
-    document.adoptedStyleSheets.push(sheet);
-  });
-}
 
 async function open(page: Page, colorScheme: "light" | "dark"): Promise<void> {
   await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
@@ -109,17 +98,6 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(targets(violations)).toEqual([]);
   });
 }
-
-test("the scan finds nothing in the explorer", async ({ page }) => {
-  const found: Record<string, string[]> = {};
-  for (const view of ["timelapse", "matrix", "cost", "teeth"]) {
-    await page.goto(`/explore/#/${view}`);
-    await expect(page.locator(`#view-panel-${view}`)).toBeVisible();
-    const { violations } = await new AxeBuilder({ page }).analyze();
-    if (violations.length > 0) found[view] = violations.map(({ id }) => id);
-  }
-  expect(found).toEqual({});
-});
 
 for (const colorScheme of ["light", "dark"] as const) {
   test(`the word for a finding can be read in the ${colorScheme} theme`, async ({ page }) => {

@@ -1,0 +1,89 @@
+/* The injected bugs: a row for each mistake. */
+.bug {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 6fr) minmax(0, 4fr) minmax(0, 4fr);
+  gap: 0 28px;
+  align-items: start;
+  padding: 14px 0 2px;
+  border-top: 1px solid var(--tw-border-strong);
+  line-height: 1.4;
+}
+
+.bug .square {
+  grid-row: span 2;
+}
+
+.bug__mistake {
+  font-weight: 600;
+}
+
+.bug__checks > p:first-child {
+  color: var(--tw-text-muted);
+  font-size: 16px;
+}
+
+.bug__checks strong {
+  font-weight: 600;
+}
+
+.bug__more {
+  grid-column: 2 / -1;
+}
+
+.bug__more > p,
+.bug__more > .facts {
+  max-width: 90ch;
+  margin-bottom: 14px;
+}
+
+.marks {
+  display: flex;
+  gap: 3px;
+  max-width: 260px;
+  margin-top: 8px;
+}
+
+.mark {
+  flex: 1 1 0;
+  height: 16px;
+  border: 2px solid var(--tw-fill);
+}
+
+.mark--detected {
+  background: var(--tw-fill);
+}
+
+.mark--other {
+  border-color: var(--tw-critical);
+  background: var(--water-warm-0);
+}
+
+.marks__key {
+  margin-bottom: 14px;
+}
+
+.marks__key .mark {
+  display: inline-block;
+  width: 12px;
+  margin: 0 4px 0 12px;
+  vertical-align: -2px;
+}
+
+@media (max-width: 1000px) {
+  .bug {
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 8px 16px;
+  }
+
+  .bug .square {
+    grid-row: span 3;
+  }
+
+  .bug > * {
+    grid-column: 2;
+  }
+
+  .bug > .square {
+    grid-column: 1;
+  }
+}

@@ -254,12 +254,24 @@ test("the theme is kept on the next page and after a reload, and the way back wo
   await open(page);
   await page.getByRole("button", { name: "Dark theme" }).click();
   await page.getByRole("link", { name: "Open the matrix" }).click();
-  await expect(page.getByRole("heading", { name: "Conformance matrix" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Every engine in every scenario" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1, name: /Does table/ })).toBeVisible();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});
+
+test("the water stands still while the menu of a phone covers it", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await countFrames(page);
+  await open(page);
+  expect(await framesIn(page, 600)).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.waitForTimeout(200);
+  expect(await framesIn(page, 600)).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => framesIn(page, 300)).toBeGreaterThan(0);
 });
 
 test("the menu of a phone leads to the sections and closes", async ({ page }) => {

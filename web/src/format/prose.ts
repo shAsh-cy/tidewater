@@ -105,11 +105,3 @@ export function shortPath(path: string): string {
     .slice(-2)
     .join("/");
 }
-
-/**
- * Keeps a last word of one or two characters on the line of the word before it, so a sentence
- * that ends in "<" or "x" does not leave that sign alone on a line.
- */
-export function noWidow(text: string): string {
-  return text.replace(/ (\S{1,2})$/, "\u00a0$1");
-}

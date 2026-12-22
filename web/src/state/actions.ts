@@ -11,7 +11,14 @@ import {
 import type { Theme } from "../design/tokens";
 import type { Playback, Scenario } from "../generated/report";
 import { shownScenario } from "./selectors";
-import { DEFAULT_SCENARIO, initialState, type AppState, type CostState, type ViewId } from "./store";
+import {
+  DEFAULT_SCENARIO,
+  initialState,
+  type AppState,
+  type CostState,
+  type UserReport,
+  type ViewId,
+} from "./store";
 
 type Transition = (state: AppState) => AppState;
 
@@ -114,14 +121,14 @@ function firstScenario(data: Dataset, preferred: string): string {
   return names.includes(preferred) ? preferred : (names[0] ?? preferred);
 }
 
-/** Switches every view to the dropped report. */
-export function showUserReport(fileName: string, data: Dataset, view: ViewId): Transition {
+/** Switches every view to a report of the reader. */
+export function showUserReport(report: UserReport, view: ViewId): Transition {
   return (state) => ({
     ...state,
     view,
-    user: { fileName, data },
+    user: report,
     dropError: null,
-    lapse: { ...initialState.lapse, scenario: firstScenario(data, state.lapse.scenario) },
+    lapse: { ...initialState.lapse, scenario: firstScenario(report.data, state.lapse.scenario) },
     matrix: initialState.matrix,
   });
 }

@@ -49,12 +49,15 @@ function plainName(path: string): string {
  */
 export function routeEvidenceFrom(fallback: (route: Route, path: string) => Promise<void>) {
   return async (page: Page, overrides: Overrides = {}): Promise<void> => {
-    await page.route("**/evidence/**", async (route) => {
-      const path = new URL(route.request().url()).pathname.replace(/^.*\/evidence\//, "");
-      const reply = overrides[path] ?? overrides[plainName(path)] ?? overrides["*"];
-      if (reply === undefined) await fallback(route, path);
-      else await answer(route, reply);
-    });
+    await page.route(
+      ({ pathname }) => pathname.startsWith("/evidence/"),
+      async (route) => {
+        const path = new URL(route.request().url()).pathname.replace(/^.*\/evidence\//, "");
+        const reply = overrides[path] ?? overrides[plainName(path)] ?? overrides["*"];
+        if (reply === undefined) await fallback(route, path);
+        else await answer(route, reply);
+      },
+    );
   };
 }
 
@@ -102,7 +105,7 @@ export function sampleBundle(): Record<string, unknown> {
 
 export async function openReport(page: Page, name: string, content: string): Promise<void> {
   await page
-    .getByLabel("Open a report file")
+    .getByLabel("Open your report")
     .setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(content) });
 }
 
@@ -136,4 +139,27 @@ export async function untilDrawn(page: Page): Promise<void> {
       return page.locator("h1").getAttribute("data-drawn");
     })
     .toBe("");
+}
+
+/** Takes the moving water away: the scan cannot tell a colour behind it and would skip all contrast. */
+export async function onPlainColour(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(
+      ".water { display: none } .section::before, .section::after, .veil::before { content: none !important }",
+    );
+    document.adoptedStyleSheets.push(sheet);
+  });
+}
+
+/** Collects what goes wrong on a page: errors, refusals of its content policy, and files that are not there. */
+export function watchErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => {
+    errors.push(error.message);
+  });
+  return errors;
 }

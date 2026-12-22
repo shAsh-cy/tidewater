@@ -44,12 +44,7 @@ export const HOOK_ALLOW_LIST = [
   },
   {
     hook: "useId",
-    file: "src/design/components.tsx",
-    reason: "Ids that tie a label, a tooltip or a caption to its control for assistive technology.",
-  },
-  {
-    hook: "useId",
-    file: "src/cost/WhatIfPanel.tsx",
-    reason: "Ids for the label of the operation select and for the SVG filter behind the chart label.",
+    file: "src/design/DataTable.tsx",
+    reason: "The id that ties a table to its heading for assistive technology.",
   },
 ];

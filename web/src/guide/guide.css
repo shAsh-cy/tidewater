@@ -74,6 +74,24 @@
   line-height: 1.6;
 }
 
+.guide__text .guide__output {
+  background: var(--tw-surface);
+  color: var(--tw-text);
+}
+
+/* The letters in a picture stay readable on a phone, so there the picture scrolls. */
+.guide__text .guide__picture {
+  max-width: 90ch;
+  overflow-x: auto;
+}
+
+.guide__picture img {
+  display: block;
+  width: 100%;
+  min-width: 620px;
+  height: auto;
+}
+
 .guide__text blockquote {
   margin-inline: 0;
   padding-left: 18px;
@@ -99,7 +117,8 @@
 }
 
 .guide__contents {
-  align-self: end;
+  align-self: start;
+  padding-top: 16px;
 }
 
 .guide__contents li + li {

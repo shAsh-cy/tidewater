@@ -7,7 +7,6 @@ export type IconName =
   | "skipped"
   | "play"
   | "pause"
-  | "previous"
   | "next"
   | "sun"
   | "moon"
@@ -25,7 +24,6 @@ const PATHS: Readonly<Record<IconName, string>> = {
   skipped: "M8 2a6 6 0 100 12A6 6 0 008 2zM5 8h6",
   play: "M5 3l8 5-8 5z",
   pause: "M5 3v10M11 3v10",
-  previous: "M10 3L5 8l5 5",
   next: "M6 3l5 5-5 5",
   sun: "M8 5a3 3 0 100 6 3 3 0 000-6zM8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6L13 13M3 13l1.4-1.4M11.6 4.4L13 3",
   moon: "M13 9.5A5.5 5.5 0 016.5 3 5.5 5.5 0 1013 9.5z",

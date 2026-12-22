@@ -62,6 +62,6 @@ for (const [what, samples] of [
     if (samples) await routeEvidence(page);
     await page.goto("/explore/");
     await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
-    await judge(page, `the explorer on ${what}`, ".hero__buttons button");
+    await judge(page, `the explorer on ${what}`, ".lapse__controls button");
   });
 }

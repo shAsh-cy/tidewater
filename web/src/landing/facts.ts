@@ -14,15 +14,11 @@ import type {
   Requests,
   Scenario,
 } from "../generated/report";
-import { STATUS_INFO, STATUS_ORDER, statusCounts } from "../matrix/status";
 import { operationName } from "../bugs/control";
-import type { Outcome } from "../bugs/outcome";
 import type { FileGroup } from "../water/files";
 import type { LandingMatrix, PlantedBug } from "./evidence";
 
 const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
-const joined = (parts: readonly string[]) =>
-  parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
 
 export interface HeroFacts {
   readonly groups: readonly FileGroup[];
@@ -57,18 +53,6 @@ export function heroFacts(scenario: Scenario | null): HeroFacts | null {
   };
 }
 
-/** "24 pass, 1 finding and 3 not exercised", in the order of the matrix legend. */
-export function matrixCounts({ cells }: LandingMatrix): string {
-  const counts = statusCounts(cells);
-  const rest = STATUS_ORDER.filter((status) => status !== "pass");
-  return joined(
-    (["pass", ...rest] as const).flatMap((status) => {
-      const count = counts.get(status);
-      return count ? [`${formatCount(count)} ${STATUS_INFO[status].label.toLowerCase()}`] : [];
-    }),
-  );
-}
-
 /** A run with one of these results ended without the case its scenario is about. */
 const WITHOUT_CASE: readonly Cell["status"][] = ["not_exercised", "not_run", "unsupported"];
 
@@ -93,19 +77,6 @@ export function engineNotes({ engines }: LandingMatrix): readonly string[] {
 /** The bugs that ran. One that does not apply to the engine was never planted. */
 export function planted(bugs: readonly PlantedBug[]): readonly PlantedBug[] {
   return bugs.filter((bug) => bug.outcome !== "not_applicable");
-}
-
-const BUG_WORDS: readonly (readonly [Outcome, string])[] = [
-  ["detected", "caught"],
-  ["by_decision", "not caught, each with a written reason"],
-  ["missed", "missed"],
-];
-
-export function bugCounts(bugs: readonly PlantedBug[]): string {
-  const counts = BUG_WORDS.map(([outcome, words]) => {
-    return [bugs.filter((bug) => bug.outcome === outcome).length, words] as const;
-  });
-  return joined(counts.flatMap(([count, words]) => (count > 0 ? [`${formatCount(count)} ${words}`] : [])));
 }
 
 export interface CostRow {

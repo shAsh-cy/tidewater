@@ -151,6 +151,31 @@ body {
   font-size: 16px;
 }
 
+/* One of a few choices. */
+.switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--tw-surface);
+}
+
+.switch button {
+  min-height: 44px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.switch [aria-pressed="true"] {
+  background: var(--tw-text);
+  color: var(--tw-bg);
+}
+
 /* A soft field of the page colour behind text that stands on moving water. Without it a star or a
    crest behind a letter would take its contrast away. */
 .veil {

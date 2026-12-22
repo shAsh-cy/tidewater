@@ -1,7 +1,7 @@
 // What the control searches show, derived from their rows. The section never states a conclusion
 // that a row beside it contradicts: an operation with no work, with no finished run, or absent
 // from the document is named, and the sentence about the others covers only those.
-import { formatCount, plural } from "../format/format";
+import { formatCount, joined, plural } from "../format/format";
 import type { Mutants } from "../generated/report";
 
 export type Control = NonNullable<Mutants["control"]>;
@@ -47,11 +47,6 @@ export function controlRows(control: Control): ControlRow[] {
   return [...listed, ...absent];
 }
 
-function joinNames(names: readonly string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
-}
-
 /** The first letter in lower case, for a name that is not at the start of its sentence. */
 function inSentence(name: string): string {
   return name.charAt(0).toLowerCase() + name.slice(1);
@@ -83,7 +78,7 @@ export function controlReading(control: Control): string[] {
     return sentences;
   }
   if (worked.length > 0) {
-    const names = joinNames(worked.map((row, i) => (i === 0 ? row.name : inSentence(row.name))));
+    const names = joined(worked.map((row, i) => (i === 0 ? row.name : inSentence(row.name))));
     sentences.push(`${names} had work to do in some of ${worked.length === 1 ? "its" : "their"} runs.`);
   }
   for (const row of rows) {

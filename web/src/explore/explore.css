@@ -54,6 +54,11 @@
   color: var(--tw-user-text);
 }
 
+.own--live {
+  border: 3px solid var(--tw-critical);
+  border-radius: 12px;
+}
+
 .own p {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -99,10 +104,12 @@
   gap: 10px;
   align-items: center;
   justify-self: end;
+  min-width: 0;
   font-weight: 600;
 }
 
 .choice select {
+  min-width: 0;
   min-height: 46px;
   padding: 0 12px;
   border: 2px solid var(--tw-text);
@@ -111,6 +118,80 @@
 
 .view--lapse .lapse__basin {
   height: max(300px, 100svh - 472px);
+}
+
+/* What stands in place of data. */
+.state {
+  max-width: 78ch;
+  padding: 28px;
+  border-radius: 14px;
+  background: var(--tw-surface);
+}
+
+.state > * + * {
+  margin-top: 14px;
+}
+
+.state__title {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-family: var(--tw-font-display);
+  font-size: 23px;
+  font-weight: 750;
+  font-stretch: 112.5%;
+  line-height: 1.2;
+}
+
+.state--error {
+  border: 3px solid var(--tw-critical);
+}
+
+.state--error .tw-icon {
+  width: 26px;
+  height: 26px;
+  color: var(--tw-critical);
+}
+
+/* Names with their values. */
+.facts > div {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--tw-border-strong);
+}
+
+.facts dt {
+  color: var(--tw-text-muted);
+  font-size: 16px;
+}
+
+.facts dd {
+  overflow-wrap: anywhere;
+}
+
+.facts--row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0 40px;
+}
+
+details summary {
+  padding: 11px 0;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.table + .table,
+.table + p,
+p + .table {
+  margin-top: 48px;
+}
+
+.table > p {
+  max-width: 78ch;
+  margin-bottom: 8px;
+  color: var(--tw-text-muted);
 }
 
 /* Tables of numbers. */
@@ -139,9 +220,29 @@
   vertical-align: bottom;
 }
 
+.sheet .sheet__text {
+  text-align: left;
+}
+
+.sheet .sheet__text:not(:first-child) {
+  min-width: 180px;
+}
+
 .scroller {
-  max-height: 420px;
   overflow: auto;
+}
+
+.moment .scroller {
+  max-height: 460px;
+}
+
+/* Numbers stay on their line, and a table that is wider than its place scrolls. */
+.table td:not(.sheet__text) {
+  white-space: nowrap;
+}
+
+.table th:first-child {
+  min-width: 130px;
 }
 
 .scroller thead th {

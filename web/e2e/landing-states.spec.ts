@@ -73,12 +73,12 @@ test("back and forward lead between the landing page and a view of the explorer"
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
   await page.getByRole("link", { name: "Open it in the explorer" }).click();
-  await expect(page).toHaveURL(/\/explore\/#\/timelapse$/);
+  await expect(page).toHaveURL(/\/explore\/$/);
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1, name: /Does table/ })).toBeVisible();
   await expect(page.locator(".hero__files button")).toHaveText("Compact them");
   await page.goForward();
-  await expect(page.getByRole("slider", { name: /Frame/ })).toBeVisible();
+  await expect(page.getByRole("slider", { name: "Moment" })).toBeVisible();
   expect(problems).toEqual([]);
 });
 
@@ -127,8 +127,8 @@ test.describe("without JavaScript", () => {
 });
 
 for (const [address, heading] of [
-  ["/#/matrix", "Conformance matrix"],
-  ["/#/teeth", "Soak run"],
+  ["/#/matrix", "Every engine in every scenario"],
+  ["/#/teeth", "Bugs planted on purpose"],
 ] as const) {
   test(`an old address of the explorer still opens its view: ${address}`, async ({ page }) => {
     await page.goto(address);

@@ -5,16 +5,10 @@ import { readLandingEvidence } from "../../scripts/landing-evidence.ts";
 import type { Frame, Scenario } from "../generated/report";
 import { VALIDATORS } from "../data/validators";
 import { fixture, published } from "../testing/harness";
+import { matrixCounts } from "../matrix/counts";
+import { bugCounts } from "../bugs/outcome";
 import type { LandingCell } from "./evidence";
-import {
-  bugCounts,
-  costFacts,
-  engineNotes,
-  enginesWithCase,
-  heroFacts,
-  matrixCounts,
-  planted,
-} from "./facts";
+import { costFacts, engineNotes, enginesWithCase, heroFacts, planted } from "./facts";
 
 const evidence = await readLandingEvidence(resolve(process.cwd(), "../evidence"), VALIDATORS);
 const heal = published("scenarios/tidewater-fragment-and-heal.json", "scenario");
@@ -104,7 +98,7 @@ describe("the findings", () => {
 
   it("counts the planted bugs", () => {
     const caught = published("summary.json", "summary").metrics.find((m) => m.id === "mutants_caught");
-    expect(bugCounts(bugs)).toMatch(new RegExp(`^${caught?.value ?? 0} caught`));
+    expect(bugCounts(bugs.map((bug) => bug.outcome))).toMatch(new RegExp(`^${caught?.value ?? 0} caught`));
     expect(planted(bugs)).toHaveLength(caught?.of ?? 0);
   });
 

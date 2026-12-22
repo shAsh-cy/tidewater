@@ -2,7 +2,7 @@
 // file drops. Called once from main.tsx with the window passed in.
 import type { Validators } from "../data/parse";
 import { startingTheme } from "../design/theme";
-import { addressOf, oldAddress, placeAt } from "../shell/address";
+import { addressOf, oldAddress, placeAt, reportAt } from "../shell/address";
 import { dressPage, followTheme } from "../shell/page";
 import { VIEW_PAGES } from "../shell/pages";
 import { openCell, selectScenario, setReducedMotion, setTheme, setView } from "../state/actions";
@@ -29,7 +29,12 @@ function followSystem({ store, window: win }: BootstrapDeps): void {
 function addressOfState({ view, user, lapse, matrix }: AppState): string {
   const own = user !== null;
   const scenario = own || lapse.scenario === DEFAULT_SCENARIO ? null : lapse.scenario;
-  return addressOf({ view, scenario, cell: own ? null : matrix.cell });
+  return addressOf({
+    view,
+    scenario,
+    cell: own ? null : matrix.cell,
+    report: user?.source?.query ?? null,
+  });
 }
 
 /** Opens the place that the address of the page names, before anything is fetched. */
@@ -44,11 +49,13 @@ function readAddress({ store, window: win }: BootstrapDeps): void {
 
 /** Keeps the address, the title and the way back in step with what the page shows. */
 function followAddress({ store, window: win }: BootstrapDeps, controller: Controller): void {
-  let shown = addressOfState(store.getSnapshot());
+  // A report that the address names is still on its way.
+  let shown = addressOf(placeAt(win.location));
   const reflect = () => {
     const state = store.getSnapshot();
     const address = addressOfState(state);
-    if (address === shown) return;
+    // A report that was refused keeps its address, so that loading the page again tries it again.
+    if (address === shown || state.dropError !== null) return;
     shown = address;
     win.history.pushState(null, "", address);
     win.document.title = VIEW_PAGES[state.view].title;
@@ -56,6 +63,11 @@ function followAddress({ store, window: win }: BootstrapDeps, controller: Contro
   store.subscribe(reflect);
   win.addEventListener("popstate", () => {
     const place = placeAt(win.location);
+    // The report of the address is another one than the page holds, so the page starts anew.
+    if (place.report !== (store.getSnapshot().user?.source?.query ?? null)) {
+      win.location.reload();
+      return;
+    }
     shown = addressOf(place);
     controller.show(place);
     win.document.title = VIEW_PAGES[place.view].title;
@@ -88,6 +100,7 @@ export function bootstrap(deps: BootstrapDeps): Controller {
   followAddress(deps, controller);
   installDropTarget(win, controller);
   dressPage(win);
-  void controller.start();
+  const report = reportAt(win.location);
+  void (report ? controller.openSource(report) : controller.start());
   return controller;
 }

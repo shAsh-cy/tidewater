@@ -1,10 +1,11 @@
 // How a matrix cell status reads: label, tone and explanation, in one place.
-import { Badge, type Tone } from "../design/components";
 import type { IconName } from "../design/icons";
 import { invariantLabel } from "../format/invariants";
 import type { Cell, Tier } from "../generated/report";
 
 type Status = Cell["status"];
+
+export type Tone = "good" | "warning" | "critical" | "neutral";
 
 interface StatusInfo {
   readonly label: string;
@@ -17,8 +18,7 @@ export const STATUS_INFO: Readonly<Record<Status, StatusInfo>> = {
   finding: {
     label: "Finding",
     tone: "critical",
-    meaning:
-      "an invariant was violated; the cell names it and opens the playback where the report holds them, or says that the report is pending",
+    meaning: "an invariant was violated, and the violation repeats",
   },
   unsupported: {
     label: "Unsupported",
@@ -28,8 +28,7 @@ export const STATUS_INFO: Readonly<Record<Status, StatusInfo>> = {
   observed: {
     label: "Observed",
     tone: "warning",
-    meaning:
-      "an invariant was violated in a run that did not repeat; the cell opens the playback where the report holds it, or says that the report is pending. Not a pass",
+    meaning: "an invariant was violated in a run that did not repeat. Not a pass",
   },
   not_exercised: {
     label: "Not exercised",
@@ -87,18 +86,6 @@ export const STATUS_ICONS: Readonly<Partial<Record<Status, IconName>>> = {
   observed: "observed",
   not_exercised: "partial",
 };
-
-export function StatusBadge({ cell }: { cell: Cell }) {
-  const icon = STATUS_ICONS[cell.status];
-  const tone = STATUS_INFO[cell.status].tone;
-  return icon ? (
-    <Badge tone={tone} icon={icon}>
-      {statusLabel(cell)}
-    </Badge>
-  ) : (
-    <Badge tone={tone}>{statusLabel(cell)}</Badge>
-  );
-}
 
 /** Cells per status. A status is counted on its own line and never folded into the passes. */
 export function statusCounts(cells: readonly Pick<Cell, "status">[]): ReadonlyMap<Status, number> {

@@ -1,0 +1,231 @@
+/* The cost view: the bars, the sliders and the payback curve. */
+.switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  justify-content: space-between;
+}
+
+.bars {
+  display: grid;
+  gap: 16px;
+  margin-top: 22px;
+}
+
+.bars__label {
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.bar {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr) 130px;
+  gap: 16px;
+  align-items: center;
+  line-height: 1.3;
+}
+
+.bar > span:first-child {
+  color: var(--tw-text-muted);
+  font-size: 16px;
+}
+
+.bar strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.bar__track {
+  height: 20px;
+  background: var(--tw-surface);
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border: 3px solid var(--tw-fill);
+}
+
+.bar--measured i {
+  background: var(--tw-fill);
+}
+
+.whatif {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  gap: 32px 72px;
+}
+
+.whatif__more {
+  grid-column: 1 / -1;
+  max-width: 90ch;
+}
+
+.whatif__headline dd {
+  font-family: var(--tw-font-display);
+  font-size: 23px;
+  font-weight: 750;
+  font-stretch: 112.5%;
+  line-height: 1.25;
+}
+
+.slider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 16px;
+  margin-bottom: 22px;
+}
+
+.slider input {
+  grid-column: 1 / -1;
+  height: 44px;
+}
+
+.whatif__start {
+  display: grid;
+  justify-self: auto;
+}
+
+.whatif__start select {
+  width: 100%;
+}
+
+.payback {
+  margin-top: 28px;
+}
+
+.payback__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+}
+
+.payback__key::before {
+  content: "";
+  display: inline-block;
+  width: 28px;
+  margin-right: 10px;
+  border-top: 4px solid var(--tw-critical);
+  vertical-align: middle;
+}
+
+.payback__key--saving::before {
+  border-color: var(--tw-fill);
+}
+
+.payback__plot {
+  display: grid;
+  grid-template: auto 300px auto auto / auto minmax(0, 1fr);
+  gap: 4px 12px;
+  margin-top: 14px;
+  font-size: 16px;
+}
+
+.payback__y-title,
+.payback__x-title {
+  grid-column: 1 / -1;
+  color: var(--tw-text-muted);
+}
+
+.payback__x-title {
+  text-align: right;
+}
+
+.payback__y,
+.payback__x {
+  display: flex;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
+.payback__y {
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.payback__x {
+  grid-column: 2;
+}
+
+.payback svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  background: var(--tw-surface);
+}
+
+.payback line {
+  stroke-width: 4;
+}
+
+.payback .payback__grid {
+  stroke: var(--tw-border);
+  stroke-width: 1;
+}
+
+.payback__cost {
+  stroke: var(--tw-critical);
+}
+
+.payback__saving {
+  stroke: var(--tw-fill);
+}
+
+.payback .payback__marker {
+  stroke: var(--tw-text);
+  stroke-width: 2;
+  stroke-dasharray: 4 4;
+}
+
+.payback__point {
+  fill: var(--tw-text);
+}
+
+/* A border of the ground around the letters keeps the lines out of them. */
+.payback__label {
+  fill: var(--tw-text);
+  stroke: var(--tw-surface);
+  stroke-width: 8px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-weight: 650;
+}
+
+.payback__crossing {
+  display: none;
+}
+
+@media (max-width: 1000px) {
+  .whatif {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The label does not fit into the chart of a phone, so a sentence below says it. */
+@media (max-width: 620px) {
+  .bar {
+    grid-template-columns: 76px minmax(0, 1fr) 96px;
+    gap: 8px;
+    font-size: 15px;
+  }
+
+  .bar > span:first-child {
+    font-size: 15px;
+  }
+
+  .payback__plot {
+    grid-template-rows: auto 220px auto auto;
+    gap: 4px 8px;
+    font-size: 14px;
+  }
+
+  .payback__label {
+    display: none;
+  }
+
+  .payback__crossing {
+    display: block;
+    margin-top: 10px;
+    font-weight: 600;
+  }
+}

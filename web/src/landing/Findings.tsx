@@ -1,76 +1,21 @@
 // What the runs found: every engine in every scenario, every planted bug, and what was not tested.
-import { Icon, type IconName } from "../design/icons";
-import type { Cell } from "../generated/report";
-import { STATUS_ICONS, STATUS_INFO, statusLabel } from "../matrix/status";
+import { bugCounts } from "../bugs/outcome";
+import { Icon } from "../design/icons";
+import { matrixReading } from "../matrix/counts";
+import { RunTable } from "../matrix/RunTable";
 import { evidenceFile, explorer } from "../shell/links";
-import type { LandingCell, LandingMatrix, PlantedBug } from "./evidence";
-import { bugCounts, engineNotes, matrixCounts, planted } from "./facts";
+import type { LandingMatrix, PlantedBug } from "./evidence";
+import { engineNotes, planted } from "./facts";
 import { Absent, Section } from "../shell/Section";
-
-/** The icon of a status, and whether its square is filled, open or marked. */
-const TONE_ICONS: Readonly<Record<string, IconName>> = {
-  good: "check",
-  warning: "alert",
-  critical: "alert",
-  neutral: "skipped",
-};
-
-function statusIcon(status: Cell["status"]): IconName {
-  return STATUS_ICONS[status] ?? TONE_ICONS[STATUS_INFO[status].tone] ?? "skipped";
-}
-
-function Square({ cell }: { cell: LandingCell | undefined }) {
-  const status = cell?.status ?? "not_run";
-  const label = cell ? statusLabel(cell) : STATUS_INFO.not_run.label;
-  return (
-    <td>
-      <span className={`square square--${STATUS_INFO[status].tone}`}>
-        <Icon name={statusIcon(status)} />
-        <span className={status === "pass" ? "tw-visually-hidden" : "square__word"}>{label}</span>
-      </span>
-    </td>
-  );
-}
-
-function RunTable({ matrix: { engines, scenarios, cells } }: { matrix: LandingMatrix }) {
-  return (
-    <table className="runs">
-      <thead>
-        <tr>
-          <th scope="col">Scenario</th>
-          {engines.map(({ name }) => (
-            <th key={name} scope="col">
-              {name}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {scenarios.map((scenario) => (
-          <tr key={scenario.name}>
-            <th scope="row">{scenario.title}</th>
-            {engines.map(({ name }) => (
-              <Square
-                key={name}
-                cell={cells.find((c) => c.engine === name && c.scenario === scenario.name)}
-              />
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
 
 function Runs({ matrix }: { matrix: LandingMatrix }) {
   const { engines, scenarios } = matrix;
-  const counts = matrixCounts(matrix);
   return (
     <div>
       <h3>
         {engines.length} engines, {scenarios.length} scenarios each
       </h3>
-      <p>{counts ? `${counts}. Only a pass counts as a pass.` : "No run has a result yet."}</p>
+      <p>{matrixReading(matrix)}</p>
       <RunTable matrix={matrix} />
       {engineNotes(matrix).map((note) => (
         <p key={note} className="source">
@@ -87,7 +32,7 @@ function Runs({ matrix }: { matrix: LandingMatrix }) {
 
 function Bugs({ bugs: all }: { bugs: readonly PlantedBug[] }) {
   const bugs = planted(all);
-  const counts = bugCounts(bugs);
+  const counts = bugCounts(bugs.map((bug) => bug.outcome));
   return (
     <div>
       <h3>{bugs.length} bugs planted on purpose</h3>

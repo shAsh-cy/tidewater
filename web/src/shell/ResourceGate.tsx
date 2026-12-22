@@ -2,7 +2,8 @@
 import type { ReactNode } from "react";
 import type { Resource } from "../data/dataset";
 import { useController } from "../app/controller";
-import { Button, StatePanel } from "../design/components";
+import { StatePanel } from "../design/StatePanel";
+import { Absent } from "./Section";
 import { isUserReport } from "../state/selectors";
 import { useStore } from "../state/store";
 
@@ -26,13 +27,15 @@ function ErrorPanel({ resource, what }: { resource: Failed; what: string }) {
         File: <code>{resource.path}</code>
       </p>
       {resource.transient ? (
-        <Button
+        <button
+          type="button"
+          className="site-button site-button--small"
           onClick={() => {
             controller.retry();
           }}
         >
           Try again
-        </Button>
+        </button>
       ) : (
         <p>
           The file itself is at fault, so loading it again will not help. Regenerate it with{" "}
@@ -67,54 +70,18 @@ export function ResourceGate<T>({ resource, what, children }: ResourceGateProps<
   return <StatePanel kind="loading" title={`Loading the ${what}`} />;
 }
 
-interface SectionStatusProps<T> {
-  readonly resource: Resource<T>;
-  readonly id: string;
-  readonly title: string;
-  /** What the resource is, in lower case, for example "soak run". */
-  readonly what: string;
-  readonly intro?: string;
-  readonly className?: string;
-  readonly children: (data: T) => ReactNode;
-}
-
 /**
- * A secondary section of a view. Its heading stays in place while the file loads, is absent or
- * fails, with one line saying which, so the page neither jumps nor drops a section silently.
- * A dropped report that does not contain the document shows no section.
+ * The same for a further part of a view: one line in its place, so that the page neither jumps nor
+ * drops it without a word.
  */
-export function SectionStatus<T>({
-  resource,
-  id,
-  title,
-  what,
-  intro,
-  className,
-  children,
-}: SectionStatusProps<T>) {
-  const user = useStore(isUserReport);
-  if (user && resource.status === "missing") return null;
-  const status =
-    resource.status === "loading" ? (
-      `Loading the ${what}`
-    ) : resource.status === "missing" ? (
-      <>
-        No {what} has been generated yet. Run <code>make report</code> to write{" "}
-        <code>evidence/{resource.path}</code>.
-      </>
-    ) : resource.status === "error" ? (
-      `The ${what} could not be shown: ${resource.reason}`
-    ) : null;
-  return (
-    <section className={className} aria-labelledby={id}>
-      <h3 id={id}>{title}</h3>
-      {intro ? <p className="tw-muted">{intro}</p> : null}
-      {resource.status === "ready" ? children(resource.data) : null}
-      {status === null ? null : (
-        <p className="tw-muted" role="status">
-          {status}
-        </p>
-      )}
-    </section>
-  );
+export function PartGate<T>({ resource, what, children }: ResourceGateProps<T> & { resource: Resource<T> }) {
+  if (resource.status === "ready") return <>{children(resource.data)}</>;
+  if (resource.status === "loading") return <p role="status">Loading the {what}.</p>;
+  if (resource.status === "error")
+    return (
+      <p role="status">
+        The {what} could not be shown: {resource.reason}
+      </p>
+    );
+  return <Absent what={`The ${what}`} command="make report" />;
 }

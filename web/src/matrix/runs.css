@@ -1,0 +1,122 @@
+/* The table of runs, and the squares that stand for a result. */
+.square {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  border: 3px solid var(--tw-fill);
+}
+
+.square--good {
+  background: var(--tw-fill);
+  color: var(--tw-surface);
+}
+
+.square--critical,
+.square--warning {
+  border-color: var(--water-warm-2);
+  background: var(--water-warm-0);
+  color: var(--water-deep-2);
+}
+
+.square--critical .tw-icon,
+.square--warning .tw-icon {
+  color: var(--water-warm-2);
+}
+
+.square--neutral {
+  background: none;
+  color: var(--tw-text);
+}
+
+.square__word {
+  min-width: 0;
+  padding-right: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.runs {
+  width: 100%;
+  margin-top: 18px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.runs th {
+  padding: 4px 8px 4px 0;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+}
+
+.runs thead th {
+  padding-bottom: 8px;
+  color: var(--tw-text-muted);
+  font-size: 16px;
+}
+
+.runs th:first-child {
+  width: 26%;
+}
+
+.runs td {
+  padding: 3px 6px 3px 0;
+  height: 1px;
+}
+
+.runs .square {
+  width: 100%;
+  height: 100%;
+}
+
+.runs td > * + * {
+  margin-top: 6px;
+}
+
+button.square {
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.square:hover {
+  outline: 3px solid var(--tw-text);
+}
+
+/* The open run: a bar of the text colour hangs from its square. */
+button.square[aria-expanded="true"] {
+  outline: 3px solid var(--tw-text);
+  outline-offset: 2px;
+}
+
+@media (max-width: 520px) {
+  .runs thead th {
+    font-size: 13px;
+  }
+
+  .runs th {
+    padding-right: 4px;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+
+  .runs td {
+    padding-right: 4px;
+  }
+
+  .square__word {
+    max-width: 100%;
+    padding: 2px 0;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+
+  .runs .square:has(.square__word) {
+    flex-direction: column;
+    gap: 0;
+  }
+}

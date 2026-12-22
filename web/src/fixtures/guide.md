@@ -11,9 +11,17 @@ It has **bold**, *leaning* and `code` words, a [link](DESIGN.md#goals) and one t
 
 2. Second
 
+A line right above the table.
+<!-- generated:times -->
 | Word | Meaning |
 |---|---|
 | file | `a \| b` |
+<!-- /generated:times -->
+
+<!-- A remark for the
+writers -->
+
+![Two boxes with an arrow between them.](guide/sample.svg)
 
 > A remark
 > over two lines.
@@ -24,4 +32,8 @@ It has **bold**, *leaning* and `code` words, a [link](DESIGN.md#goals) and one t
 
 ```sh
 make demo # <b>not markup</b>
+```
+
+```text
+done, 0 violations
 ```

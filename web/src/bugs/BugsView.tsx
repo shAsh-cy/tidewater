@@ -1,32 +1,30 @@
-// View 4, injected bugs : each injected bug and how often the harness caught it.
-// The soak run is shown underneath.
-import { Badge, DataTable, Lede, StatePanel, type Column } from "../design/components";
-import type { IconName } from "../design/icons";
-import {
-  formatCount,
-  formatDecimal,
-  formatDuration,
-  formatFixed,
-  NOT_AVAILABLE,
-  orNotAvailable,
-  plural,
-} from "../format/format";
-import { INVARIANT_IDS, invariantIds, invariantLabel } from "../format/invariants";
-import { noWidow, plainText } from "../format/prose";
+// The injected bugs of the explorer: each mistake in plain words, whether it was caught, and by
+// which check. The searches without a bug and the long random search are shown underneath.
+import { DataTable, type Column } from "../design/DataTable";
+import { Icon } from "../design/icons";
+import { StatePanel } from "../design/StatePanel";
+import { readyData } from "../data/dataset";
+import { formatCount, formatDecimal, formatDuration, formatFixed, plural } from "../format/format";
+import { invariantIds, invariantLabel } from "../format/invariants";
+import { plainText } from "../format/prose";
 import type { InvariantId, Mutant, Mutants, Soak } from "../generated/report";
-import { ResourceGate, SectionStatus } from "../shell/ResourceGate";
+import { PartGate, ResourceGate } from "../shell/ResourceGate";
+import { Section } from "../shell/Section";
+import { ViewHead } from "../shell/ViewHead";
 import { activeData, isUserReport } from "../state/selectors";
 import { useStore } from "../state/store";
 import { controlReading, controlRows, workText, type Control, type ControlRow } from "./control";
-import { outcome, type Outcome } from "./outcome";
+import { bugCounts, outcome, type Outcome } from "./outcome";
+import { CHECKS, mistakeWords } from "./words";
 
-/** Rows are listed in this order at every width; the caption of the table says so. */
-const OUTCOME_ORDER: readonly Outcome[] = ["missed", "detected", "by_decision", "not_applicable"];
+/** A miss comes first, so that nobody can read past it. */
+const ORDER: readonly Outcome[] = ["missed", "detected", "by_decision", "not_applicable"];
 
-const DETECTION_TONES = {
-  missed: "critical",
-  by_decision: "neutral",
-  detected: "good",
+const SQUARES = {
+  missed: ["critical", "alert"],
+  detected: ["good", "check"],
+  by_decision: ["neutral", "skipped"],
+  not_applicable: ["neutral", "skipped"],
 } as const;
 
 /**
@@ -47,182 +45,150 @@ function searchMarks(mutant: Mutant): readonly string[] {
   ];
 }
 
-function SearchMarks({ mutant }: { mutant: Mutant }) {
-  const marks = searchMarks(mutant);
-  if (marks.length === 0) return null;
-  return (
-    <svg
-      className="teeth__marks"
-      viewBox={`0 0 ${marks.length * 5} 6`}
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      {marks.map((counted, i) => (
-        <rect key={i} className={`teeth__mark teeth__mark--${counted}`} x={i * 5} width="4" height="6" />
-      ))}
-    </svg>
-  );
+const searches = (count: number) => plural(count, "search", "searches");
+
+function resultWords(mutant: Mutant, kind: Outcome): string {
+  if (kind === "not_applicable") return "Does not apply to this engine";
+  if (kind === "by_decision") return `Not caught in any of ${searches(mutant.searches)}`;
+  const count = `aught in ${formatCount(mutant.detected)} of ${searches(mutant.searches)}`;
+  return kind === "detected" ? `C${count}` : `Missed: c${count}`;
 }
 
-function Detected({ mutant }: { mutant: Mutant }) {
-  const kind = outcome(mutant);
-  if (kind === "not_applicable") return <Badge tone="neutral">not applicable</Badge>;
-  const tone = DETECTION_TONES[kind];
+function Result({ mutant, kind }: { mutant: Mutant; kind: Outcome }) {
   return (
-    <span className="teeth__detection">
-      <Badge tone={tone}>
-        {formatCount(mutant.detected)} of {plural(mutant.searches, "search", "searches")}
-        {kind === "by_decision" ? ", by decision" : ""}
-      </Badge>
-      <SearchMarks mutant={mutant} />
-    </span>
-  );
-}
-
-/**
- * Why an expected invariant is listed under other violations. A detection is an expected invariant
- * at a maintenance step, so an expected one counted here fired at some other step. When only some
- * of the listed ids are expected ones, they are named.
- */
-function expectedNote(fired: readonly InvariantId[], expected: readonly InvariantId[]): string {
-  if (expected.length === 0) return "";
-  if (expected.length === fired.length) return ", expected, but fired outside a maintenance step";
-  const verb = expected.length === 1 ? "is" : "are";
-  return `: ${invariantIds(expected)} ${verb} expected, but fired outside a maintenance step`;
-}
-
-/** Violations that are not detections. They are shown next to the detections and never added to them. */
-function Other({ mutant }: { mutant: Mutant }) {
-  if (mutant.status === "not_applicable" || mutant.other === undefined) return NOT_AVAILABLE;
-  if (mutant.other === 0) {
-    return <span className="teeth__nowrap">0 of {plural(mutant.searches, "search", "searches")}</span>;
-  }
-  const fired = mutant.other_fired ?? [];
-  // A detection is an expected invariant at a maintenance step, so an expected invariant counted
-  // here fired at some other step.
-  const expectedElsewhere = fired.filter((id) => mutant.expected.includes(id));
-  return (
-    <>
-      <span className="teeth__nowrap">
-        {formatCount(mutant.other)} of {plural(mutant.searches, "search", "searches")}
-      </span>
-      {fired.length > 0 ? (
-        <span className="teeth__other-fired">
-          {invariantIds(fired)}
-          {expectedNote(fired, expectedElsewhere)}
+    <div className="bug__result">
+      <p>{resultWords(mutant, kind)}</p>
+      {kind === "not_applicable" ? null : (
+        <span className="marks" aria-hidden="true">
+          {searchMarks(mutant).map((counted, i) => (
+            <i key={i} className={`mark mark--${counted}`} />
+          ))}
         </span>
-      ) : null}
-    </>
-  );
-}
-
-function requiredText(mutant: Mutant): string {
-  if (mutant.status === "not_applicable" || mutant.required === undefined) return NOT_AVAILABLE;
-  return mutant.required === 0
-    ? "none, by decision"
-    : `at least ${plural(mutant.required, "search", "searches")}`;
-}
-
-/** The line under a row: its recorded decision, or that an undetected row has none. */
-function decisionNote(mutant: Mutant) {
-  const kind = outcome(mutant);
-  if (!mutant.decision && (kind === "detected" || kind === "not_applicable")) return null;
-  if (!mutant.decision) return <p className="teeth__decision">Decision: none recorded.</p>;
-  const text = plainText(mutant.decision);
-  // The first sentence is the reason, in the row. The whole text folds, so a screen of the table
-  // shows rows and not paragraphs.
-  const lead = /^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
-  return (
-    <div className="teeth__decision">
-      <p className="teeth__decision-lead">
-        <strong>Why:</strong> {lead}
-      </p>
-      {lead.length < text.length ? (
-        <details className="teeth__decision-fold">
-          <summary>The rest of the decision</summary>
-          <p>{text.slice(lead.length).trim()}</p>
-        </details>
-      ) : null}
+      )}
     </div>
   );
 }
 
-const COLUMNS: readonly Column<Mutant>[] = [
-  { key: "id", header: "Bug", rowHeader: true, cell: (m) => m.id },
-  {
-    key: "mistake",
-    header: "Injected mistake",
-    cell: (m) => (
-      <>
-        <span className="teeth__mistake">{noWidow(m.mistake)}</span>
-        <code className="teeth__name">{m.name}</code>
-      </>
-    ),
-  },
-  { key: "detected", header: "Detected", cell: (m) => <Detected mutant={m} /> },
-  { key: "other", header: "Other violations", cell: (m) => <Other mutant={m} /> },
-  {
-    key: "required",
-    header: "Detections required",
-    detail: true,
-    cell: (m) => <span className="teeth__nowrap">{requiredText(m)}</span>,
-  },
-  {
-    key: "steps",
-    header: "Median steps to detection",
-    numeric: true,
-    detail: true,
-    cell: (m) => orNotAvailable(m.median_steps_to_detect, (v) => `${formatDecimal(v)} steps`),
-  },
-  {
-    key: "seconds",
-    header: "Median time to detection",
-    numeric: true,
-    detail: true,
-    cell: (m) => orNotAvailable(m.median_seconds_to_detect, (v) => `${formatFixed(v)} s`),
-  },
-  {
-    key: "fired",
-    header: "Fired in detecting searches",
-    detail: true,
-    cell: (m) => invariantIds(m.fired),
-  },
-  { key: "expected", header: "Expected to fire", detail: true, cell: (m) => invariantIds(m.expected) },
-];
-
-/** Every invariant id the table uses, with its name, so the cells can carry ids alone. */
-function InvariantKey({ mutants }: { mutants: readonly Mutant[] }) {
-  const used = new Set(mutants.flatMap((m) => [...m.fired, ...m.expected, ...(m.other_fired ?? [])]));
-  const ids = INVARIANT_IDS.filter((id) => used.has(id));
-  if (ids.length === 0) return null;
+/** The checks that caught the bug, or that would have to. */
+function CaughtBy({ mutant, kind }: { mutant: Mutant; kind: Outcome }) {
+  const caught = mutant.detected > 0;
+  // Of the checks that spoke up, those that are about this mistake.
+  const expected = caught ? mutant.expected.filter((id) => mutant.fired.includes(id)) : mutant.expected;
+  if (kind === "not_applicable" || expected.length === 0) return <div />;
   return (
-    <p className="teeth__reading">
-      Invariants: {ids.map((id) => invariantLabel(id).replace(" (", ": ").replace(/\)$/, "")).join("; ")}.
+    <div className="bug__checks">
+      <p>{caught ? "Caught by the check" : "The check that would show it"}</p>
+      {expected.map((id) => (
+        <p key={id}>
+          <strong>{CHECKS[id]}</strong>
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** Violations that are not detections. They are never added to the detections. */
+function otherWords({ other = 0, other_fired: fired = [], expected, searches: all }: Mutant): string {
+  const count = `${formatCount(other)} of ${searches(all)}`;
+  if (other === 0 || fired.length === 0) return count;
+  // A detection is an expected check that speaks up at a maintenance step.
+  const elsewhere = fired.filter((id) => expected.includes(id));
+  const note = elsewhere.length > 0 ? `; ${invariantIds(elsewhere)} outside a maintenance step` : "";
+  return `${count}: ${invariantIds(fired)}${note}`;
+}
+
+const labels = (ids: readonly InvariantId[]) => ids.map(invariantLabel).join(", ") || "none";
+
+function recorded(mutant: Mutant): readonly (readonly [string, string | null])[] {
+  const { median_steps_to_detect: steps, median_seconds_to_detect: seconds, required } = mutant;
+  return [
+    ["Mistake", `${mutant.mistake} (${mutant.id}, ${mutant.name})`],
+    ["Checks expected", labels(mutant.expected)],
+    ["Checks that spoke up", labels(mutant.fired)],
+    ["Median until caught", typeof steps === "number" ? `${formatDecimal(steps)} steps` : null],
+    ["Median time until caught", typeof seconds === "number" ? `${formatFixed(seconds)} s` : null],
+    ["Detections required", required === undefined ? null : formatCount(required)],
+    ["Other violations", mutant.other === undefined ? null : otherWords(mutant)],
+  ];
+}
+
+function Bug({ mutant }: { mutant: Mutant }) {
+  const kind = outcome(mutant);
+  const [tone, icon] = SQUARES[kind];
+  const undecided = !mutant.decision && kind === "missed";
+  return (
+    <li className="bug">
+      <span className={`square square--${tone}`} aria-hidden="true">
+        <Icon name={icon} />
+      </span>
+      <p className="bug__mistake">{mistakeWords(mutant)}</p>
+      <Result mutant={mutant} kind={kind} />
+      <CaughtBy mutant={mutant} kind={kind} />
+      <details className="bug__more">
+        <summary>
+          {mutant.decision ? "Why, and the record" : "The record"}
+          <span className="tw-visually-hidden"> of {mutant.id}</span>
+        </summary>
+        {mutant.decision ? <p>{plainText(mutant.decision)}</p> : null}
+        <dl className="facts">
+          {recorded(mutant).map(([label, value]) =>
+            value === null ? null : (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ),
+          )}
+        </dl>
+      </details>
+      {undecided ? <p className="bug__more">No reason is recorded for this miss.</p> : null}
+    </li>
+  );
+}
+
+function MarksKey({ mutants }: { mutants: readonly Mutant[] }) {
+  return (
+    <p className="marks__key">
+      One mark for each search: <i className="mark mark--detected" /> caught{" "}
+      <i className="mark mark--clean" /> not caught
+      {mutants.some(({ other = 0 }) => other > 0) ? (
+        <>
+          {" "}
+          <i className="mark mark--other" /> another check spoke up
+        </>
+      ) : null}
     </p>
   );
 }
 
-/** What the strip under a count shows, when the report lists every search. */
-function MarksKey() {
+function BugList({ mutants }: { mutants: Mutants }) {
+  const sorted = ORDER.flatMap((kind) => mutants.mutants.filter((m) => outcome(m) === kind));
+  if (sorted.length === 0) {
+    return (
+      <StatePanel kind="empty" title="No injected bug has been run">
+        <p>The file is valid but lists no injected bug.</p>
+      </StatePanel>
+    );
+  }
   return (
-    <p className="teeth__marks-key">
-      Strip under a count, one segment per search:
-      <span className="teeth__swatch teeth__swatch--detected" /> detected
-      <span className="teeth__swatch teeth__swatch--other" /> other violation
-      <span className="teeth__swatch teeth__swatch--clean" /> nothing found
-    </p>
+    <>
+      <MarksKey mutants={sorted} />
+      <ul className="bug-list">
+        {sorted.map((mutant) => (
+          <Bug key={mutant.id} mutant={mutant} />
+        ))}
+      </ul>
+      <p className="source">
+        A bug is a change to a copy of the reference engine. An id with a plus sign stands for two changes at
+        once. A search counts as caught when a check that is about the mistake speaks up at a maintenance
+        step. Each search may take {formatCount(mutants.budget_steps)} steps.
+      </p>
+    </>
   );
 }
-
-/** No finished run and no work are not findings: each has its own icon, and neither is the alert. */
-const WORK_ICONS: Readonly<Record<ControlRow["state"], IconName>> = {
-  worked: "check",
-  idle: "empty",
-  not_run: "skipped",
-};
 
 const WORK_COLUMNS: readonly Column<ControlRow>[] = [
-  { key: "op", header: "Maintenance operation", rowHeader: true, cell: (row) => row.name },
+  { key: "op", header: "Maintenance", rowHeader: true, cell: (row) => row.name },
   {
     key: "runs",
     header: "Finished runs",
@@ -233,114 +199,28 @@ const WORK_COLUMNS: readonly Column<ControlRow>[] = [
     key: "work",
     header: "Runs that had work",
     numeric: true,
-    // A row that shows nothing is marked by an icon and words, not by colour alone.
-    cell: (row) =>
-      row.state === "worked" ? (
-        workText(row)
-      ) : (
-        <Badge tone="warning" icon={WORK_ICONS[row.state]}>
-          {workText(row)}
-        </Badge>
-      ),
+    // A row that shows nothing says so in words, and not by its colour alone.
+    cell: (row) => (row.state === "worked" ? workText(row) : <strong>{workText(row)}</strong>),
   },
 ];
 
 /** The same searches with no bug injected: they must stay clean and must do real maintenance. */
 function ControlSection({ control }: { control: Control }) {
   return (
-    <section className="teeth__control" aria-labelledby="control-title">
-      <h3 id="control-title">Control searches</h3>
-      <p className="tw-muted">{controlReading(control).join(" ")}</p>
+    <Section
+      id="control"
+      depth={3}
+      title="The same searches without a bug"
+      lead="A check that always speaks up would also catch every bug. So the searches run once more on the engine as it is."
+    >
+      <p className="reading__text">{controlReading(control).join(" ")}</p>
       <DataTable
-        caption="Maintenance in the control searches"
+        caption="Maintenance in these searches"
         columns={WORK_COLUMNS}
         rows={controlRows(control)}
         rowKey={(row) => row.op}
-        rowClass={(row) => `teeth__work--${row.state}`}
       />
-    </section>
-  );
-}
-
-/** The counts the sentences above the table state, each counted from the rows. */
-function tally(mutants: Mutants) {
-  const rows = mutants.mutants;
-  const count = (kind: Outcome) => rows.filter((m) => outcome(m) === kind).length;
-  const ranRows = rows.filter((m) => m.status === "ran");
-  return {
-    missed: count("missed"),
-    byDecision: count("by_decision"),
-    notApplicable: count("not_applicable"),
-    ran: rows.length - count("not_applicable"),
-    // A row detected in fewer searches than required is a miss in the list and is still detected
-    // in at least one search, which is what the first sentence counts.
-    detectedOnce: ranRows.filter((m) => m.detected > 0).length,
-    sameSearches: ranRows.every((m) => m.searches === mutants.searches_per_mutant),
-    withOther: rows.filter((m) => (m.other ?? 0) > 0).length,
-  };
-}
-
-type Tally = ReturnType<typeof tally>;
-
-function MutantsSummary({ mutants, counts }: { mutants: Mutants; counts: Tally }) {
-  const searches = formatCount(mutants.searches_per_mutant);
-  return (
-    <>
-      <p className="teeth__summary">
-        <strong>
-          {formatCount(counts.detectedOnce)} of {formatCount(counts.ran)}
-        </strong>{" "}
-        injected bugs that ran were detected in at least one search.{" "}
-        {counts.sameSearches
-          ? `Each ran ${searches} independent searches`
-          : `Each was set to run ${searches} independent searches, and the rows give the number each ran,`}{" "}
-        with a budget of {formatCount(mutants.budget_steps)} steps.
-      </p>
-      <ul className="teeth__counts" aria-label="Rows by outcome">
-        <li>{plural(counts.missed, "miss", "misses")} (detected in fewer searches than required)</li>
-        <li>{formatCount(counts.byDecision)} left undetected by a recorded decision</li>
-        <li>{formatCount(counts.notApplicable)} not applicable, left out of the count</li>
-        <li>{formatCount(counts.withOther)} with other violations</li>
-      </ul>
-    </>
-  );
-}
-
-function MutantsReady({ mutants }: { mutants: Mutants }) {
-  if (mutants.mutants.length === 0) {
-    return (
-      <StatePanel kind="empty" title="No injected bug has been run">
-        <p>The file is valid but lists no injected bug.</p>
-        <p>
-          Run <code>make report</code> after the injected-bug searches have finished, then rebuild the site.
-        </p>
-      </StatePanel>
-    );
-  }
-  const counts = tally(mutants);
-  const sorted = [...mutants.mutants].sort(
-    (a, b) => OUTCOME_ORDER.indexOf(outcome(a)) - OUTCOME_ORDER.indexOf(outcome(b)),
-  );
-  return (
-    <>
-      <MutantsSummary mutants={mutants} counts={counts} />
-      <MarksKey />
-      <DataTable
-        note={decisionNote}
-        rowClass={(m) => `teeth__row--${outcome(m)}`}
-        caption={`Injected bugs, measured: ${plural(mutants.mutants.length, "row")} (${formatCount(counts.ran)} ran, ${formatCount(counts.notApplicable)} not applicable). Order: misses, detected, undetected by decision, not applicable.`}
-        columns={COLUMNS}
-        rows={sorted}
-        rowKey={(m) => m.id}
-      />
-      <InvariantKey mutants={mutants.mutants} />
-      <p className="teeth__reading">
-        A bug is a source patch applied to a copy of the package; an id joined with a plus sign is two patches
-        applied together. A search counts as detected when an expected invariant fires at a maintenance step.
-        Any other violation is counted under other violations and is never added to the detections.
-      </p>
-      {mutants.control ? <ControlSection control={mutants.control} /> : null}
-    </>
+    </Section>
   );
 }
 
@@ -351,9 +231,6 @@ const STOP_REASONS: Readonly<Record<string, string>> = {
   interrupted: "it was interrupted before its budget",
 };
 
-const SOAK_INTRO =
-  "A random search with no bug injected. Any violation here would be a defect in the engine or in the harness.";
-
 function SoakStats({ soak }: { soak: Soak }) {
   const stats: readonly (readonly [string, string])[] = [
     // The label is the unit of these three, so the value does not repeat it.
@@ -361,7 +238,7 @@ function SoakStats({ soak }: { soak: Soak }) {
     ["Seeds", formatCount(soak.seeds)],
     ["Violations", formatCount(soak.violations)],
     ["Duration", formatDuration(soak.seconds * 1000)],
-    ["Rate", `${formatDecimal(soak.steps_per_second)} steps per second`],
+    ["Speed", `${formatDecimal(soak.steps_per_second)} steps per second`],
     [
       "Stopped because",
       soak.stopped_by ? (STOP_REASONS[soak.stopped_by] ?? soak.stopped_by) : "not recorded",
@@ -369,7 +246,7 @@ function SoakStats({ soak }: { soak: Soak }) {
     ["Workloads", soak.workloads?.join(", ") ?? "not recorded"],
   ];
   return (
-    <dl className="soak__stats">
+    <dl className="facts facts--row">
       {stats.map(([label, value]) => (
         <div key={label}>
           <dt>{label}</dt>
@@ -380,33 +257,47 @@ function SoakStats({ soak }: { soak: Soak }) {
   );
 }
 
+/** What the bugs show, in the words of the landing page. */
+function reading({ mutants }: Mutants): string {
+  const outcomes = mutants.map(outcome);
+  const planted = outcomes.filter((one) => one !== "not_applicable").length;
+  const counts = bugCounts(outcomes);
+  return counts ? ` Of ${plural(planted, "bug")}: ${counts}.` : "";
+}
+
 export default function BugsView() {
-  const mutants = useStore((s) => activeData(s).mutants);
+  const resource = useStore((s) => activeData(s).mutants);
   const soak = useStore((s) => activeData(s).soak);
-  const soakOnly = useStore(isUserReport) && mutants.status !== "ready" && soak.status === "ready";
+  const user = useStore(isUserReport);
+  const mutants = readyData(resource);
   return (
-    <section className="teeth" aria-labelledby="teeth-title">
-      <h2 id="teeth-title">Injected bugs</h2>
-      <Lede short="Known bugs patched into a copy of the maintenance code, and how often the harness caught each.">
-        Each row is a known bug patched into a copy of the maintenance code. The harness then searched for it
-        with random scenarios. The table reports how often the invariant checks detected each bug and how long
-        that took.
-      </Lede>
-      {soakOnly ? null : (
-        <ResourceGate resource={mutants} what="injected-bug table">
-          {(data) => <MutantsReady mutants={data} />}
-        </ResourceGate>
+    <>
+      <section className="section section--1 view" aria-labelledby="view-title">
+        <div className="site-wrap">
+          <ViewHead
+            title="Bugs planted on purpose"
+            lead={`To test the tests, one mistake at a time was put into a copy of the reference engine, and the harness searched for it with random steps.${mutants ? reading(mutants) : ""}`}
+          />
+          {user && !mutants && soak.status === "ready" ? null : (
+            <ResourceGate resource={resource} what="list of injected bugs">
+              {(data) => <BugList mutants={data} />}
+            </ResourceGate>
+          )}
+        </div>
+      </section>
+      {mutants?.control ? <ControlSection control={mutants.control} /> : null}
+      {user && soak.status === "missing" ? null : (
+        <Section
+          id="soak"
+          depth={4}
+          title="The long search"
+          lead="Random steps against the engine as it is, for as long as the budget lasts. A violation here would be a mistake in the engine or in the harness."
+        >
+          <PartGate resource={soak} what="soak run">
+            {(data) => <SoakStats soak={data} />}
+          </PartGate>
+        </Section>
       )}
-      <SectionStatus
-        resource={soak}
-        id="soak-title"
-        title="Soak run"
-        what="soak run"
-        intro={SOAK_INTRO}
-        className="soak"
-      >
-        {(data) => <SoakStats soak={data} />}
-      </SectionStatus>
-    </section>
+    </>
   );
 }

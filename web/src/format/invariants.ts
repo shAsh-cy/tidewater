@@ -19,10 +19,6 @@ export function invariantLabel(id: InvariantId): string {
   return id === "reader-disagreement" ? NAMES[id] : `${id} (${NAMES[id]})`;
 }
 
-export function invariantList(ids: readonly InvariantId[]): string {
-  return ids.length === 0 ? "none" : ids.map(invariantLabel).join(", ");
-}
-
 /** Every invariant id, in the order of the names above. */
 export const INVARIANT_IDS = Object.keys(NAMES) as InvariantId[];
 

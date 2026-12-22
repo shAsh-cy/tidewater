@@ -433,4 +433,35 @@ describe("bootstrap", () => {
     window.dispatchEvent(empty);
     expect(empty.defaultPrevented).toBe(true);
   });
+
+  it("opens the report that the address names, and keeps it in the address", async () => {
+    const report = "report=/evidence/matrix.json&at=2026-12-22T19%3A36%3A00Z&commit=70f8735";
+    window.history.replaceState(null, "", `/explore/matrix/?${report}`);
+    const before = window.history.length;
+    const { store, controller } = boot({});
+    await vi.waitFor(() => {
+      expect(store.getSnapshot().user?.source).toMatchObject({ live: true, commit: "70f8735" });
+    });
+    expect(store.getSnapshot().view).toBe("matrix");
+    expect(window.history.length).toBe(before);
+    controller.navigate("cost");
+    expect(window.location.pathname + window.location.search).toBe(`/explore/cost/?${report}`);
+    controller.backToEvidence();
+    expect(window.location.search).toBe("");
+  });
+
+  it("refuses a report of another site and one that is not there, and keeps the address", async () => {
+    for (const [report, reason] of [
+      ["https://example.org/r.json", "from its own address only"],
+      ["/evidence/nothing.json", "status 404"],
+    ] as const) {
+      window.history.replaceState(null, "", `/explore/?report=${report}`);
+      const { store } = boot({});
+      await vi.waitFor(() => {
+        expect(store.getSnapshot().dropError).toMatchObject({ fileName: report });
+      });
+      expect(store.getSnapshot().dropError?.reason).toContain(reason);
+      expect(window.location.search).toBe(`?report=${report}`);
+    }
+  });
 });
