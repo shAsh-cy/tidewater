@@ -4,6 +4,7 @@ from hypothesis import strategies as st
 from pyiceberg.partitioning import UNPARTITIONED_PARTITION_SPEC
 from pyiceberg.typedef import Record
 
+from tests.support.avro import declared_fields
 from tests.support.env import Env
 from tests.support.tables import DAY1, SCHEMA, arrow_rows, rows_on
 from tidewater.core.errors import EnvironmentProblemError, RefusedError, UntrustedMetadataError, UsageError
@@ -106,6 +107,71 @@ def test_explicit_sequence_number_survives_and_file_sequence_is_inherited() -> N
     read = _round_trip(_ref(), 4)
     assert read.data_sequence_number == 4
     assert read.file_sequence_number == 6
+
+
+SPEC_ENTRY = {
+    0: ("status", "int", True),
+    1: ("snapshot_id", "long", False),
+    3: ("sequence_number", "long", False),
+    4: ("file_sequence_number", "long", False),
+    2: ("data_file", "struct", True),
+    134: ("content", "int", True),
+    100: ("file_path", "string", True),
+    101: ("file_format", "string", True),
+    102: ("partition", "struct", True),
+    103: ("record_count", "long", True),
+    104: ("file_size_in_bytes", "long", True),
+    108: ("column_sizes", "map<117: int, 118: long>", False),
+    109: ("value_counts", "map<119: int, 120: long>", False),
+    110: ("null_value_counts", "map<121: int, 122: long>", False),
+    137: ("nan_value_counts", "map<138: int, 139: long>", False),
+    125: ("lower_bounds", "map<126: int, 127: bytes>", False),
+    128: ("upper_bounds", "map<129: int, 130: bytes>", False),
+    131: ("key_metadata", "bytes", False),
+    132: ("split_offsets", "list<133: long>", False),
+    135: ("equality_ids", "list<136: int>", False),
+    140: ("sort_order_id", "int", False),
+    143: ("referenced_data_file", "string", False),
+}
+"""``manifest_entry`` and ``data_file`` of format v2: field id, name, Avro type, required. From
+``format/spec.md`` at the tag apache-iceberg-1.12.0. Left out: ``distinct_counts`` (111), which the
+spec says not to write."""
+
+SPEC_MANIFEST_LIST = {
+    500: ("manifest_path", "string", True),
+    501: ("manifest_length", "long", True),
+    502: ("partition_spec_id", "int", True),
+    517: ("content", "int", True),
+    515: ("sequence_number", "long", True),
+    516: ("min_sequence_number", "long", True),
+    503: ("added_snapshot_id", "long", True),
+    504: ("added_files_count", "int", True),
+    505: ("existing_files_count", "int", True),
+    506: ("deleted_files_count", "int", True),
+    512: ("added_rows_count", "long", True),
+    513: ("existing_rows_count", "long", True),
+    514: ("deleted_rows_count", "long", True),
+    507: ("partitions", "list<508: struct>", False),
+    509: ("contains_null", "boolean", True),
+    518: ("contains_nan", "boolean", False),
+    510: ("lower_bound", "bytes", False),
+    511: ("upper_bound", "bytes", False),
+    519: ("key_metadata", "bytes", False),
+}
+"""``manifest_file`` and ``field_summary`` of format v2, from the same place."""
+
+
+@pytest.mark.parametrize("content", ["data", "deletes"])
+def test_manifests_and_their_list_declare_every_field_as_the_spec_does(content: str) -> None:
+    """Iceberg's Java library trusts the declared type: it fails on ``equality_ids`` as a list of long."""
+    store = InMemoryStore()
+    io = StoreFileIO(store)
+    with compat.manifest_writer(content, DAY_SPEC, SCHEMA, io.new_output("mem://t/m.avro"), 11) as writer:
+        writer.add_entry(compat.added_entry(11, compat.data_file_from_ref(_ref()), None))
+    compat.write_manifest_list(io.new_output("mem://t/l.avro"), 11, None, 1, [writer.to_manifest_file()])
+
+    assert declared_fields(store, "mem://t/m.avro") == SPEC_ENTRY
+    assert declared_fields(store, "mem://t/l.avro") == SPEC_MANIFEST_LIST
 
 
 def test_delete_file_fields_round_trip() -> None:

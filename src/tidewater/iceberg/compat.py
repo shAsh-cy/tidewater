@@ -80,7 +80,7 @@ from pyiceberg.table.update import (
 )
 from pyiceberg.transforms import VoidTransform
 from pyiceberg.typedef import Identifier, Properties, Record, TableVersion
-from pyiceberg.types import LongType, NestedField, StringType, StructType
+from pyiceberg.types import IntegerType, ListType, LongType, NestedField, StringType, StructType
 from pyroaring import BitMap
 
 from tidewater.core.deterministic import ManualClock, SeededIds
@@ -99,6 +99,7 @@ MANIFEST_CONTENT_DELETES = "deletes"
 _RECORD_VERSION: TableVersion = 3
 """DataFile records use the v3 layout in memory, so the v3-only fields have a slot."""
 _REFERENCED_DATA_FILE_ID = 143
+_EQUALITY_IDS = NestedField(135, "equality_ids", ListType(136, IntegerType(), element_required=True), required=False)
 _DV_MAGIC = bytes([0xD1, 0xD3, 0x39, 0x64])
 _STALE_SEQUENCE_MARKER = "older than last sequence number"
 _ENTRY_READ_TYPES: Final[dict[int, Callable[..., Any]]] = {-1: ManifestEntry, 2: DataFile}
@@ -296,9 +297,19 @@ def _sync_marker(location: str) -> bytes:
     return hashlib.sha256(location.encode()).digest()[:16]
 
 
+def _file_struct(partition_type: StructType, version: TableVersion) -> StructType:
+    """PyIceberg's data_file struct with ``equality_ids`` as the ``list<136: int>`` of the spec.
+
+    The struct this starts from declares a list of long. Iceberg's Java library, and so Spark,
+    fails on a manifest that declares that.
+    """
+    base = data_file_with_partition(partition_type=partition_type, format_version=version)
+    return StructType(*(_EQUALITY_IDS if field.field_id == _EQUALITY_IDS.field_id else field for field in base.fields))
+
+
 def _v2_file_struct(partition_type: StructType) -> StructType:
     """The v2 data_file struct plus the optional v2 field ``referenced_data_file`` (id 143)."""
-    base = data_file_with_partition(partition_type=partition_type, format_version=2)
+    base = _file_struct(partition_type, 2)
     extra = [field for field in DATA_FILE_TYPE[_RECORD_VERSION].fields if field.field_id == _REFERENCED_DATA_FILE_ID]
     return StructType(*base.fields, *extra)
 
@@ -324,7 +335,7 @@ class _ManifestWriter(ManifestWriterV2):
 
     def new_writer(self) -> AvroOutputFile[ManifestEntry]:
         partition_type = self._spec.partition_type(self._schema)
-        record_struct = data_file_with_partition(partition_type=partition_type, format_version=_RECORD_VERSION)
+        record_struct = _file_struct(partition_type, _RECORD_VERSION)
         writer = AvroOutputFile[ManifestEntry](
             output_file=self._output_file,
             file_schema=manifest_entry_schema_with_data_file(2, _v2_file_struct(partition_type)),

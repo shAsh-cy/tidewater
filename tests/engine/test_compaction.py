@@ -4,8 +4,10 @@ import datetime as dt
 import hashlib
 
 import pytest
+from pyiceberg.types import ListType, LongType, NestedField
 
 from tests.engine.support import Env, FailNth, finish, step_through
+from tests.support.avro import declared_fields
 from tests.support.catalogs import ScriptedCatalog
 from tests.support.tables import DAY1, DAY2, SCHEMA, arrow_rows, rows_on
 from tidewater.core.errors import TransientStoreError, ValidationConflictError
@@ -15,10 +17,12 @@ from tidewater.core.types import FileContent, FileRef, OpKind, Phase, SnapshotCh
 from tidewater.engine.compaction import LiveFiles, assumed_gone, output_partition, replacement_sequence_number
 from tidewater.engine.rolling import RollingWriter, RollTarget, should_roll
 from tidewater.harness.faults import SimulatedCrash
+from tidewater.harness.manifests import ManifestStore
 from tidewater.iceberg import compat
 from tidewater.iceberg.datafile import UNPARTITIONED, PartitionTarget
 from tidewater.iceberg.days import DAY_SPEC, day_target
 from tidewater.iceberg.delete_index import DeleteIndex
+from tidewater.iceberg.snapshot_build import has_live_files
 from tidewater.store.decorators import FaultyStore
 from tidewater.store.memory import InMemoryStore
 
@@ -204,6 +208,74 @@ def test_a_global_equality_delete_needed_by_another_partition_is_kept(env: Env) 
     assert again.kind is OutcomeKind.COMMITTED
     assert env.view(identifier).delete_files == ()
     env.check_readers(identifier, expected)
+
+
+def declared_equality_ids(env: Env, identifier: str) -> dict[str, str]:
+    """The declared type of ``equality_ids`` in each live delete manifest, by path."""
+    state = env.state(identifier)
+    snapshot = state.metadata.current_snapshot()
+    assert snapshot is not None
+    manifests = compat.parse_manifest_list(snapshot.manifest_list, env.store.get(snapshot.manifest_list))
+    return {
+        manifest.manifest_path: declared_fields(env.store, manifest.manifest_path)[135][1]
+        for manifest in manifests
+        if compat.manifest_content(manifest) == compat.MANIFEST_CONTENT_DELETES and has_live_files(manifest)
+    }
+
+
+def as_an_earlier_build_wrote_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Declare ``equality_ids`` as a list of long, which is what builds before the repair did."""
+    listed = ListType(136, LongType(), element_required=True)
+    monkeypatch.setattr(compat, "_EQUALITY_IDS", NestedField(135, "equality_ids", listed, required=False))
+
+
+def test_a_manifest_of_an_earlier_build_is_read_carried_and_corrected_when_rewritten(env: Env) -> None:
+    identifier, keys = fragmented(env, files=2)
+    with pytest.MonkeyPatch.context() as earlier:
+        as_an_earlier_build_wrote_it(earlier)
+        both_days = tuple(
+            env.equality_delete_file(identifier, [key], day_target(day)) for key, day in ((1, DAY1), (11, DAY2))
+        )
+        env.commit(identifier, SnapshotChange(operation="delete", add=both_days))
+        env.delete_keys(identifier, [12], day_target(DAY2))
+    before = declared_equality_ids(env, identifier)
+    expected = sorted(set(keys) - {1, 11, 12})
+    assert list(before.values()) == ["list<136: long>"] * 2
+    env.check_readers(identifier, expected, equality_deletes=True)
+    table = env.raw_catalog.load_table(identifier)
+    snapshot = table.current_snapshot()
+    assert snapshot is not None
+    deletes = sorted(delete.path for delete in env.view(identifier).delete_files)
+    assert sorted(entry.path for entry in ManifestStore(env.store).snapshot(snapshot).delete_files) == deletes
+    listed = table.inspect.delete_files()
+    assert sorted(listed.column("file_path").to_pylist()) == deletes
+    assert listed.column("equality_ids").to_pylist() == [[1]] * 3
+
+    assert env.run(identifier, OpKind.COMPACT, partitions=("ts_day=2026-12-01",)).kind is OutcomeKind.COMMITTED
+
+    after = declared_equality_ids(env, identifier)
+    carried = before.keys() & after.keys()
+    assert [after[path] for path in carried] == ["list<136: long>"]
+    assert [after[path] for path in after.keys() - carried] == ["list<136: int>"]
+    env.check_readers(identifier, expected, equality_deletes=True)
+
+    assert env.run(identifier, OpKind.COMPACT).kind is OutcomeKind.COMMITTED
+    assert declared_equality_ids(env, identifier) == {}
+    env.check_readers(identifier, expected)
+
+
+def test_a_delete_ratio_threshold_of_zero_clears_every_delete_file_that_applies(env: Env) -> None:
+    """How the owner of a table with manifests of an earlier build gets rid of them."""
+    identifier = env.create_table()
+    env.append_day(identifier, DAY1, range(100))
+    env.delete_keys(identifier, [3], day_target(DAY1))
+
+    assert env.run(identifier, OpKind.COMPACT, target_file_size_bytes=1).kind is OutcomeKind.NOTHING_TO_DO
+    outcome = env.run(identifier, OpKind.COMPACT, target_file_size_bytes=1, delete_ratio_threshold=0.0)
+
+    assert outcome.kind is OutcomeKind.COMMITTED
+    assert declared_equality_ids(env, identifier) == {}
+    env.check_readers(identifier, sorted(set(range(100)) - {3}))
 
 
 def test_a_group_whose_rows_are_all_deleted_commits_a_pure_removal(env: Env) -> None:
