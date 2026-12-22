@@ -152,6 +152,21 @@ def keep_withheld(directory: Path, withheld: Iterable[Withheld]) -> None:
         path.write_text(text, encoding="utf-8")
 
 
+def publishable(
+    path: Path, document: Mapping[str, object], disclosures: Path | None = None
+) -> tuple[Document | None, tuple[Withheld, ...]]:
+    """What may be published at ``path`` of a document, and the records of the rest.
+
+    Raises UsageError for a document that does not match the schema, and without
+    ``disclosures`` for one that holds something to withhold.
+    """
+    validate_document(document)
+    published, withheld = withhold(document, public_findings())
+    if withheld and disclosures is None:
+        raise UsageError(f"{path}: holds a violation whose report is pending, and no directory for its record")
+    return published, withheld
+
+
 def write_document(
     path: Path, document: Mapping[str, object], *, compact: bool = False, disclosures: Path | None = None
 ) -> Path:
@@ -164,11 +179,8 @@ def write_document(
     document with something to withhold raises UsageError and nothing is written. For a
     playback that is withheld as a whole no file is left at ``path``.
     """
-    validate_document(document)
-    published, withheld = withhold(document, public_findings())
-    if withheld:
-        if disclosures is None:
-            raise UsageError(f"{path}: holds a violation whose report is pending, and no directory for its record")
+    published, withheld = publishable(path, document, disclosures)
+    if disclosures is not None:
         keep_withheld(disclosures, withheld)
     if published is None:
         path.unlink(missing_ok=True)

@@ -28,6 +28,8 @@ _TREE = re.compile(r"`([^`]+)` tree `([0-9a-f]{40,64})`")
 _REPORTED = re.compile(r"^\| `make ([\w-]+)[^`]*` \| (?:pass|fail|skipped)\b", re.MULTILINE)
 _REGION = re.compile(rf"<!-- generated:{GATES_REGION} -->\n(.*?)\n<!-- /generated:{GATES_REGION} -->", re.DOTALL)
 _DATA = re.compile(r"^<!-- stamps: (.*) -->$", re.MULTILINE)
+LEFT_OUT = (" skipped", " not run", " missing")
+"""How the name of a count ends that is of something the gate did not run."""
 RESULTS = ("pass", "fail", "skipped", "interrupted")
 _REQUIRED = {"result", "commit", "trees", "clean", "load_average", "duration_s"}
 _SHOWN = ("result", "commit", "duration_s", "load_average", "overrides", "skipped", "numbers", "unreadable")
@@ -68,15 +70,24 @@ def _counts(stamp: Mapping[str, Any]) -> str:
     return "; ".join([*counts, *(f"unreadable: {name}" for name in stamp.get("unreadable", ()))])
 
 
+def _left_out(stamp: Mapping[str, Any]) -> list[str]:
+    """What the gate exists to run and did not: its skipped parts, and the counts that say so."""
+    counts = stamp.get("numbers", {}).items()
+    return [
+        *(f"without {gate} (skipped)" for gate in stamp.get("skipped", ())),
+        *(f"{name}: {value:,}" for name, value in counts if value and name.endswith(LEFT_OUT)),
+    ]
+
+
 def _row(gate: str, stamp: Mapping[str, Any] | None) -> list[str]:
     if stamp is None:
         return [f"`make {gate}`", NOT_RUN, "", _target(gate, None), "", "", ""]
-    overrides, skipped = stamp.get("overrides"), stamp.get("skipped")
+    overrides = stamp.get("overrides")
     # Only a pass of the plain gate meets or misses the target of the gate.
     judged = stamp["duration_s"] if stamp["result"] == "pass" and not overrides else None
     return [
         f"`make {gate} {overrides}`" if overrides else f"`make {gate}`",
-        f"{stamp['result']}, without {', '.join(skipped)} (skipped)" if skipped else stamp["result"],
+        ", ".join([stamp["result"], *_left_out(stamp)]),
         _time(stamp["duration_s"]),
         _target(gate, judged),
         ", ".join(number(value) for value in stamp["load_average"]),

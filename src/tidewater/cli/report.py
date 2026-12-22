@@ -5,9 +5,10 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from tidewater.cli.common import Subparsers
+from tidewater.cli.common import Subparsers, add_summary_argument, write_summary
 from tidewater.core.outcome import EXIT_OK
 from tidewater.report.build import build_bundle
+from tidewater.report.documents import SINGLE_DOCUMENTS
 from tidewater.report.restore import restore
 from tidewater.report.tables import refresh_docs
 from tidewater.store.clock import SystemClock
@@ -25,6 +26,7 @@ def register(subparsers: Subparsers) -> None:
         metavar="RECORD",
         help="first put these saved records of a finding that is public now back into the evidence",
     )
+    add_summary_argument(parser)
     parser.set_defaults(handler=run)
 
 
@@ -40,6 +42,8 @@ def run(args: argparse.Namespace) -> int:
     print(f"wrote {result.summary_path} and {result.bundle_path}")
     for name in result.missing:
         print(f"not generated: {name}")
+    missing = len(result.missing)
+    write_summary(args.summary, {"documents": len(SINGLE_DOCUMENTS) - missing, "documents missing": missing})
     if not args.no_docs:
         for path in refresh_docs(args.output, doc_paths(Path.cwd())):
             print(f"refreshed {path}")

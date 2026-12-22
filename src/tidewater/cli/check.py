@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from tidewater.cli.common import Subparsers
+from tidewater.cli.common import Subparsers, add_summary_argument, write_summary
 from tidewater.core.errors import UsageError
 from tidewater.core.outcome import EXIT_INVARIANT_VIOLATION, EXIT_OK
 from tidewater.harness import documents
@@ -18,7 +18,7 @@ from tidewater.harness.run import load_factory, primary
 from tidewater.harness.scenarios import DEFAULT_SCALE, PUBLISHED_SIZING, Sizing
 from tidewater.report.build import timestamp
 from tidewater.report.disclosure import PENDING_REASON, REFERENCE_ENGINE
-from tidewater.report.documents import DISCLOSURES, dump_json, write_document
+from tidewater.report.documents import DISCLOSURES, write_document
 from tidewater.store.clock import SystemClock
 
 ALL_ENGINES = "all"
@@ -32,7 +32,7 @@ def register(subparsers: Subparsers) -> None:
     parser.add_argument("--seeds", type=int, default=0, help="seeded schedules to run after the scenarios (model tier)")
     parser.add_argument("--faults", action="store_true", help="inject faults in seeded schedules (model tier)")
     parser.add_argument("--out", type=Path, default=Path("out"), help="directory for reproductions and failures")
-    parser.add_argument("--summary", type=Path, metavar="FILE", help="write the counts of a model-tier run as JSON")
+    add_summary_argument(parser)
     parser.add_argument("--evidence", type=Path, default=Path("evidence"), help="evidence directory")
     parser.add_argument(
         "--disclosures",
@@ -97,9 +97,7 @@ def _model_tier(args: argparse.Namespace, scenarios: tuple[str, ...] | None) -> 
     result = run_check(None, scenarios, args.seeds, documents.Tier.MODEL, options=options)
     for line in model_lines(result):
         print(line)
-    if args.summary is not None:
-        args.summary.parent.mkdir(parents=True, exist_ok=True)
-        args.summary.write_text(dump_json(model_summary(result)), encoding="utf-8")
+    write_summary(args.summary, model_summary(result))
     if args.publish:
         for name, document in result.scenario_documents().items():
             print(f"wrote {write_document(args.evidence / 'scenarios' / f'{name}.json', document)}")
@@ -132,9 +130,14 @@ def model_summary(result: CheckResult) -> dict[str, int]:
     return {
         "runs": len(result.scenarios) + len(result.seeded),
         "scenarios": len(result.scenarios),
-        "seeded_schedules": len(result.seeded),
-        "violating_runs": len(result.failures),
+        "seeded schedules": len(result.seeded),
+        "runs with a violation": len(result.failures),
     }
+
+
+def engine_summary(result: EngineCheckResult) -> dict[str, int]:
+    not_run = sum(cell.status == documents.CellStatus.NOT_RUN for cell in result.cells)
+    return {"cells run": len(result.cells) - not_run, "cells not run": not_run}
 
 
 def model_lines(result: CheckResult) -> list[str]:
@@ -165,6 +168,7 @@ def _engine_tier(args: argparse.Namespace, names: tuple[str, ...], scenarios: tu
     result = run_engine_check(options)
     for line in engine_lines(result):
         print(line)
+    write_summary(args.summary, engine_summary(result))
     if args.publish:
         print(f"wrote {result.publish(args.evidence, args.disclosures, timestamp(SystemClock().now_ms()))}")
     else:

@@ -12,9 +12,12 @@ from tracked import tracked_texts
 
 BANNED_WORDS = ("blazing", "seamless", "revolutionary", "powerful", "robust", "cutting-edge")
 CREDIT = re.compile(r"co-authored-by|generated with|\bclaude\b|\banthropic\b|\bchatgpt\b|\bcopilot\b", re.IGNORECASE)
+BEFORE = r"(?<=\\[nrtbf])|(?<=\\u[0-9a-f]{4})|(?<=%[0-9a-f]{2})|(?<=(?<![\w-])-[a-z])|(?-i:(?<=-[A-Z]))"
+"""A path begins after an escape or a flag of one letter, although a letter or a digit is before it.
+Of the flags, one in lower case only where a word begins: `/x-a/home/y` is a path of its own."""
 HOME = re.compile(
-    r"(?<![\w.~}-])(?<!:/)/home\\?/[\w.-]*\w"  # not /srv/home/x, https://host/home/page or s3://home/x
-    r"|(?:/mnt/[a-z]|\b[a-z]:)[\\/]+Users[\\/]+[\w.-]*\w",
+    rf"(?:{BEFORE}|(?<![\w.~}}-]))(?<!:/)/home\\?/[\w.-]*\w"  # not /srv/home/x, https://host/home/page, s3://home/x
+    rf"|(?:/mnt/[a-z]|(?:{BEFORE}|\b)[a-z]:)[\\/]+Users[\\/]+[\w.-]*\w",
     re.IGNORECASE,
 )
 """A home directory, with or without a path below it, also as JSON escapes it."""

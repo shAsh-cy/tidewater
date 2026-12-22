@@ -17,10 +17,18 @@ the code changed after it.
   stamp.
 - The stamp says `interrupted` from the start of a run to its end, and the Makefile removes the
   old stamp before the wrapper starts. A run that fails or is killed leaves no older pass.
-- The result is `pass`, `fail`, `skipped` or `interrupted`. A gate is `skipped` when its command
-  succeeded and the output it keeps as `<gate>.txt` has a line that starts with `skipped:`. The
-  stamp of a gate made of gates lists its skipped parts, and the table shows them beside its
-  result. The exit status is always that of the command, so `make check` passes without the stack.
+- The result is `pass`, `fail`, `skipped` or `interrupted`. An exit status of 0 is not enough for
+  `pass`: a tool that found nothing to do ends with 0 as well. `WORK` in `tools/run_gate.py` names
+  for each gate the counts that show it ran something of what it exists to run. When one of them
+  is zero or missing the result is `skipped`. A gate made of gates needs one part that passed.
+  The wrapper runs no gate without a statement there. "What each gate must have run" below is the
+  same list with the reasons.
+- What a passed gate left out is named beside its result in the table: its skipped parts, and
+  every count whose name ends with "skipped", "not run" or "missing". The Spark row of the
+  benchmarks is one, by design.
+- The exit status is always that of the command, so `make check` passes without the stack.
+- `make -i` ends with 0 whatever failed. The flag is recorded with the overrides, and such a run
+  keeps the result `interrupted`, so the table does not report it.
 - The outermost gate makes a directory `out/runs/<id>/` and passes it on as `RUN_DIR`. The tools
   write their counts there, so two runs side by side do not read each other's. Each run holds a
   lock in its directory, which its command inherits. The next run removes all but the newest
@@ -34,8 +42,8 @@ the code changed after it.
 - `clean` is false when the tree had any uncommitted change at the start, or when the code,
   `tests/`, `tools/`, `bench/`, `web/`, the Makefile, `pyproject.toml` or `uv.lock` changed during
   the run, by an edit or by a commit.
-- Counts are read from the files the tools write (junit, coverage, vitest, jscpd, Playwright, and
-  `tidewater check --summary`). A file counts for every gate during whose run it was written, so
+- Counts are read from the files the tools write: junit, coverage, vitest, jscpd, Playwright, and
+  for the commands of this repository a flat JSON file that `--summary` names. A file counts for every gate during whose run it was written, so
   a gate made of gates needs no list of its own. A file that cannot be read is named in the stamp.
 - `make status` fills the gate table of `docs/STATUS.md`. It reports a gate only when its run
   finished on a clean tree with the code of the current commit; any other gate is "not run on
@@ -44,7 +52,45 @@ the code changed after it.
   file in a clone that has no `out/`. It ends with the reported stamps in a comment, and the same
   test makes the table from them again, so an edit of the table by hand fails.
 
+## What each gate must have run
+
+How each gate could end with 0 without its work, and the count that shows the work.
+
+| Gate | How it could end with 0 without its work | What it must show |
+|---|---|---|
+| `lint` | It cannot: the wrapper stops at a commit without `src`, `web/src` and `harness`, so its tools have files | nothing |
+| `typecheck` | It cannot, for the same reason; mypy and `tsc` fail when they find no file | nothing |
+| `test-py` | every selected test skipped (pytest fails when it selects none) | tests passed |
+| `test-web` | every test skipped or to do | tests passed |
+| `dup` | jscpd matches no file | files compared |
+| `check-fast`, `check`, `full` | every part skipped | one part passed |
+| `date-shift` | every test skipped | tests passed |
+| `harness-smoke` | no scenario and no seed ran | runs |
+| `mutants-quick`, `mutants-full` | no search ran, or every mutant is not applicable | searches of mutants |
+| `engine-smoke` | the stack is not installed | rows the smoke read |
+| `engine-required` | It cannot: a skip fails it | rows the smoke read |
+| `e2e` | every browser test skipped (Playwright fails when it matches none) | tests passed |
+| `evidence-budget` | `evidence/` is empty or missing | files measured |
+| `test-slow` | every test skipped | tests passed |
+| `test-engine` | the stack is not installed: every test skipped | tests passed |
+| `engines` | the stack is not installed: every cell of the engine tier `not_run` | runs of the model tier, and cells of the engine tier that ran |
+| `soak` | the progress files of an earlier soak already reach a bound | steps that are new in this run |
+| `bench` | no suite gave a result, or every row of the engine comparison is `not_run` | results, and engine rows that ran |
+| `report` | no evidence document exists | documents read |
+| `screenshots` | every test skipped; a test that passes has written its file | tests passed |
+| `linkcheck` | the documents hold no link | links checked |
+
+`linkcheck` had been in that state: the documents name each other between backticks and hold no
+markdown link to a file. It now checks those names too.
+
+`tests/tools/test_gates.py::test_a_gate_that_ran_nothing_of_what_it_exists_to_run_is_not_a_pass`
+runs over the gates of the Makefile, and a gate without a statement fails it.
+
 ## Rejected alternatives
+
+- Failing a gate that ran nothing: `make check` has to work on a machine without the stack.
+- Reading "skipped" from the printed output of each tool. That was the first version. It covered
+  one gate and missed `test-engine`.
 
 - Comparing commit ids: every commit to the docs would make each gate stale, the one that
   publishes the table included.

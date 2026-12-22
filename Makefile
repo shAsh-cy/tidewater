@@ -21,7 +21,9 @@ SUBMAKE := $(MAKE)
 RUN_DIR ?= $(CURDIR)/out
 # What changes the plain gate: the variables of the command line, and these from the environment.
 SETTINGS := SEEDS MACHINE SOAK_SECONDS SOAK_STEPS
-OVERRIDES = $(strip $(MAKEOVERRIDES) \
+# `make -i` comes first: with it make ends with 0 whatever failed.
+IGNORES_ERRORS = $(findstring i,$(filter-out --%,$(firstword -$(MAKEFLAGS))))
+OVERRIDES = $(strip $(if $(IGNORES_ERRORS),-i) $(MAKEOVERRIDES) \
               $(foreach name,$(SETTINGS),$(if $(filter environment,$(origin $(name))),$(name)=$($(name)))))
 
 .PHONY: setup hooks types fmt status demo clean $(GATES) $(GATES:%=%.run)
@@ -86,7 +88,7 @@ check-fast.run: lint typecheck test-py test-web dup
 	@echo "check-fast: ok"
 
 harness-smoke.run:
-	$(UV) run tidewater check --engine tidewater --tier model --seeds $(SEEDS) --faults --summary "$(RUN_DIR)/harness-smoke.json"
+	$(UV) run tidewater check --engine tidewater --tier model --seeds $(SEEDS) --faults --summary "$(RUN_DIR)/counts/harness-smoke.json"
 
 # The tests the fast gate leaves out. test-engine needs the local stack (see engine-required).
 test-engine.run:
@@ -97,29 +99,31 @@ test-slow.run:
 
 # engine-smoke exits 0 with a "skipped:" line when the stack binaries are missing. In `full`
 # that is a failed precondition, not a pass: the engine tier would publish not_run cells.
-# Elsewhere the wrapper stamps a gate whose <gate>.txt has such a line as skipped.
+# Elsewhere the gate has no counts, so the wrapper stamps it as skipped.
 engine-required.run:
-	$(UV) run python tools/engine_smoke.py | tee "$(RUN_DIR)/engine-required.txt"
+	$(UV) run python tools/engine_smoke.py --summary "$(RUN_DIR)/counts/engine-required.json" \
+	  | tee "$(RUN_DIR)/engine-required.txt"
 	@if grep -q '^skipped:' "$(RUN_DIR)/engine-required.txt"; then \
 	  echo "full: failed precondition: the engine smoke was skipped, so the engine tier cannot run"; exit 1; fi
 
 soak.run:
-	$(UV) run tidewater soak --max-seconds $(SOAK_SECONDS) --max-steps $(SOAK_STEPS) --publish
+	$(UV) run tidewater soak --max-seconds $(SOAK_SECONDS) --max-steps $(SOAK_STEPS) --publish \
+	  --summary "$(RUN_DIR)/counts/soak.json"
 
 mutants-quick.run:
-	$(UV) run tidewater mutants --quick
+	$(UV) run tidewater mutants --quick --summary "$(RUN_DIR)/counts/mutants-quick.json"
 
 engine-smoke.run:
-	$(UV) run python tools/engine_smoke.py | tee "$(RUN_DIR)/engine-smoke.txt"
+	$(UV) run python tools/engine_smoke.py --summary "$(RUN_DIR)/counts/engine-smoke.json"
 
 e2e.run:
 	cd web && $(NPM) run build
 	cd web && LD_LIBRARY_PATH="$(PW_SYSLIBS):$${LD_LIBRARY_PATH:-}" \
-	  PLAYWRIGHT_JSON_OUTPUT_FILE="$(RUN_DIR)/playwright.json" \
+	  PLAYWRIGHT_JSON_OUTPUT_FILE="$(RUN_DIR)/playwright/e2e.json" \
 	  $(NPM) run e2e -- --reporter=list,json --grep-invert @screenshots
 
 evidence-budget.run:
-	$(UV) run python tools/evidence_budget.py
+	$(UV) run python tools/evidence_budget.py --summary "$(RUN_DIR)/counts/evidence-budget.json"
 
 date-shift.run:
 	$(UV) run pytest -m date_shift --no-cov --junitxml="$(RUN_DIR)/junit/date-shift.xml"
@@ -128,24 +132,28 @@ check.run: check-fast date-shift harness-smoke mutants-quick engine-smoke e2e ev
 	@echo "check: ok"
 
 mutants-full.run:
-	$(UV) run tidewater mutants --searches 20
+	$(UV) run tidewater mutants --searches 20 --summary "$(RUN_DIR)/counts/mutants-full.json"
 
 engines.run:
-	$(UV) run tidewater check --engine tidewater --tier model --published-size --machine $(MACHINE) --publish
-	$(UV) run tidewater check --engine all --tier engine --published-size --publish --gate-reference-only
+	$(UV) run tidewater check --engine tidewater --tier model --published-size --machine $(MACHINE) --publish \
+	  --summary "$(RUN_DIR)/counts/engines-model.json"
+	$(UV) run tidewater check --engine all --tier engine --published-size --publish --gate-reference-only \
+	  --summary "$(RUN_DIR)/counts/engines.json"
 
 bench.run:
-	$(UV) run tidewater bench all --runs 5
+	$(UV) run tidewater bench all --runs 5 --summary "$(RUN_DIR)/counts/bench.json"
 
 screenshots.run:
 	cd web && $(NPM) run build
-	cd web && LD_LIBRARY_PATH="$(PW_SYSLIBS):$${LD_LIBRARY_PATH:-}" $(NPM) run e2e -- --grep @screenshots
+	cd web && LD_LIBRARY_PATH="$(PW_SYSLIBS):$${LD_LIBRARY_PATH:-}" \
+	  PLAYWRIGHT_JSON_OUTPUT_FILE="$(RUN_DIR)/playwright/screenshots.json" \
+	  $(NPM) run e2e -- --reporter=list,json --grep @screenshots
 
 report.run:
-	$(UV) run tidewater report -o evidence/
+	$(UV) run tidewater report -o evidence/ --summary "$(RUN_DIR)/counts/report.json"
 
 linkcheck.run:
-	$(UV) run python tools/linkcheck.py
+	$(UV) run python tools/linkcheck.py --summary "$(RUN_DIR)/counts/linkcheck.json"
 
 full.run: engine-required check test-slow test-engine mutants-full engines soak bench report screenshots linkcheck
 	@echo "full: ok"

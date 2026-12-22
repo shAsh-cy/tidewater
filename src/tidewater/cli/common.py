@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any, Protocol
 
 from tidewater.cli.wiring import DEFAULT_CATALOG
@@ -21,6 +22,17 @@ def add_catalog_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--catalog", default=DEFAULT_CATALOG, metavar="NAME", help="PyIceberg catalog name (default: default)"
     )
+
+
+def add_summary_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--summary", type=Path, metavar="FILE", help="write the counts of what ran as JSON")
+
+
+def write_summary(path: Path | None, counts: Mapping[str, int]) -> None:
+    """The counts of this run for the stamp of its gate (docs/adr/0124), when a file was asked for."""
+    if path is not None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(counts) + "\n", encoding="utf-8")
 
 
 def parse_ops(text: str) -> tuple[OpKind, ...]:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import re
 import shutil
 import signal
 import subprocess
@@ -54,7 +55,8 @@ IN_THE_RUN = "import os, pathlib; run = pathlib.Path(os.environ['RUN_DIR']); "
 
 def test_a_passing_gate_is_stamped_with_what_ran_and_its_counts(repository: Path) -> None:
     old = (
-        "old = run / 'harness-smoke.json'; old.write_text('{\"runs\": 1, \"violating_runs\": 0}'); "
+        "(run / 'counts').mkdir(); old = run / 'counts' / 'harness-smoke.json'; "
+        'old.write_text(\'{"runs": 1, "runs with a violation": 0}\'); '
         "os.utime(old, (1, 1)); "
     )
     write = f"(run / 'junit').mkdir(); (run / 'junit' / 'test-py.xml').write_text('{JUNIT}')"
@@ -133,8 +135,8 @@ def test_a_gate_needs_a_command(capsys: pytest.CaptureFixture[str]) -> None:
         ("coverage-py.json", {"totals": {"percent_covered": 94.9512}}, {"Python coverage %": 94.95}),
         (
             "vitest.json",
-            {"numPassedTests": 6, "numFailedTests": 1},
-            {"web tests passed": 6, "web tests failed": 1},
+            {"numPassedTests": 6, "numFailedTests": 1, "numPendingTests": 2, "numTodoTests": 1},
+            {"web tests passed": 6, "web tests failed": 1, "web tests skipped": 3},
         ),
         (
             "web-coverage/coverage-summary.json",
@@ -143,18 +145,18 @@ def test_a_gate_needs_a_command(capsys: pytest.CaptureFixture[str]) -> None:
         ),
         (
             "jscpd/jscpd-report.json",
-            {"statistics": {"total": {"percentage": 0.2006}}},
-            {"duplicated lines %": 0.2},
+            {"statistics": {"total": {"percentage": 0.2006, "sources": 304}}},
+            {"files compared": 304, "duplicated lines %": 0.2},
         ),
         (
-            "harness-smoke.json",
-            {"runs": 32, "violating_runs": 0},
-            {"harness runs": 32, "harness runs with a violation": 0},
+            "counts/harness-smoke.json",
+            {"runs": 32, "runs with a violation": 0},
+            {"harness-smoke runs": 32, "harness-smoke runs with a violation": 0},
         ),
         (
-            "playwright.json",
+            "playwright/e2e.json",
             {"stats": {"expected": 9, "unexpected": 0, "flaky": 1, "skipped": 0}},
-            {"browser tests passed": 9, "browser tests failed": 0, "browser tests flaky": 1},
+            {"e2e passed": 9, "e2e failed": 0, "e2e flaky": 1, "e2e skipped": 0},
         ),
     ],
 )
@@ -170,9 +172,9 @@ def test_counts_come_from_what_each_tool_writes(
 
 @pytest.mark.parametrize("status", [0, 7])
 def test_a_damaged_count_file_does_not_change_the_status_of_the_gate(repository: Path, status: int) -> None:
-    damage = "import os; os.makedirs('out', exist_ok=True); open('out/vitest.json', 'w').write('{\"numPassed')"
+    damage = f"{IN_THE_RUN}(run / 'vitest.json').write_text('{{\"numPassed')"
     assert GATE.main(["test-web", *python(f"{damage}; raise SystemExit({status})")]) == status
-    assert "web tests passed" not in stamp_of("test-web")["numbers"]
+    assert (stamp_of("test-web")["numbers"], stamp_of("test-web")["unreadable"]) == ({}, ["vitest.json"])
 
 
 @pytest.mark.parametrize("damage", ['{"numPassed', "{}", "[]", '"text"'])
@@ -264,6 +266,37 @@ def test_a_run_during_which_its_other_inputs_changed_is_not_clean(repository: Pa
     assert stamp_of("lint")["trees"] == GATE.code_trees()
 
 
+MAKEFILE = (REPOSITORY / "Makefile").read_text(encoding="utf-8")
+GATES = re.sub(r"\\\n", " ", re.findall(r"^GATES := ((?:.*\\\n)*.*)", MAKEFILE, re.MULTILINE)[0]).split()
+
+
+@pytest.mark.parametrize("gate", GATES)
+def test_a_gate_that_ran_nothing_of_what_it_exists_to_run_is_not_a_pass(gate: str, repository: Path) -> None:
+    """A new gate needs a statement in WORK of the counts, or parts, without which it proves nothing."""
+    work = GATE.WORK[gate]
+    if work == GATE.PARTS:
+        assert GATE.result_of(gate, {}, {}) == "skipped"
+        assert GATE.result_of(gate, {}, {"a": "skipped", "b": "interrupted"}) == "skipped"
+        assert GATE.result_of(gate, {}, {"a": "skipped", "b": "pass"}) == "pass"
+        return
+    full = dict.fromkeys(work, 1)
+    assert GATE.result_of(gate, full, {}) == "pass"
+    recipe = MAKEFILE.partition(f"\n{gate}.run:")[2].partition("\n\n")[0]
+    for name in work:
+        assert GATE.result_of(gate, {**full, name: 0}, {}) == "skipped"
+        # The recipe has the tool write the file that the count is read from.
+        files = {"web tests passed": "vitest.json", "files compared": "jscpd"}
+        assert files.get(name, f"/{name.split()[0]}.") in recipe
+    assert GATE.main([gate, *python("")]) == 0
+    assert stamp_of(gate)["result"] == ("skipped" if work else "pass")
+
+
+def test_the_statements_are_of_the_gates_of_the_makefile(capsys: pytest.CaptureFixture[str]) -> None:
+    assert list(GATE.WORK) == GATES
+    assert GATE.main(["new-gate", *python("")]) == 2
+    assert "what the gate new-gate must have run" in capsys.readouterr().err
+
+
 def stamp(**changes: Any) -> dict[str, Any]:
     return {
         "result": "pass",
@@ -340,6 +373,13 @@ def test_a_table_edited_by_hand_is_not_what_its_stamps_give() -> None:
             assert STATUS.edited(text.replace(old, new)), (old, new)
     for old, new in (("| pass |", "| passed |"), ("1,692", "1,693"), ('"pass"', '"passed"'), ("<!-- stamps", "<!-- ")):
         assert STATUS.edited(text.replace(old, new)), (old, new)
+
+
+def test_what_a_passed_gate_left_out_is_named_beside_its_result() -> None:
+    counts = {"bench results": 9, "bench engine rows not run": 1, "e2e skipped": 0, "web tests failed": 0}
+    text = STATUS.render(["bench"], {"bench": stamp(numbers=counts)}, TREES)
+    assert "| `make bench` | pass, bench engine rows not run: 1 |" in text
+    assert STATUS.stale_gates(text, {**TREES, "src": "e" * 40}) == ["bench"]
 
 
 def test_a_result_written_by_hand_or_cut_from_its_code_line_is_stale() -> None:
@@ -453,9 +493,41 @@ def test_a_check_says_which_part_was_skipped_and_still_passes(
     ended = make("check", path_with_npx(repository))
     assert ended.returncode == 0, ended.stderr
     assert stamp_of("engine-smoke")["result"] == "skipped"
-    assert (stamp_of("check")["result"], stamp_of("check")["skipped"]) == ("pass", ["engine-smoke"])
+    assert stamp_of("check")["result"] == "pass"
+    assert "engine-smoke" in stamp_of("check")["skipped"]
+    assert not {"lint", "typecheck", "check-fast"} & set(stamp_of("check")["skipped"])
     assert make("engine-required").returncode != 0
     assert stamp_of("engine-required")["result"] == "fail"
+
+
+def test_a_skipped_engine_smoke_fails_the_full_gate_before_any_other_part(
+    repository: Path, make: Callable[..., subprocess.CompletedProcess[str]]
+) -> None:
+    skip = 'case "$*" in *engine_smoke*) echo "skipped: a binary is not installed";; esac\n'
+    (repository / "commands.sh").write_text(skip, encoding="utf-8")
+    assert make("full", path_with_npx(repository)).returncode != 0
+    results = {path.stem: stamp_of(path.stem)["result"] for path in GATE.STAMPS.iterdir()}
+    assert results == {"full": "fail", "engine-required": "fail"}
+
+
+def test_engine_tests_that_were_all_skipped_are_not_stamped_as_a_pass(
+    repository: Path, make: Callable[..., subprocess.CompletedProcess[str]]
+) -> None:
+    """What pytest does without the stack: it exits 0 and reports every test as skipped."""
+    report = '<testsuites><testsuite tests="16" failures="0" errors="0" skipped="16"/></testsuites>'
+    write = f'mkdir -p "$RUN_DIR/junit"\necho \'{report}\' > "$RUN_DIR/junit/test-engine.xml"\n'
+    (repository / "commands.sh").write_text(write, encoding="utf-8")
+    make("test-engine")
+    assert stamp_of("test-engine")["numbers"]["test-engine skipped"] == 16
+    assert stamp_of("test-engine")["result"] != "pass"
+
+
+def test_a_run_that_ignores_errors_is_not_stamped_as_a_plain_pass(
+    repository: Path, make: Callable[..., subprocess.CompletedProcess[str]]
+) -> None:
+    (repository / "commands.sh").write_text("exit 3\n", encoding="utf-8")
+    make("-i", "typecheck")
+    assert stamp_of("typecheck")["result"] != "pass"
 
 
 def test_a_damaged_stamp_is_a_gate_that_has_not_run(repository: Path) -> None:

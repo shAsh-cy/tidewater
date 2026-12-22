@@ -13,8 +13,9 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from bench.engines import run as run_engines
-from bench.runner import MODEL_SUITES, run_suites
+from bench.runner import MODEL_SUITES, SuiteRun, run_suites
 from bench.suite import Options, Suite
+from tidewater.cli.common import add_summary_argument, write_summary
 from tidewater.core.errors import TidewaterError
 from tidewater.report.budget import measure_budget
 from tidewater.report.build import build_bundle
@@ -33,7 +34,19 @@ def parser() -> argparse.ArgumentParser:
     found.add_argument("--evidence", type=Path, default=Path("evidence"), help="evidence directory")
     found.add_argument("--work-dir", type=Path, default=None, help="where tables are written (default: a temp dir)")
     found.add_argument("--no-docs", action="store_true", help="do not refresh the generated regions of the docs")
+    add_summary_argument(found)
     return found
+
+
+def counts(done: Sequence[SuiteRun]) -> dict[str, int]:
+    """What the suites measured. The comparison names an engine that is not installed as not run."""
+    rows = [row for run in done for row in run.output.engines or ()]
+    not_run = sum(row["status"] == "not_run" for row in rows)
+    return {
+        "results": sum(len(run.output.results) for run in done),
+        "engine rows run": len(rows) - not_run,
+        "engine rows not run": not_run,
+    }
 
 
 def publish(evidence_dir: Path, *, docs: bool) -> None:
@@ -62,6 +75,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 done = run_suites(names, ALL_SUITES, options, args.evidence, SystemClock())
             for run in done:
                 print(f"{run.name}: {run.seconds:.1f} s")
+            write_summary(args.summary, counts(done))
             print(f"total: {sum(run.seconds for run in done):.1f} s")
         publish(args.evidence, docs=not args.no_docs)
     except TidewaterError as err:

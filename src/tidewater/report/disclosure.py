@@ -96,7 +96,8 @@ def _matrix(matrix: Mapping[str, Any], public: Collection[Finding]) -> tuple[dic
             cells.append({**cell, "disclosure": PUBLIC, **({"finding_status": FINDING_REPORTED} if reported else {})})
             continue
         cells.append(bare)
-        withheld.append(Withheld(engine, scenario, "cell", {"engine_version": version, "cells": [cell]}))
+        record = {"generated_at": matrix.get("generated_at"), "engine_version": version, "cells": [cell]}
+        withheld.append(Withheld(engine, scenario, "cell", record))
     return {**matrix, "cells": cells}, tuple(withheld)
 
 

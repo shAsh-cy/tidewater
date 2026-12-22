@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tidewater.cli.common import Subparsers
+from tidewater.cli.common import Subparsers, add_summary_argument
 from tidewater.core.errors import EnvironmentProblemError
 
 
@@ -17,12 +17,15 @@ def register(subparsers: Subparsers) -> None:
     parser.add_argument("--runs", type=int, default=5, help="runs per benchmark (default 5)")
     parser.add_argument("--quick", action="store_true", help="one run on small tables; not for publishing")
     parser.add_argument("--evidence", type=Path, default=Path("evidence"), help="evidence directory")
+    add_summary_argument(parser)
     parser.set_defaults(handler=run)
 
 
 def bench_command(args: argparse.Namespace) -> list[str]:
     command = [sys.executable, "-m", "bench", str(args.suite), "--runs", str(args.runs)]
     command += ["--evidence", str(args.evidence)]
+    if args.summary is not None:
+        command += ["--summary", str(args.summary)]
     return [*command, "--quick"] if args.quick else command
 
 

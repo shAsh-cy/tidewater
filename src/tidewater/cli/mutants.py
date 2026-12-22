@@ -5,9 +5,9 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from tidewater.cli.common import Subparsers
+from tidewater.cli.common import Subparsers, add_summary_argument, write_summary
 from tidewater.core.errors import UsageError
-from tidewater.harness.mutants import QUICK_SEEDS, MutantOptions, MutantsResult, run_mutants
+from tidewater.harness.mutants import QUICK_SEEDS, STATUS_RAN, MutantOptions, MutantsResult, run_mutants
 from tidewater.report.build import timestamp
 from tidewater.store.clock import SystemClock
 
@@ -26,6 +26,7 @@ def register(subparsers: Subparsers) -> None:
         action="store_true",
         help="the quick set: reliably detected mutants on seeds measured to detect them; never published",
     )
+    add_summary_argument(parser)
     parser.set_defaults(handler=run)
 
 
@@ -53,9 +54,19 @@ def run(args: argparse.Namespace) -> int:
     result = run_mutants(options_from(args))
     print(result.markdown(), end="")
     print(summary_line(result))
+    write_summary(args.summary, counts(result))
     if not args.no_publish and not args.quick:
         print(f"wrote {result.publish(args.evidence, timestamp(SystemClock().now_ms()))}")
     return result.exit_code
+
+
+def counts(result: MutantsResult) -> dict[str, int]:
+    ran = sum(outcome.status == STATUS_RAN for outcome in result.mutants)
+    return {
+        "searches": sum(len(outcome.records) for outcome in result.mutants),
+        "mutants run": ran,
+        "mutants not run": len(result.mutants) - ran,
+    }
 
 
 def summary_line(result: MutantsResult) -> str:

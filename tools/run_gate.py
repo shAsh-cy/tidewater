@@ -6,6 +6,9 @@ overridden, the result and the counts the tools of the gate wrote (docs/adr/0124
 ``interrupted`` from the start of the run to its end, so a run that is killed leaves no result,
 neither its own nor an older one.
 
+A command that ends with 0 is not enough for ``pass``: the counts have to show that the gate
+ran something of what it exists to run (``WORK``). Without that the result is ``skipped``.
+
 The tools write under a directory of the run, ``out/runs/<id>/``. The outermost gate makes it
 and the gates it is made of get it in the environment, so runs side by side share nothing but
 the stamps, and a stamp belongs to the run that started last.
@@ -34,10 +37,43 @@ RUN_DIR = "RUN_DIR"
 """The environment variable, and the variable of the Makefile, with the directory of the run."""
 OVERRIDES = "GATE_OVERRIDES"
 """The environment variable in which the Makefile names the variables that are not its own."""
+IGNORES_ERRORS = "-i"
+"""First of the overrides of ``make -i``. Its status says nothing, so such a run has no result."""
 CODE = ("src", "web/src", "harness")
 """Two runs whose git trees of these directories are the same ran the same code."""
 INPUTS = ("src", "web", "harness", "tests", "tools", "bench", "Makefile", "pyproject.toml", "uv.lock")
 """What decides the result of a gate. A run during which it changed is not a run of one commit."""
+
+PARTS = "parts"
+WORK: Mapping[str, tuple[str, ...] | str] = {
+    "lint": (),
+    "typecheck": (),
+    "test-py": ("test-py passed",),
+    "test-web": ("web tests passed",),
+    "dup": ("files compared",),
+    "check-fast": PARTS,
+    "date-shift": ("date-shift passed",),
+    "harness-smoke": ("harness-smoke runs",),
+    "mutants-quick": ("mutants-quick searches",),
+    "engine-smoke": ("engine-smoke rows",),
+    "e2e": ("e2e passed",),
+    "evidence-budget": ("evidence-budget files",),
+    "check": PARTS,
+    "engine-required": ("engine-required rows",),
+    "test-slow": ("test-slow passed",),
+    "test-engine": ("test-engine passed",),
+    "mutants-full": ("mutants-full searches",),
+    "engines": ("engines-model runs", "engines cells run"),
+    "soak": ("soak new steps",),
+    "bench": ("bench results", "bench engine rows run"),
+    "report": ("report documents",),
+    "screenshots": ("screenshots passed",),
+    "linkcheck": ("linkcheck links",),
+    "full": PARTS,
+}
+"""What a gate must have run to be a pass: each count named is above zero, or for a gate made of
+gates one part passed. An empty statement is for a gate that cannot end with 0 without its work;
+docs/adr/0124 has the reason for each gate."""
 
 Numbers = dict[str, float]
 
@@ -66,6 +102,18 @@ def _junit(path: Path) -> Numbers:
     }
 
 
+def _playwright(path: Path) -> Numbers:
+    stats = json.loads(path.read_text(encoding="utf-8"))["stats"]
+    counts = {"passed": "expected", "failed": "unexpected", "flaky": "flaky", "skipped": "skipped"}
+    return {f"{path.stem} {name}": stats[key] for name, key in counts.items()}
+
+
+def _summary(path: Path) -> Numbers:
+    """The counts of a command of this repository, which takes ``--summary <gate>.json``."""
+    counts = json.loads(path.read_text(encoding="utf-8"))
+    return {f"{path.stem} {name}": int(value) for name, value in counts.items()}
+
+
 def _json(read: Callable[[Any], Numbers]) -> Callable[[Path], Numbers]:
     return lambda path: read(json.loads(path.read_text(encoding="utf-8")))
 
@@ -74,24 +122,23 @@ SOURCES: Mapping[str, Callable[[Path], Numbers]] = {
     "junit/*.xml": _junit,
     "coverage-py.json": _json(lambda report: {"Python coverage %": round(report["totals"]["percent_covered"], 2)}),
     "vitest.json": _json(
-        lambda report: {"web tests passed": report["numPassedTests"], "web tests failed": report["numFailedTests"]}
+        lambda report: {
+            "web tests passed": report["numPassedTests"],
+            "web tests failed": report["numFailedTests"],
+            "web tests skipped": report["numPendingTests"] + report["numTodoTests"],
+        }
     ),
     "web-coverage/coverage-summary.json": _json(
         lambda report: {f"web {name} %": report["total"][name]["pct"] for name in ("statements", "branches", "lines")}
     ),
     "jscpd/jscpd-report.json": _json(
-        lambda report: {"duplicated lines %": round(report["statistics"]["total"]["percentage"], 2)}
-    ),
-    "harness-smoke.json": _json(
-        lambda summary: {"harness runs": summary["runs"], "harness runs with a violation": summary["violating_runs"]}
-    ),
-    "playwright.json": _json(
         lambda report: {
-            "browser tests passed": report["stats"]["expected"],
-            "browser tests failed": report["stats"]["unexpected"],
-            "browser tests flaky": report["stats"]["flaky"],
+            "files compared": report["statistics"]["total"]["sources"],
+            "duplicated lines %": round(report["statistics"]["total"]["percentage"], 2),
         }
     ),
+    "playwright/*.json": _playwright,
+    "counts/*.json": _summary,
 }
 """The files the tools of the gates write into the directory of the run, and the counts in each."""
 
@@ -113,13 +160,17 @@ def numbers_since(directory: Path, started_ns: int) -> tuple[Numbers, list[str]]
     return found, unreadable
 
 
-def skipped_since(directory: Path, started_ns: int) -> list[str]:
-    """The gates that said ``skipped:`` in the output they keep as ``<gate>.txt``."""
-    return [
-        path.stem
-        for path in _since(directory, "*.txt", started_ns)
-        if any(line.startswith("skipped:") for line in path.read_text(encoding="utf-8", errors="replace").splitlines())
-    ]
+def _parts_since(directory: Path, started_ns: int) -> dict[str, str]:
+    """The result of each gate that ran inside this one."""
+    kept = (json.loads(path.read_text(encoding="utf-8")) for path in _since(directory, "stamps/*.json", started_ns))
+    return {part["gate"]: part["result"] for part in kept}
+
+
+def result_of(gate: str, numbers: Numbers, parts: Mapping[str, str]) -> str:
+    """The result of a gate whose command succeeded: ``skipped`` unless the counts show its work."""
+    work = WORK[gate]
+    ran = "pass" in parts.values() if isinstance(work, str) else all(numbers.get(name, 0) > 0 for name in work)
+    return "pass" if ran else "skipped"
 
 
 @contextmanager
@@ -172,6 +223,13 @@ def _write(path: Path, stamp: Mapping[str, Any], directory: Path) -> None:
     draft.replace(path)
 
 
+def _keep_for_the_gate_around(stamp: Mapping[str, Any], directory: Path) -> None:
+    """The result again in the directory of the run: the stamp may belong to a later run by now."""
+    kept = directory / "stamps" / f"{stamp['gate']}.json"
+    kept.parent.mkdir(exist_ok=True)
+    kept.write_text(json.dumps(stamp), encoding="utf-8")
+
+
 def _owns(path: Path, run_id: str) -> bool:
     try:
         return bool(json.loads(path.read_text(encoding="utf-8"))["run"] == run_id)
@@ -183,10 +241,15 @@ def _finish(path: Path, stamp: dict[str, Any], status: int, directory: Path, sta
     """Write the result, unless a later run of the same gate has taken the stamp."""
     # A gate may write evidence/ and docs/, so only what decides the result is compared again.
     stamp["clean"] = stamp["clean"] and _unchanged_since(stamp["commit"])
-    skipped = skipped_since(directory, started_ns)
-    stamp["result"] = "fail" if status else "skipped" if stamp["gate"] in skipped else "pass"
-    stamp["skipped"] = [gate for gate in skipped if gate != stamp["gate"]]
+    # Under make -j a gate next to this one can end during this run. It is no part of it.
+    parts = _parts_since(directory, started_ns) if WORK[stamp["gate"]] == PARTS else {}
+    stamp["skipped"] = [gate for gate, result in parts.items() if result == "skipped"]
     stamp["numbers"], stamp["unreadable"] = numbers_since(directory, started_ns)
+    if status:
+        stamp["result"] = "fail"
+    elif not stamp["overrides"].startswith(IGNORES_ERRORS):
+        stamp["result"] = result_of(stamp["gate"], stamp["numbers"], parts)
+    _keep_for_the_gate_around(stamp, directory)
     with _exclusive():
         if _owns(path, stamp["run"]):
             _write(path, stamp, directory)
@@ -219,7 +282,7 @@ def run(gate: str, command: list[str]) -> int:
     stamp["duration_s"] = round(time.monotonic() - clock, 1)
     try:
         _finish(path, stamp, status, directory, started_ns)
-    except (OSError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"run_gate: {gate} has no result, its stamp could not be written: {error}", file=sys.stderr)
     return status if status >= 0 else 128 - status
 
@@ -227,6 +290,9 @@ def run(gate: str, command: list[str]) -> int:
 def main(argv: list[str]) -> int:
     if len(argv) < 3 or argv[1] != "--":
         print("usage: run_gate.py <gate> -- <command>", file=sys.stderr)
+        return 2
+    if argv[0] not in WORK:
+        print(f"run_gate: say in WORK what the gate {argv[0]} must have run", file=sys.stderr)
         return 2
     return run(argv[0], argv[2:])
 

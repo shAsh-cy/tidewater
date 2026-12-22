@@ -3,6 +3,9 @@ import json
 from pathlib import Path
 
 import pytest
+from bench.__main__ import counts as bench_counts
+from bench.runner import SuiteRun
+from bench.suite import SuiteOutput
 
 from tidewater.cli import bench, report, stack
 from tidewater.cli.main import main
@@ -11,16 +14,17 @@ from tidewater.stack.stack import Stack, StackStatus
 
 
 def test_bench_command_line() -> None:
-    args = argparse.Namespace(suite="plan", runs=1, quick=True, evidence=Path("ev"))
+    args = argparse.Namespace(suite="plan", runs=1, quick=True, evidence=Path("ev"), summary=None)
     assert bench.bench_command(args)[1:] == ["-m", "bench", "plan", "--runs", "1", "--evidence", "ev", "--quick"]
     args.quick = False
-    assert "--quick" not in bench.bench_command(args)
+    args.summary = Path("counts.json")
+    assert bench.bench_command(args)[-2:] == ["--summary", "counts.json"]
 
 
 def test_bench_needs_a_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     with pytest.raises(EnvironmentProblemError, match="bench/ not found"):
-        bench.run(argparse.Namespace(suite="plan", runs=1, quick=True, evidence=Path("ev")))
+        bench.run(argparse.Namespace(suite="plan", runs=1, quick=True, evidence=Path("ev"), summary=None))
     assert main(["bench", "plan"]) == 6
 
 
@@ -42,7 +46,18 @@ def test_report_builds_a_summary_with_nulls_for_missing_evidence(
     summary = json.loads((tmp_path / "evidence" / "summary.json").read_text(encoding="utf-8"))
     assert all(metric["value"] is None for metric in summary["metrics"])
     assert "not generated" in capsys.readouterr().out
-    assert main(["report", "-o", str(tmp_path / "evidence"), "--no-docs"]) == 0
+    counts = tmp_path / "counts.json"
+    assert main(["report", "-o", str(tmp_path / "evidence"), "--no-docs", "--summary", str(counts)]) == 0
+    assert json.loads(counts.read_text(encoding="utf-8")) == {"documents": 0, "documents missing": 5}
+
+
+def test_bench_counts_an_engine_that_is_not_installed_as_not_run(tmp_path: Path) -> None:
+    rows = [{"engine": "a", "status": "ran"}, {"engine": "b", "status": "failed"}, {"engine": "c", "status": "not_run"}]
+    done = [
+        SuiteRun("plan", 1.0, SuiteOutput(results=[{}, {}]), tmp_path),
+        SuiteRun("engines", 1.0, SuiteOutput(engines=rows), tmp_path),
+    ]
+    assert bench_counts(done) == {"results": 2, "engine rows run": 2, "engine rows not run": 1}
 
 
 @pytest.mark.parametrize(("action", "running", "code"), [("up", True, 0), ("up", False, 6), ("down", False, 0)])
