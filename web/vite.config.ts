@@ -1,9 +1,15 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { landingEvidence } from "./scripts/landing-evidence.ts";
 
 export default defineConfig({
-  plugins: [react()],
-  build: { target: "es2023", sourcemap: false, assetsInlineLimit: 0 },
+  plugins: [react(), landingEvidence("../evidence")],
+  build: {
+    target: "es2023",
+    sourcemap: false,
+    assetsInlineLimit: 0,
+    rolldownOptions: { input: ["index.html", "explore/index.html"] },
+  },
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],
@@ -15,6 +21,7 @@ export default defineConfig({
       exclude: [
         "src/generated/**",
         "src/main.tsx",
+        "src/landing/main.tsx",
         "src/**/testing/**",
         "src/**/*.test.{ts,tsx}",
         "src/**/*.d.ts",

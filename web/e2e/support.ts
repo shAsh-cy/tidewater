@@ -31,6 +31,7 @@ export async function answer(route: Route, reply: Answer): Promise<void> {
 /** The viewports the suite uses. The budgets and the fold are stated for the desktop one. */
 export const DESKTOP = { width: 1366, height: 768 } as const;
 export const WIDE = { width: 1440, height: 900 } as const;
+export const TABLET = { width: 820, height: 1180 } as const;
 export const PHONE = { width: 390, height: 844 } as const;
 
 /**
@@ -103,4 +104,15 @@ export async function openReport(page: Page, name: string, content: string): Pro
   await page
     .getByLabel("Open a report file")
     .setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(content) });
+}
+
+/** A browser that has no WebGL2. */
+export async function withoutWebGl(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- called with its own this below
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: []) {
+      return kind === "webgl2" ? null : original.call(this, kind, ...rest);
+    } as typeof original;
+  });
 }

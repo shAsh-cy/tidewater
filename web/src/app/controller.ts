@@ -20,6 +20,7 @@ import {
   type ReportFile,
   type Validators,
 } from "../data/parse";
+import { otherTheme } from "../design/theme";
 import type { TidewaterDocument } from "../generated/report";
 import * as actions from "../state/actions";
 import type { AppState, CostState, HoveredFile, Store, ViewId } from "../state/store";
@@ -115,7 +116,7 @@ export class Controller {
   }
 
   toggleTheme(): void {
-    this.store.update((s) => actions.setTheme(s.theme === "dark" ? "light" : "dark")(s));
+    this.store.update((s) => actions.setTheme(otherTheme(s.theme))(s));
   }
 
   selectScenario(name: string): void {

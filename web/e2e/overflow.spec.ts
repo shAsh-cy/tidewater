@@ -4,10 +4,12 @@
 // data-scroll-region whose container shows a note (data-scroll-note) that says it scrolls.
 import { expect, test } from "@playwright/test";
 import { SHOTS } from "./states";
-import { DESKTOP, routePublished, WIDE } from "./support";
+import { DESKTOP, PHONE, routePublished, TABLET, WIDE } from "./support";
 
-// The phone layout stacks tables into cards and has its own tests in smoke.spec.ts.
-const VIEWPORTS = [DESKTOP, WIDE] as const;
+// The phone layout of the explorer stacks tables into cards and has its own tests in smoke.spec.ts.
+// The landing page is measured at the small sizes as well.
+const SMALL: readonly { width: number }[] = [TABLET, PHONE];
+const VIEWPORTS = [DESKTOP, WIDE, TABLET, PHONE] as const;
 
 interface Overflow {
   readonly element: string;
@@ -19,10 +21,11 @@ interface Overflow {
 for (const viewport of VIEWPORTS) {
   test.describe(`nothing is wider than its box at ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport, reducedMotion: "reduce" });
-    for (const shot of SHOTS) {
+    for (const shot of SHOTS.filter((s) => s.address === "/" || !SMALL.includes(viewport))) {
       test(shot.name, async ({ page }) => {
         await routePublished(page, shot.overrides);
-        await page.goto(`/${shot.hash}`);
+        await shot.prepare?.(page);
+        await page.goto(shot.address);
         await shot.arrange(page);
         await page.evaluate(() => document.fonts.ready);
         const found = await page.evaluate(() => {

@@ -28,7 +28,7 @@ function report(name: string, actual: string, budget: string): void {
 }
 
 test("initial JavaScript stays within the budget", () => {
-  const html = readFileSync(`${distDir}index.html`, "utf8");
+  const html = readFileSync(`${distDir}explore/index.html`, "utf8");
   const initial = [...html.matchAll(/(?:src|href)="\/?(assets\/[^"]+\.js)"/g)].map((m) => m[1] ?? "");
   expect(initial.length).toBeGreaterThan(0);
   const initialKb = initial.reduce((sum, file) => sum + gzipKb(`${distDir}${file}`), 0);
@@ -48,7 +48,7 @@ test("JavaScript needed for the first hero frame stays within the budget", async
     if (path.endsWith(".js")) scripts.add(path.replace(/^\//, ""));
   });
   await routeEvidence(page);
-  await page.goto("/");
+  await page.goto("/explore/");
   await page.waitForFunction((mark) => performance.getEntriesByName(mark).length > 0, FIRST_FRAME_MARK);
   const totalKb = [...scripts].reduce((sum, file) => sum + gzipKb(`${distDir}${file}`), 0);
   report(
@@ -92,7 +92,7 @@ test("hero scenario data stays within the budget", () => {
 });
 
 async function firstFrameMs(page: Page): Promise<number> {
-  await page.goto("/");
+  await page.goto("/explore/");
   await page.waitForFunction((mark) => performance.getEntriesByName(mark).length > 0, FIRST_FRAME_MARK);
   return page.evaluate((mark) => performance.getEntriesByName(mark)[0]?.startTime ?? -1, FIRST_FRAME_MARK);
 }
@@ -139,7 +139,7 @@ function percentile(sorted: readonly number[], share: number): number {
 async function playbackFrameTimes(page: Page): Promise<FrameTimes> {
   const session = await page.context().newCDPSession(page);
   await session.send("Emulation.setCPUThrottlingRate", { rate: CPU_THROTTLE });
-  await page.goto("/");
+  await page.goto("/explore/");
   await page.waitForFunction((mark) => performance.getEntriesByName(mark).length > 0, FIRST_FRAME_MARK);
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
   const deltas = await page.evaluate(

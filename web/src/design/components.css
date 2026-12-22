@@ -628,22 +628,6 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   animation-play-state: paused !important;
 }
 
-/* The mark: three stacked wave lines. */
-.tw-mark {
-  flex: none;
-  fill: none;
-  stroke: var(--tw-accent);
-  stroke-width: 2.6;
-  stroke-linecap: round;
-}
-
-.tw-wordmark {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--tw-space-2);
-  letter-spacing: 0.01em;
-}
-
 /* The wave line: a box in one colour, cut to a wave by a mask that repeats one wavelength. The
    line is exactly as wide as its box, so it never reaches past the box or the page. */
 .tw-wave {

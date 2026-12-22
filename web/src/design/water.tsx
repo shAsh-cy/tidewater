@@ -16,10 +16,8 @@ export function wavePath(width: number, wavelength: number, amplitude: number, p
   return `M${start} ${mid}q${half / 2} ${-2 * amplitude} ${half} 0${`t${half} 0`.repeat(arcs - 1)}`;
 }
 
-/** The three stacked wave lines of the mark, on a 32 px grid. Also drawn into the favicon. */
-export const MARK_LINES: readonly string[] = [9, 16, 23].map(
-  (y, i) => `M4 ${y}q3 ${i === 1 ? 4.4 : -4.4} 6 0t6 0t6 0t6 0`,
-);
+/** The three wave lines of the mark, one under the other on a 32 px grid. Also drawn into the favicon. */
+export const MARK_LINES: readonly string[] = [9, 16, 23].map((y) => `M4 ${y}q3 -4.4 6 0t6 0t6 0t6 0`);
 
 export function Mark() {
   return (

@@ -8,6 +8,7 @@ import { HeroView } from "./hero/HeroView";
 import { MAX_REPORT_BYTES } from "./data/parse";
 import { formatBytes } from "./format/format";
 import { EvidenceStrip } from "./shell/EvidenceStrip";
+import { HOME } from "./shell/links";
 import { isUserReport } from "./state/selectors";
 import { useStore, type ViewId } from "./state/store";
 
@@ -117,7 +118,9 @@ function Header() {
     <header className="app__header">
       <div className="app__brand">
         <h1>
-          <Wordmark />
+          <a className="app__home" href={HOME}>
+            <Wordmark />
+          </a>
         </h1>
         <p>Conformance and cost evidence for Apache Iceberg table maintenance</p>
       </div>

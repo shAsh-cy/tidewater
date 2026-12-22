@@ -74,7 +74,7 @@ export function findingStatusText(status: string): string {
  * For example "Pass", or "Finding: I5 (no resurrection)" so the invariant id is never left undecoded.
  * An observed violation names its invariant the same way. A violation whose report is pending says so.
  */
-export function statusLabel(cell: Cell): string {
+export function statusLabel(cell: Pick<Cell, "status" | "disclosure" | "invariant">): string {
   const info = STATUS_INFO[cell.status];
   if (cell.disclosure === "pending") return `${info.label}, report pending`;
   return (cell.status === "finding" || cell.status === "observed") && cell.invariant
@@ -101,7 +101,7 @@ export function StatusBadge({ cell }: { cell: Cell }) {
 }
 
 /** Cells per status. A status is counted on its own line and never folded into the passes. */
-export function statusCounts(cells: readonly Cell[]): ReadonlyMap<Status, number> {
+export function statusCounts(cells: readonly Pick<Cell, "status">[]): ReadonlyMap<Status, number> {
   const counts = new Map<Status, number>();
   for (const cell of cells) counts.set(cell.status, (counts.get(cell.status) ?? 0) + 1);
   return counts;

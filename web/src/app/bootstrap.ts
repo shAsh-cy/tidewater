@@ -2,9 +2,10 @@
 // and the playback timer. Called once from main.tsx with the window passed in.
 import type { Validators } from "../data/parse";
 import { installLoopGuard, installRipple } from "../design/motion";
+import { rememberTheme, startingTheme } from "../design/theme";
 import { applyTheme } from "../design/tokens";
-import { faviconHref } from "../design/water";
 import { frameAlignedTimers, Player } from "../hero/Player";
+import { installFavicon } from "../shell/favicon";
 import { setReducedMotion, setTheme, setView } from "../state/actions";
 import { VIEW_IDS, type AppState, type Store, type ViewId } from "../state/store";
 import { Controller } from "./controller";
@@ -27,7 +28,7 @@ export interface BootstrapDeps {
 
 function followSystem(deps: BootstrapDeps): void {
   const { store, window: win } = deps;
-  store.update(setTheme(win.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+  store.update(setTheme(startingTheme(win)));
   store.update(setReducedMotion(win.matchMedia("(prefers-reduced-motion: reduce)").matches));
 }
 
@@ -37,15 +38,6 @@ function followHash({ store, window: win }: BootstrapDeps): void {
   };
   win.addEventListener("hashchange", read);
   read();
-}
-
-/** The page icon is the mark of the header, drawn from the same lines. */
-function installFavicon(doc: Document): void {
-  const link = doc.createElement("link");
-  link.rel = "icon";
-  link.type = "image/svg+xml";
-  link.href = faviconHref();
-  doc.head.append(link);
 }
 
 function installDropTarget(win: Window, controller: Controller): void {
@@ -74,6 +66,7 @@ export function bootstrap(deps: BootstrapDeps): Controller {
   const reflect = () => {
     const state = store.getSnapshot();
     if (state.theme !== applied) {
+      if (applied !== null) rememberTheme(win, state.theme);
       applied = state.theme;
       applyTheme(win.document.documentElement, state.theme);
     }

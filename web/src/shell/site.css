@@ -1,0 +1,191 @@
+/* The parts every page of the site shares: width, buttons, header, menu and footer. */
+.site-wrap {
+  width: min(1360px, 100% - 48px);
+  margin-inline: auto;
+}
+
+.site-button {
+  display: inline-block;
+  flex: none;
+  padding: 14px 21px;
+  border: 2px solid var(--tw-text);
+  border-radius: 10px;
+  background: var(--tw-text);
+  color: var(--tw-bg);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.site-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.site-button--quiet {
+  background: var(--tw-surface);
+  color: var(--tw-text);
+}
+
+.site-button--small {
+  padding: 12px 14px;
+  font-size: 16px;
+}
+
+/* A soft field of the page colour behind text that stands on moving water. Without it a star or a
+   crest behind a letter would take its contrast away. */
+.veil {
+  position: relative;
+  isolation: isolate;
+}
+
+.veil::before {
+  content: "";
+  position: absolute;
+  inset: -14px -18px;
+  z-index: -1;
+  border-radius: 24px;
+  background: var(--tw-bg);
+  opacity: 0.72;
+  filter: blur(12px);
+  pointer-events: none;
+}
+
+.veil--deep::before {
+  background: var(--water-tone-7);
+}
+
+.site-header {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  padding: 18px 0;
+}
+
+.site-header__row {
+  display: flex;
+  align-items: center;
+  gap: 12px 28px;
+}
+
+.site-header__home {
+  display: flex;
+  margin-right: auto;
+  color: var(--tw-text);
+  font-family: var(--tw-font-display);
+  font-size: 23px;
+  font-weight: 750;
+  font-stretch: 112.5%;
+  text-decoration: none;
+}
+
+.site-header__home .tw-mark {
+  stroke: currentColor;
+}
+
+.site-header__nav {
+  display: flex;
+  gap: 26px;
+  font-weight: 550;
+}
+
+.site-header__nav a,
+.site-menu a {
+  color: var(--tw-text);
+  text-decoration: none;
+}
+
+.site-header__nav a:hover,
+.site-menu a:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+
+.site-header__menu-button {
+  display: none;
+}
+
+.site-menu {
+  inset: 72px 24px auto;
+  width: auto;
+  margin: 0;
+  padding: 10px;
+  border: 2px solid var(--tw-text);
+  border-radius: 12px;
+  background: var(--tw-surface);
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.site-menu a {
+  display: block;
+  padding: 14px 16px;
+}
+
+.site-footer {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  min-height: max(480px, 78vh);
+  padding: 120px 0 56px;
+  color: var(--water-tone-0);
+}
+
+.site-footer__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 36px 48px;
+}
+
+.site-footer__line {
+  max-width: 16ch;
+  font-family: var(--tw-font-display);
+  font-size: clamp(28px, 4vw, 52px);
+  font-weight: 750;
+  font-stretch: 112.5%;
+  line-height: 1.06;
+}
+
+.site-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 26px;
+}
+
+.site-footer__links a {
+  padding: 8px 0;
+  color: inherit;
+}
+
+.site-footer :focus-visible {
+  outline-color: var(--water-tone-0);
+}
+
+@media (max-width: 1000px) {
+  .site-header__row {
+    gap: 10px;
+  }
+
+  .site-header__nav {
+    display: none;
+  }
+
+  .site-header__menu-button {
+    display: block;
+  }
+}
+
+@media (max-width: 520px) {
+  .site-header__home {
+    font-size: 21px;
+  }
+
+  .site-header .site-button {
+    padding: 12px;
+  }
+}

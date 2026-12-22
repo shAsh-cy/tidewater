@@ -1,0 +1,8 @@
+/* Entry stylesheet of the landing page. Colours come from the custom properties that applyTheme()
+   and applyWaterColors() write; no file here names a colour value. */
+@import "../design/base.css";
+@import "../design/mark.css";
+@import "../water/water.css";
+@import "../shell/site.css";
+@import "../story/story.css";
+@import "./landing.css";

@@ -1,351 +1,366 @@
 # Tidewater theme
 
-The web app looks like it belongs to something called Tidewater: tides, ripples, water,
-shoreline. The theme lives in color, type, a few drawn motifs and a little motion. UI copy stays
-plain: no label, sentence or narration uses a water word for anything but water in the picture
-legend ("textured share", "mark below"), and none makes a pun.
+One idea holds the site together: fragmented is restless and warm, healthy is calm and blue. The
+landing page has the sea of `web/src/water/` (ADR 0126) and goes down from its surface to the deep
+water of the footer. Colour, type and spacing are defined once, in `web/src/design/tokens.ts` and
+`web/src/design/base.css`; the ramps of the water are in `web/src/water/ramps.ts`. No other file
+names a colour, with two exceptions in `web/src/story/story.css`: the dark ink on the pale faces of
+the files, which is the same in both themes, and white on the blue ones.
 
-Everything here is implemented through the tokens in `web/src/design/tokens.ts`, the components
-in `web/src/design/components.tsx` and `web/src/design/water.tsx`, and the styles in
-`web/src/design/`. The views use those and define no color of their own.
+UI copy is plain. No label or sentence uses a water word for anything but water, and none makes a pun.
 
-## Rules the theme keeps
+## Rules
 
-1. Data encoding is untouched. Rectangle sizes, positions and colors on the time-lapse canvas
-   encode what they did before. No data mark is bent, rippled or animated. Decoration is outside
-   data marks, or is a transient ring that is drawn as an outline with no fill.
-2. Text and UI pass WCAG AA in both themes. The four status colors stay apart under simulated
-   deuteranopia and protanopia, and each status also has its own icon and its label.
-3. Animation changes `transform` and `opacity` only. Every animation is off under
-   `prefers-reduced-motion`. Loops pause while the tab is hidden, while the element is out of view,
-   and while the time-lapse plays.
-4. No runtime dependency was added. The theme is CSS, inline SVG components and the canvas
-   renderer that was already there.
-5. The performance budgets hold, with one more: the 95th-percentile frame time during time-lapse
-   playback at 1366x768 under 4x CPU throttling is at most 33 ms. The `budgets` Playwright
-   project prints the measured values. The frame time is compared in whole milliseconds: a
-   frame that misses one refresh of a 60 Hz display measures 33.3 ms and is within the budget.
-6. All artwork is original and drawn as SVG paths in `water.tsx`. Fonts are self-hosted under the
-   SIL Open Font License.
+1. Data marks keep their meaning. The area of a block in the time-lapse and the volume of a file on
+   the sea are proportional to bytes. No mark that carries data is bent for decoration.
+2. Orange means "needs attention" and nothing else: files that are too small, a finding, a wrong
+   result. Status is also told by an icon and in words.
+3. Text and controls pass WCAG AA in both themes. Fixed pairs are checked by
+   `web/scripts/check-contrast.ts`. Text on moving water is checked against every pixel behind it
+   by `web/e2e/landing.spec.ts`.
+4. Under `prefers-reduced-motion` nothing moves by itself, and every change of state is shown as a
+   still picture. Nothing is drawn while the tab is hidden or the drawing is off the screen.
+5. No runtime dependency is added for the look, and the artwork is original.
+6. The budgets are tested on the built site (`web/e2e/landing-budgets.spec.ts`, ADR 0128).
 
 ## Palette
 
-Two themes share one set of token names. The dark theme is "deep water": a near-black blue page,
-navy surfaces, a sea-glass teal accent. The light theme is "shoreline": a pale sand page, white
-surfaces, deep navy ink.
+`depth 1` to `depth 5` are the pages of the landing sections, from the surface to the deep.
 
 <!-- palette:start -->
 
-| Token | Light (shoreline) | Dark (deep water) |
+| Token | Light | Dark |
 | --- | --- | --- |
-| `bg` | `#f6f2e9` | `#071019` |
-| `surface` | `#ffffff` | `#0d1b2a` |
-| `surfaceRaised` | `#eef4f3` | `#16293b` |
-| `border` | `#d0d8d6` | `#27405a` |
-| `borderStrong` | `#667986` | `#7f98ae` |
-| `text` | `#0b2239` | `#e6f0f5` |
-| `textMuted` | `#41566a` | `#a3b8c8` |
-| `accent` | `#0a6a6f` | `#5fd3c0` |
-| `accentText` | `#ffffff` | `#04201f` |
-| `focus` | `#0a6a6f` | `#8be4d4` |
-| `sizeTiny` | `#73928f` | `#d5e6e2` |
-| `sizeSmall` | `#3f8587` | `#8fcfc6` |
-| `sizeNear` | `#0f6470` | `#2ea69c` |
-| `sizeOver` | `#0b3558` | `#3a78c2` |
-| `sizeTinyMuted` | `#77858e` | `#c3cbd1` |
-| `sizeSmallMuted` | `#63717b` | `#a3aeb6` |
-| `sizeNearMuted` | `#4b5963` | `#7d8c98` |
-| `sizeOverMuted` | `#2f3b45` | `#63758a` |
-| `sedimentDark` | `#0b2239` | `#071019` |
+| `bg` | `#e6f5ff` | `#062547` |
+| `surface` | `#f6fcff` | `#082c54` |
+| `surfaceRaised` | `#e0f2fd` | `#0a3563` |
+| `border` | `#a9d6f3` | `#14497a` |
+| `borderStrong` | `#3f7196` | `#6fa9d2` |
+| `text` | `#052a52` | `#eaf7ff` |
+| `textMuted` | `#2c5478` | `#a9cfe9` |
+| `accent` | `#0b5798` | `#8fd0f6` |
+| `accentText` | `#f4fbff` | `#04142b` |
+| `focus` | `#052a52` | `#eaf7ff` |
+| `sizeTiny` | `#d5652a` | `#ffe2c7` |
+| `sizeSmall` | `#b8431a` | `#ff9e66` |
+| `sizeNear` | `#0b4f8f` | `#5fa9e0` |
+| `sizeOver` | `#042a52` | `#4a8fc9` |
+| `sizeTinyMuted` | `#8a8179` | `#dcdad8` |
+| `sizeSmallMuted` | `#6f6a66` | `#b3b0ae` |
+| `sizeNearMuted` | `#4c5a68` | `#8f9ba6` |
+| `sizeOverMuted` | `#2c3744` | `#7a8896` |
+| `sedimentDark` | `#052a52` | `#041730` |
 | `sedimentLight` | `#ffffff` | `#ffffff` |
-| `good` | `#007a6b` | `#4fd8bb` |
-| `warning` | `#6b4000` | `#f5cb4d` |
-| `critical` | `#c43c2a` | `#ff8a70` |
-| `neutral` | `#3d4a5c` | `#8b9aa8` |
-| `userBg` | `#fdf0d5` | `#3d2c05` |
-| `userText` | `#4a3000` | `#ffe2a6` |
-| `seriesA` | `#1d5f8f` | `#6cb6e8` |
-| `seriesB` | `#b07d1e` | `#e6d3a3` |
+| `good` | `#0a5cb0` | `#62bcf7` |
+| `warning` | `#463700` | `#f0dc82` |
+| `critical` | `#b8431a` | `#ff9e66` |
+| `neutral` | `#5a5d62` | `#b4b2ae` |
+| `userBg` | `#c3e6fb` | `#0b4f8f` |
+| `userText` | `#052a52` | `#eaf7ff` |
+| `seriesA` | `#08406f` | `#b9e3fb` |
+| `seriesB` | `#2380c4` | `#4d9ad6` |
+| `depth 1` | `#e6f5ff` | `#07305c` |
+| `depth 2` | `#d5edfd` | `#062b54` |
+| `depth 3` | `#c3e6fb` | `#06264b` |
+| `depth 4` | `#b0ddf8` | `#052142` |
+| `depth 5` | `#9dd5f6` | `#041c39` |
 
 <!-- palette:end -->
 
-### File size scale
+### File size scale of the explorer
 
-The time-lapse colors a file by its size against the target file size, in four classes. The scale
-runs from foam to deep water in both themes: the smallest class is the palest and has the least
-color, the class at about the target size is a saturated teal, and the class above it is navy
-(a deep blue in the dark theme, where navy itself would not show on the navy track). Each class is
-darker than the one before it in both themes, so the scale reads the same way in light and dark:
-a fragmented table looks like foam and a healed one like deep water.
+The time-lapse of the explorer colours a file by its size against the target, in four classes. The
+two that are too small are orange, the class at about the target size and the one above it blue. Each
+class is darker than the one before it. Partitions that are not highlighted use the muted set. The
+time-lapse of the landing page has two classes, too small and well-sized, in the colours of the
+files on the sea.
 
-Bands that are not highlighted use the muted set: the same four lightness steps with under half
-the color. Every fill of both sets has at least 3:1 against the band track and the legend surface,
-and neighbors differ by at least 1.25:1.
+### Status colours
 
-### Status colors
+| Status      | Token      | Icon                     | Used for                                       |
+| ----------- | ---------- | ------------------------ | ---------------------------------------------- |
+| Pass        | `good`     | check                    | a cell that passed, a detected bug             |
+| Finding     | `critical` | alert triangle           | a finding, a violation, a missed bug, an error |
+| Unsupported | `warning`  | circle with a bar across | unsupported, observed, other violations        |
+| Not run     | `neutral`  | circle with a dash       | not run, not exercised, notes                  |
 
-| Status      | Token              | Icon                     | Used for                                       |
-| ----------- | ------------------ | ------------------------ | ---------------------------------------------- |
-| Pass        | `good`             | check                    | a cell that passed, a detected bug             |
-| Finding     | `critical` (coral) | alert triangle           | a finding, a violation, a missed bug, an error |
-| Unsupported | `warning`          | circle with a bar across | unsupported, observed, other violations        |
-| Not run     | `neutral`          | circle with a dash       | not run, not exercised, notes                  |
-
-A status is never shown by color alone: the badge carries the icon and the label, and the
-statuses that share a tone have their own icons: an eye for observed, a circle with bars for not
-exercised. In the control searches, runs that had no work have an empty ring and an operation with
-no finished run has the circle with a dash; neither has the alert triangle, which is for findings.
-In the engine comparison "not run" has the neutral badge and "failed" the critical one. The contrast script
-checks all six pairs of the four colors for full color vision and under simulated deuteranopia and
-protanopia (Machado, Oliveira and Fernandes 2009, severity 1.0), as distance in OKLab times 100.
-The bound is 8 under simulation and 12 for full color vision.
-
-### Predicted against measured
-
-One diverging pair from the shoreline family: `seriesA` (water blue) for predicted and `seriesB`
-(sand) for measured. Coral is kept for findings, so a measured bar never reads as a violation.
+The contrast script checks all six pairs of the four colours for full colour vision and under
+simulated deuteranopia and protanopia (Machado, Oliveira and Fernandes 2009, severity 1.0), as
+distance in OKLab times 100. The bound is 8 under simulation and 12 for full colour vision.
+`seriesA` is for predicted and `seriesB` for measured values; both are blue and differ in lightness.
 
 ### Measured contrast
 
-Generated by `node scripts/check-contrast.ts` in `web/`. The script exits 1 on any failure, and
-`web/src/design/contrast.test.ts` runs the same checks in the unit tests, so the gate runs them.
-Text needs 4.5:1, graphics 3:1. "at most" rows are upper bounds: the texture grain and the
-backdrop wave must stay quiet.
+Printed by `node scripts/check-contrast.ts` in `web/`, which exits 1 on a failure.
+`web/src/design/contrast.test.ts` runs the same checks. Text needs 4.5:1, graphics 3:1. "at most"
+rows are upper bounds for decoration.
 
 <!-- contrast:start -->
 
 | Theme | Check | Pair | Measured | Required | Result |
 |---|---|---|---|---|---|
-| light | text contrast | text on bg | 14.43 | at least 4.50 | pass |
-| light | text contrast | text on surface | 16.13 | at least 4.50 | pass |
-| light | text contrast | text on surfaceRaised | 14.49 | at least 4.50 | pass |
-| light | text contrast | textMuted on bg | 6.80 | at least 4.50 | pass |
-| light | text contrast | textMuted on surface | 7.60 | at least 4.50 | pass |
-| light | text contrast | textMuted on surfaceRaised | 6.83 | at least 4.50 | pass |
-| light | text contrast | accent on bg | 5.69 | at least 4.50 | pass |
-| light | text contrast | accent on surface | 6.36 | at least 4.50 | pass |
-| light | text contrast | accent on surfaceRaised | 5.71 | at least 4.50 | pass |
-| light | text contrast | accentText on accent | 6.36 | at least 4.50 | pass |
-| light | text contrast | userText on userBg | 10.85 | at least 4.50 | pass |
-| light | text contrast | good on surface | 5.26 | at least 4.50 | pass |
-| light | text contrast | good on surfaceRaised | 4.72 | at least 4.50 | pass |
-| light | text contrast | warning on surface | 8.90 | at least 4.50 | pass |
-| light | text contrast | warning on surfaceRaised | 8.00 | at least 4.50 | pass |
-| light | text contrast | critical on surface | 5.21 | at least 4.50 | pass |
-| light | text contrast | critical on surfaceRaised | 4.69 | at least 4.50 | pass |
-| light | text contrast | neutral on surface | 9.00 | at least 4.50 | pass |
-| light | text contrast | neutral on surfaceRaised | 8.09 | at least 4.50 | pass |
-| light | graphic contrast | borderStrong on bg | 4.05 | at least 3.00 | pass |
-| light | graphic contrast | borderStrong on surface | 4.52 | at least 3.00 | pass |
-| light | graphic contrast | borderStrong on surfaceRaised | 4.06 | at least 3.00 | pass |
-| light | graphic contrast | focus on bg | 5.69 | at least 3.00 | pass |
-| light | graphic contrast | focus on surface | 6.36 | at least 3.00 | pass |
-| light | graphic contrast | focus on surfaceRaised | 5.71 | at least 3.00 | pass |
-| light | graphic contrast | seriesA on surface | 6.81 | at least 3.00 | pass |
-| light | graphic contrast | seriesA on surfaceRaised | 6.12 | at least 3.00 | pass |
-| light | graphic contrast | seriesB on surface | 3.62 | at least 3.00 | pass |
-| light | graphic contrast | seriesB on surfaceRaised | 3.25 | at least 3.00 | pass |
-| light | graphic contrast | sizeTiny on surfaceRaised | 3.03 | at least 3.00 | pass |
-| light | graphic contrast | sizeTiny on surface | 3.37 | at least 3.00 | pass |
-| light | graphic contrast | sizeSmall on surfaceRaised | 3.84 | at least 3.00 | pass |
-| light | graphic contrast | sizeSmall on surface | 4.27 | at least 3.00 | pass |
-| light | graphic contrast | sizeNear on surfaceRaised | 6.13 | at least 3.00 | pass |
-| light | graphic contrast | sizeNear on surface | 6.82 | at least 3.00 | pass |
-| light | graphic contrast | sizeOver on surfaceRaised | 11.34 | at least 3.00 | pass |
-| light | graphic contrast | sizeOver on surface | 12.62 | at least 3.00 | pass |
-| light | graphic contrast | sizeTinyMuted on surfaceRaised | 3.41 | at least 3.00 | pass |
-| light | graphic contrast | sizeTinyMuted on surface | 3.80 | at least 3.00 | pass |
-| light | graphic contrast | sizeSmallMuted on surfaceRaised | 4.52 | at least 3.00 | pass |
-| light | graphic contrast | sizeSmallMuted on surface | 5.03 | at least 3.00 | pass |
-| light | graphic contrast | sizeNearMuted on surfaceRaised | 6.49 | at least 3.00 | pass |
-| light | graphic contrast | sizeNearMuted on surface | 7.22 | at least 3.00 | pass |
-| light | graphic contrast | sizeOverMuted on surfaceRaised | 10.30 | at least 3.00 | pass |
-| light | graphic contrast | sizeOverMuted on surface | 11.46 | at least 3.00 | pass |
-| light | decoration | backdrop wave on bg | 1.14 | at most 1.35 | pass |
-| light | size scale | sizeTiny lighter than sizeSmall | 1.27 | at least 1.25 | pass |
-| light | size scale | sizeSmall lighter than sizeNear | 1.60 | at least 1.25 | pass |
-| light | size scale | sizeNear lighter than sizeOver | 1.85 | at least 1.25 | pass |
-| light | size scale | sizeTinyMuted lighter than sizeSmallMuted | 1.32 | at least 1.25 | pass |
-| light | size scale | sizeSmallMuted lighter than sizeNearMuted | 1.44 | at least 1.25 | pass |
-| light | size scale | sizeNearMuted lighter than sizeOverMuted | 1.59 | at least 1.25 | pass |
-| light | size scale | sizeTinyMuted has less color than sizeTiny | 2.14 | at most 3.51 | pass |
-| light | size scale | sizeSmallMuted has less color than sizeSmall | 2.30 | at most 7.03 | pass |
-| light | size scale | sizeNearMuted has less color than sizeNear | 2.39 | at most 7.58 | pass |
-| light | size scale | sizeOverMuted has less color than sizeOver | 2.37 | at most 7.68 | pass |
-| light | size scale | muted set has under half the color | 9.20 | at most 12.90 | pass |
-| light | texture | surface line on sizeTiny | 4.79 | at least 3.00 | pass |
+| light | text contrast | text on bg | 12.93 | at least 4.50 | pass |
+| light | text contrast | text on surface | 13.90 | at least 4.50 | pass |
+| light | text contrast | text on surfaceRaised | 12.53 | at least 4.50 | pass |
+| light | text contrast | textMuted on bg | 7.13 | at least 4.50 | pass |
+| light | text contrast | textMuted on surface | 7.67 | at least 4.50 | pass |
+| light | text contrast | textMuted on surfaceRaised | 6.91 | at least 4.50 | pass |
+| light | text contrast | accent on bg | 6.67 | at least 4.50 | pass |
+| light | text contrast | accent on surface | 7.17 | at least 4.50 | pass |
+| light | text contrast | accent on surfaceRaised | 6.46 | at least 4.50 | pass |
+| light | text contrast | accentText on accent | 7.10 | at least 4.50 | pass |
+| light | text contrast | userText on userBg | 10.98 | at least 4.50 | pass |
+| light | text contrast | good on surface | 6.40 | at least 4.50 | pass |
+| light | text contrast | good on surfaceRaised | 5.77 | at least 4.50 | pass |
+| light | text contrast | warning on surface | 11.23 | at least 4.50 | pass |
+| light | text contrast | warning on surfaceRaised | 10.12 | at least 4.50 | pass |
+| light | text contrast | critical on surface | 5.26 | at least 4.50 | pass |
+| light | text contrast | critical on surfaceRaised | 4.74 | at least 4.50 | pass |
+| light | text contrast | neutral on surface | 6.39 | at least 4.50 | pass |
+| light | text contrast | neutral on surfaceRaised | 5.76 | at least 4.50 | pass |
+| light | text contrast | text on depth 1 | 12.93 | at least 4.50 | pass |
+| light | text contrast | textMuted on depth 1 | 7.13 | at least 4.50 | pass |
+| light | text contrast | accent on depth 1 | 6.67 | at least 4.50 | pass |
+| light | text contrast | text on depth 2 | 11.90 | at least 4.50 | pass |
+| light | text contrast | textMuted on depth 2 | 6.56 | at least 4.50 | pass |
+| light | text contrast | accent on depth 2 | 6.13 | at least 4.50 | pass |
+| light | text contrast | text on depth 3 | 10.98 | at least 4.50 | pass |
+| light | text contrast | textMuted on depth 3 | 6.06 | at least 4.50 | pass |
+| light | text contrast | accent on depth 3 | 5.66 | at least 4.50 | pass |
+| light | text contrast | text on depth 4 | 9.97 | at least 4.50 | pass |
+| light | text contrast | textMuted on depth 4 | 5.50 | at least 4.50 | pass |
+| light | text contrast | accent on depth 4 | 5.14 | at least 4.50 | pass |
+| light | text contrast | text on depth 5 | 9.10 | at least 4.50 | pass |
+| light | text contrast | textMuted on depth 5 | 5.02 | at least 4.50 | pass |
+| light | text contrast | accent on depth 5 | 4.69 | at least 4.50 | pass |
+| light | graphic contrast | borderStrong on bg | 4.70 | at least 3.00 | pass |
+| light | graphic contrast | borderStrong on surface | 5.05 | at least 3.00 | pass |
+| light | graphic contrast | borderStrong on surfaceRaised | 4.56 | at least 3.00 | pass |
+| light | graphic contrast | focus on bg | 12.93 | at least 3.00 | pass |
+| light | graphic contrast | focus on surface | 13.90 | at least 3.00 | pass |
+| light | graphic contrast | focus on surfaceRaised | 12.53 | at least 3.00 | pass |
+| light | graphic contrast | seriesA on surface | 10.28 | at least 3.00 | pass |
+| light | graphic contrast | seriesA on surfaceRaised | 9.27 | at least 3.00 | pass |
+| light | graphic contrast | seriesB on surface | 4.09 | at least 3.00 | pass |
+| light | graphic contrast | seriesB on surfaceRaised | 3.69 | at least 3.00 | pass |
+| light | graphic contrast | sizeTiny on surfaceRaised | 3.20 | at least 3.00 | pass |
+| light | graphic contrast | sizeTiny on surface | 3.54 | at least 3.00 | pass |
+| light | graphic contrast | sizeSmall on surfaceRaised | 4.74 | at least 3.00 | pass |
+| light | graphic contrast | sizeSmall on surface | 5.26 | at least 3.00 | pass |
+| light | graphic contrast | sizeNear on surfaceRaised | 7.23 | at least 3.00 | pass |
+| light | graphic contrast | sizeNear on surface | 8.02 | at least 3.00 | pass |
+| light | graphic contrast | sizeOver on surfaceRaised | 12.54 | at least 3.00 | pass |
+| light | graphic contrast | sizeOver on surface | 13.91 | at least 3.00 | pass |
+| light | graphic contrast | sizeTinyMuted on surfaceRaised | 3.33 | at least 3.00 | pass |
+| light | graphic contrast | sizeTinyMuted on surface | 3.69 | at least 3.00 | pass |
+| light | graphic contrast | sizeSmallMuted on surfaceRaised | 4.65 | at least 3.00 | pass |
+| light | graphic contrast | sizeSmallMuted on surface | 5.16 | at least 3.00 | pass |
+| light | graphic contrast | sizeNearMuted on surfaceRaised | 6.16 | at least 3.00 | pass |
+| light | graphic contrast | sizeNearMuted on surface | 6.83 | at least 3.00 | pass |
+| light | graphic contrast | sizeOverMuted on surfaceRaised | 10.53 | at least 3.00 | pass |
+| light | graphic contrast | sizeOverMuted on surface | 11.68 | at least 3.00 | pass |
+| light | decoration | backdrop wave on bg | 1.17 | at most 1.35 | pass |
+| light | size scale | sizeTiny lighter than sizeSmall | 1.48 | at least 1.25 | pass |
+| light | size scale | sizeSmall lighter than sizeNear | 1.52 | at least 1.25 | pass |
+| light | size scale | sizeNear lighter than sizeOver | 1.73 | at least 1.25 | pass |
+| light | size scale | sizeTinyMuted lighter than sizeSmallMuted | 1.40 | at least 1.25 | pass |
+| light | size scale | sizeSmallMuted lighter than sizeNearMuted | 1.32 | at least 1.25 | pass |
+| light | size scale | sizeNearMuted lighter than sizeOverMuted | 1.71 | at least 1.25 | pass |
+| light | size scale | sizeTinyMuted has less color than sizeTiny | 1.62 | at most 15.76 | pass |
+| light | size scale | sizeSmallMuted has less color than sizeSmall | 0.88 | at most 15.99 | pass |
+| light | size scale | sizeNearMuted has less color than sizeNear | 2.88 | at most 12.28 | pass |
+| light | size scale | sizeOverMuted has less color than sizeOver | 2.74 | at most 8.38 | pass |
+| light | size scale | muted set has under half the color | 8.12 | at most 26.20 | pass |
+| light | texture | surface line on sizeTiny | 3.92 | at least 3.00 | pass |
 | light | texture | grain on sizeTiny | 1.70 | at least 1.60 | pass |
 | light | texture | grain on sizeTiny stays quiet | 1.70 | at most 2.00 | pass |
-| light | texture | surface line on sizeSmall | 4.27 | at least 3.00 | pass |
-| light | texture | grain on sizeSmall | 1.70 | at least 1.60 | pass |
-| light | texture | grain on sizeSmall stays quiet | 1.70 | at most 2.00 | pass |
-| light | texture | surface line on sizeNear | 6.82 | at least 3.00 | pass |
+| light | texture | surface line on sizeSmall | 5.45 | at least 3.00 | pass |
+| light | texture | grain on sizeSmall | 1.71 | at least 1.60 | pass |
+| light | texture | grain on sizeSmall stays quiet | 1.71 | at most 2.00 | pass |
+| light | texture | surface line on sizeNear | 8.30 | at least 3.00 | pass |
 | light | texture | grain on sizeNear | 1.71 | at least 1.60 | pass |
 | light | texture | grain on sizeNear stays quiet | 1.71 | at most 2.00 | pass |
-| light | texture | surface line on sizeOver | 12.62 | at least 3.00 | pass |
-| light | texture | grain on sizeOver | 1.71 | at least 1.60 | pass |
-| light | texture | grain on sizeOver stays quiet | 1.71 | at most 2.00 | pass |
-| light | texture | surface line on sizeTinyMuted | 4.25 | at least 3.00 | pass |
+| light | texture | surface line on sizeOver | 14.40 | at least 3.00 | pass |
+| light | texture | grain on sizeOver | 1.72 | at least 1.60 | pass |
+| light | texture | grain on sizeOver stays quiet | 1.72 | at most 2.00 | pass |
+| light | texture | surface line on sizeTinyMuted | 3.82 | at least 3.00 | pass |
 | light | texture | grain on sizeTinyMuted | 1.36 | at least 1.30 | pass |
 | light | texture | grain on sizeTinyMuted stays quiet | 1.36 | at most 2.00 | pass |
-| light | texture | surface line on sizeSmallMuted | 5.03 | at least 3.00 | pass |
+| light | texture | surface line on sizeSmallMuted | 5.34 | at least 3.00 | pass |
 | light | texture | grain on sizeSmallMuted | 1.35 | at least 1.30 | pass |
 | light | texture | grain on sizeSmallMuted stays quiet | 1.35 | at most 2.00 | pass |
-| light | texture | surface line on sizeNearMuted | 7.22 | at least 3.00 | pass |
-| light | texture | grain on sizeNearMuted | 1.36 | at least 1.30 | pass |
-| light | texture | grain on sizeNearMuted stays quiet | 1.36 | at most 2.00 | pass |
-| light | texture | surface line on sizeOverMuted | 11.46 | at least 3.00 | pass |
-| light | texture | grain on sizeOverMuted | 1.37 | at least 1.30 | pass |
-| light | texture | grain on sizeOverMuted stays quiet | 1.37 | at most 2.00 | pass |
-| light | status colors apart | good and warning, full color vision | 18.68 | at least 12.00 | pass |
-| light | status colors apart | good and warning, deuteranopia | 13.46 | at least 8.00 | pass |
-| light | status colors apart | good and warning, protanopia | 18.03 | at least 8.00 | pass |
-| light | status colors apart | good and critical, full color vision | 26.33 | at least 12.00 | pass |
-| light | status colors apart | good and critical, deuteranopia | 12.10 | at least 8.00 | pass |
-| light | status colors apart | good and critical, protanopia | 10.54 | at least 8.00 | pass |
-| light | status colors apart | good and neutral, full color vision | 14.68 | at least 12.00 | pass |
-| light | status colors apart | good and neutral, deuteranopia | 11.83 | at least 8.00 | pass |
-| light | status colors apart | good and neutral, protanopia | 14.50 | at least 8.00 | pass |
-| light | status colors apart | warning and critical, full color vision | 18.23 | at least 12.00 | pass |
-| light | status colors apart | warning and critical, deuteranopia | 14.83 | at least 8.00 | pass |
-| light | status colors apart | warning and critical, protanopia | 8.05 | at least 8.00 | pass |
-| light | status colors apart | warning and neutral, full color vision | 12.55 | at least 12.00 | pass |
-| light | status colors apart | warning and neutral, deuteranopia | 12.28 | at least 8.00 | pass |
-| light | status colors apart | warning and neutral, protanopia | 11.47 | at least 8.00 | pass |
-| light | status colors apart | critical and neutral, full color vision | 25.00 | at least 12.00 | pass |
-| light | status colors apart | critical and neutral, deuteranopia | 21.53 | at least 8.00 | pass |
-| light | status colors apart | critical and neutral, protanopia | 11.50 | at least 8.00 | pass |
-| light | diverging pair apart | seriesA and seriesB, full color vision | 27.10 | at least 12.00 | pass |
-| light | diverging pair apart | seriesA and seriesB, deuteranopia | 27.90 | at least 8.00 | pass |
-| light | diverging pair apart | seriesA and seriesB, protanopia | 22.63 | at least 8.00 | pass |
-| dark | text contrast | text on bg | 16.54 | at least 4.50 | pass |
-| dark | text contrast | text on surface | 15.03 | at least 4.50 | pass |
-| dark | text contrast | text on surfaceRaised | 12.83 | at least 4.50 | pass |
-| dark | text contrast | textMuted on bg | 9.34 | at least 4.50 | pass |
-| dark | text contrast | textMuted on surface | 8.49 | at least 4.50 | pass |
-| dark | text contrast | textMuted on surfaceRaised | 7.24 | at least 4.50 | pass |
-| dark | text contrast | accent on bg | 10.54 | at least 4.50 | pass |
-| dark | text contrast | accent on surface | 9.58 | at least 4.50 | pass |
-| dark | text contrast | accent on surfaceRaised | 8.18 | at least 4.50 | pass |
-| dark | text contrast | accentText on accent | 9.39 | at least 4.50 | pass |
-| dark | text contrast | userText on userBg | 10.69 | at least 4.50 | pass |
-| dark | text contrast | good on surface | 9.83 | at least 4.50 | pass |
-| dark | text contrast | good on surfaceRaised | 8.39 | at least 4.50 | pass |
-| dark | text contrast | warning on surface | 11.21 | at least 4.50 | pass |
-| dark | text contrast | warning on surfaceRaised | 9.57 | at least 4.50 | pass |
-| dark | text contrast | critical on surface | 7.56 | at least 4.50 | pass |
-| dark | text contrast | critical on surfaceRaised | 6.45 | at least 4.50 | pass |
-| dark | text contrast | neutral on surface | 6.03 | at least 4.50 | pass |
-| dark | text contrast | neutral on surfaceRaised | 5.15 | at least 4.50 | pass |
-| dark | graphic contrast | borderStrong on bg | 6.38 | at least 3.00 | pass |
-| dark | graphic contrast | borderStrong on surface | 5.80 | at least 3.00 | pass |
-| dark | graphic contrast | borderStrong on surfaceRaised | 4.95 | at least 3.00 | pass |
-| dark | graphic contrast | focus on bg | 12.89 | at least 3.00 | pass |
-| dark | graphic contrast | focus on surface | 11.72 | at least 3.00 | pass |
-| dark | graphic contrast | focus on surfaceRaised | 10.00 | at least 3.00 | pass |
-| dark | graphic contrast | seriesA on surface | 7.86 | at least 3.00 | pass |
-| dark | graphic contrast | seriesA on surfaceRaised | 6.71 | at least 3.00 | pass |
-| dark | graphic contrast | seriesB on surface | 11.77 | at least 3.00 | pass |
-| dark | graphic contrast | seriesB on surfaceRaised | 10.05 | at least 3.00 | pass |
-| dark | graphic contrast | sizeTiny on surfaceRaised | 11.49 | at least 3.00 | pass |
-| dark | graphic contrast | sizeTiny on surface | 13.46 | at least 3.00 | pass |
-| dark | graphic contrast | sizeSmall on surfaceRaised | 8.42 | at least 3.00 | pass |
-| dark | graphic contrast | sizeSmall on surface | 9.86 | at least 3.00 | pass |
-| dark | graphic contrast | sizeNear on surfaceRaised | 4.98 | at least 3.00 | pass |
-| dark | graphic contrast | sizeNear on surface | 5.84 | at least 3.00 | pass |
-| dark | graphic contrast | sizeOver on surfaceRaised | 3.28 | at least 3.00 | pass |
-| dark | graphic contrast | sizeOver on surface | 3.85 | at least 3.00 | pass |
-| dark | graphic contrast | sizeTinyMuted on surfaceRaised | 9.04 | at least 3.00 | pass |
-| dark | graphic contrast | sizeTinyMuted on surface | 10.59 | at least 3.00 | pass |
-| dark | graphic contrast | sizeSmallMuted on surfaceRaised | 6.57 | at least 3.00 | pass |
-| dark | graphic contrast | sizeSmallMuted on surface | 7.69 | at least 3.00 | pass |
-| dark | graphic contrast | sizeNearMuted on surfaceRaised | 4.30 | at least 3.00 | pass |
-| dark | graphic contrast | sizeNearMuted on surface | 5.03 | at least 3.00 | pass |
-| dark | graphic contrast | sizeOverMuted on surfaceRaised | 3.14 | at least 3.00 | pass |
-| dark | graphic contrast | sizeOverMuted on surface | 3.68 | at least 3.00 | pass |
-| dark | decoration | backdrop wave on bg | 1.28 | at most 1.35 | pass |
-| dark | size scale | sizeTiny lighter than sizeSmall | 1.36 | at least 1.25 | pass |
-| dark | size scale | sizeSmall lighter than sizeNear | 1.69 | at least 1.25 | pass |
-| dark | size scale | sizeNear lighter than sizeOver | 1.52 | at least 1.25 | pass |
-| dark | size scale | sizeTinyMuted lighter than sizeSmallMuted | 1.38 | at least 1.25 | pass |
-| dark | size scale | sizeSmallMuted lighter than sizeNearMuted | 1.53 | at least 1.25 | pass |
-| dark | size scale | sizeNearMuted lighter than sizeOverMuted | 1.37 | at least 1.25 | pass |
-| dark | size scale | sizeTinyMuted has less color than sizeTiny | 1.22 | at most 1.89 | pass |
-| dark | size scale | sizeSmallMuted has less color than sizeSmall | 1.69 | at most 6.64 | pass |
-| dark | size scale | sizeNearMuted has less color than sizeNear | 2.51 | at most 10.35 | pass |
-| dark | size scale | sizeOverMuted has less color than sizeOver | 3.92 | at most 13.16 | pass |
-| dark | size scale | muted set has under half the color | 9.33 | at most 16.02 | pass |
-| dark | texture | surface line on sizeTiny | 14.81 | at least 3.00 | pass |
-| dark | texture | grain on sizeTiny | 1.72 | at least 1.60 | pass |
-| dark | texture | grain on sizeTiny stays quiet | 1.72 | at most 2.00 | pass |
-| dark | texture | surface line on sizeSmall | 10.85 | at least 3.00 | pass |
+| light | texture | surface line on sizeNearMuted | 7.07 | at least 3.00 | pass |
+| light | texture | grain on sizeNearMuted | 1.35 | at least 1.30 | pass |
+| light | texture | grain on sizeNearMuted stays quiet | 1.35 | at most 2.00 | pass |
+| light | texture | surface line on sizeOverMuted | 12.09 | at least 3.00 | pass |
+| light | texture | grain on sizeOverMuted | 1.36 | at least 1.30 | pass |
+| light | texture | grain on sizeOverMuted stays quiet | 1.36 | at most 2.00 | pass |
+| light | status colors apart | good and warning, full color vision | 25.87 | at least 12.00 | pass |
+| light | status colors apart | good and warning, deuteranopia | 25.19 | at least 8.00 | pass |
+| light | status colors apart | good and warning, protanopia | 26.95 | at least 8.00 | pass |
+| light | status colors apart | good and critical, full color vision | 30.16 | at least 12.00 | pass |
+| light | status colors apart | good and critical, deuteranopia | 27.56 | at least 8.00 | pass |
+| light | status colors apart | good and critical, protanopia | 22.73 | at least 8.00 | pass |
+| light | status colors apart | good and neutral, full color vision | 14.27 | at least 12.00 | pass |
+| light | status colors apart | good and neutral, deuteranopia | 14.95 | at least 8.00 | pass |
+| light | status colors apart | good and neutral, protanopia | 13.40 | at least 8.00 | pass |
+| light | status colors apart | warning and critical, full color vision | 23.63 | at least 12.00 | pass |
+| light | status colors apart | warning and critical, deuteranopia | 20.92 | at least 8.00 | pass |
+| light | status colors apart | warning and critical, protanopia | 13.12 | at least 8.00 | pass |
+| light | status colors apart | warning and neutral, full color vision | 15.56 | at least 12.00 | pass |
+| light | status colors apart | warning and neutral, deuteranopia | 15.11 | at least 8.00 | pass |
+| light | status colors apart | warning and neutral, protanopia | 16.58 | at least 8.00 | pass |
+| light | status colors apart | critical and neutral, full color vision | 17.79 | at least 12.00 | pass |
+| light | status colors apart | critical and neutral, deuteranopia | 14.06 | at least 8.00 | pass |
+| light | status colors apart | critical and neutral, protanopia | 9.73 | at least 8.00 | pass |
+| light | diverging pair apart | seriesA and seriesB, full color vision | 21.88 | at least 12.00 | pass |
+| light | diverging pair apart | seriesA and seriesB, deuteranopia | 21.49 | at least 8.00 | pass |
+| light | diverging pair apart | seriesA and seriesB, protanopia | 22.84 | at least 8.00 | pass |
+| dark | text contrast | text on bg | 14.12 | at least 4.50 | pass |
+| dark | text contrast | text on surface | 12.84 | at least 4.50 | pass |
+| dark | text contrast | text on surfaceRaised | 11.31 | at least 4.50 | pass |
+| dark | text contrast | textMuted on bg | 9.38 | at least 4.50 | pass |
+| dark | text contrast | textMuted on surface | 8.53 | at least 4.50 | pass |
+| dark | text contrast | textMuted on surfaceRaised | 7.51 | at least 4.50 | pass |
+| dark | text contrast | accent on bg | 9.18 | at least 4.50 | pass |
+| dark | text contrast | accent on surface | 8.36 | at least 4.50 | pass |
+| dark | text contrast | accent on surfaceRaised | 7.36 | at least 4.50 | pass |
+| dark | text contrast | accentText on accent | 10.98 | at least 4.50 | pass |
+| dark | text contrast | userText on userBg | 7.61 | at least 4.50 | pass |
+| dark | text contrast | good on surface | 6.71 | at least 4.50 | pass |
+| dark | text contrast | good on surfaceRaised | 5.91 | at least 4.50 | pass |
+| dark | text contrast | warning on surface | 10.19 | at least 4.50 | pass |
+| dark | text contrast | warning on surfaceRaised | 8.97 | at least 4.50 | pass |
+| dark | text contrast | critical on surface | 6.90 | at least 4.50 | pass |
+| dark | text contrast | critical on surfaceRaised | 6.07 | at least 4.50 | pass |
+| dark | text contrast | neutral on surface | 6.62 | at least 4.50 | pass |
+| dark | text contrast | neutral on surfaceRaised | 5.83 | at least 4.50 | pass |
+| dark | text contrast | text on depth 1 | 12.13 | at least 4.50 | pass |
+| dark | text contrast | textMuted on depth 1 | 8.06 | at least 4.50 | pass |
+| dark | text contrast | accent on depth 1 | 7.89 | at least 4.50 | pass |
+| dark | text contrast | text on depth 2 | 12.99 | at least 4.50 | pass |
+| dark | text contrast | textMuted on depth 2 | 8.63 | at least 4.50 | pass |
+| dark | text contrast | accent on depth 2 | 8.45 | at least 4.50 | pass |
+| dark | text contrast | text on depth 3 | 13.88 | at least 4.50 | pass |
+| dark | text contrast | textMuted on depth 3 | 9.22 | at least 4.50 | pass |
+| dark | text contrast | accent on depth 3 | 9.03 | at least 4.50 | pass |
+| dark | text contrast | text on depth 4 | 14.77 | at least 4.50 | pass |
+| dark | text contrast | textMuted on depth 4 | 9.82 | at least 4.50 | pass |
+| dark | text contrast | accent on depth 4 | 9.61 | at least 4.50 | pass |
+| dark | text contrast | text on depth 5 | 15.64 | at least 4.50 | pass |
+| dark | text contrast | textMuted on depth 5 | 10.39 | at least 4.50 | pass |
+| dark | text contrast | accent on depth 5 | 10.18 | at least 4.50 | pass |
+| dark | graphic contrast | borderStrong on bg | 6.07 | at least 3.00 | pass |
+| dark | graphic contrast | borderStrong on surface | 5.53 | at least 3.00 | pass |
+| dark | graphic contrast | borderStrong on surfaceRaised | 4.86 | at least 3.00 | pass |
+| dark | graphic contrast | focus on bg | 14.12 | at least 3.00 | pass |
+| dark | graphic contrast | focus on surface | 12.84 | at least 3.00 | pass |
+| dark | graphic contrast | focus on surfaceRaised | 11.31 | at least 3.00 | pass |
+| dark | graphic contrast | seriesA on surface | 10.31 | at least 3.00 | pass |
+| dark | graphic contrast | seriesA on surfaceRaised | 9.07 | at least 3.00 | pass |
+| dark | graphic contrast | seriesB on surface | 4.61 | at least 3.00 | pass |
+| dark | graphic contrast | seriesB on surfaceRaised | 4.06 | at least 3.00 | pass |
+| dark | graphic contrast | sizeTiny on surfaceRaised | 9.96 | at least 3.00 | pass |
+| dark | graphic contrast | sizeTiny on surface | 11.31 | at least 3.00 | pass |
+| dark | graphic contrast | sizeSmall on surfaceRaised | 6.07 | at least 3.00 | pass |
+| dark | graphic contrast | sizeSmall on surface | 6.90 | at least 3.00 | pass |
+| dark | graphic contrast | sizeNear on surfaceRaised | 4.84 | at least 3.00 | pass |
+| dark | graphic contrast | sizeNear on surface | 5.50 | at least 3.00 | pass |
+| dark | graphic contrast | sizeOver on surfaceRaised | 3.56 | at least 3.00 | pass |
+| dark | graphic contrast | sizeOver on surface | 4.05 | at least 3.00 | pass |
+| dark | graphic contrast | sizeTinyMuted on surfaceRaised | 8.85 | at least 3.00 | pass |
+| dark | graphic contrast | sizeTinyMuted on surface | 10.05 | at least 3.00 | pass |
+| dark | graphic contrast | sizeSmallMuted on surfaceRaised | 5.72 | at least 3.00 | pass |
+| dark | graphic contrast | sizeSmallMuted on surface | 6.50 | at least 3.00 | pass |
+| dark | graphic contrast | sizeNearMuted on surfaceRaised | 4.35 | at least 3.00 | pass |
+| dark | graphic contrast | sizeNearMuted on surface | 4.94 | at least 3.00 | pass |
+| dark | graphic contrast | sizeOverMuted on surfaceRaised | 3.40 | at least 3.00 | pass |
+| dark | graphic contrast | sizeOverMuted on surface | 3.86 | at least 3.00 | pass |
+| dark | decoration | backdrop wave on bg | 1.27 | at most 1.35 | pass |
+| dark | size scale | sizeTiny lighter than sizeSmall | 1.64 | at least 1.25 | pass |
+| dark | size scale | sizeSmall lighter than sizeNear | 1.25 | at least 1.25 | pass |
+| dark | size scale | sizeNear lighter than sizeOver | 1.36 | at least 1.25 | pass |
+| dark | size scale | sizeTinyMuted lighter than sizeSmallMuted | 1.55 | at least 1.25 | pass |
+| dark | size scale | sizeSmallMuted lighter than sizeNearMuted | 1.31 | at least 1.25 | pass |
+| dark | size scale | sizeNearMuted lighter than sizeOverMuted | 1.28 | at least 1.25 | pass |
+| dark | size scale | sizeTinyMuted has less color than sizeTiny | 0.35 | at most 4.80 | pass |
+| dark | size scale | sizeSmallMuted has less color than sizeSmall | 0.45 | at most 13.62 | pass |
+| dark | size scale | sizeNearMuted has less color than sizeNear | 2.13 | at most 10.96 | pass |
+| dark | size scale | sizeOverMuted has less color than sizeOver | 2.68 | at most 11.23 | pass |
+| dark | size scale | muted set has under half the color | 5.60 | at most 20.31 | pass |
+| dark | texture | surface line on sizeTiny | 14.49 | at least 3.00 | pass |
+| dark | texture | grain on sizeTiny | 1.71 | at least 1.60 | pass |
+| dark | texture | grain on sizeTiny stays quiet | 1.71 | at most 2.00 | pass |
+| dark | texture | surface line on sizeSmall | 8.83 | at least 3.00 | pass |
 | dark | texture | grain on sizeSmall | 1.70 | at least 1.60 | pass |
 | dark | texture | grain on sizeSmall stays quiet | 1.70 | at most 2.00 | pass |
-| dark | texture | surface line on sizeNear | 6.43 | at least 3.00 | pass |
-| dark | texture | grain on sizeNear | 1.71 | at least 1.60 | pass |
-| dark | texture | grain on sizeNear stays quiet | 1.71 | at most 2.00 | pass |
-| dark | texture | surface line on sizeOver | 4.52 | at least 3.00 | pass |
-| dark | texture | grain on sizeOver | 1.70 | at least 1.60 | pass |
-| dark | texture | grain on sizeOver stays quiet | 1.70 | at most 2.00 | pass |
-| dark | texture | surface line on sizeTinyMuted | 11.65 | at least 3.00 | pass |
+| dark | texture | surface line on sizeNear | 7.04 | at least 3.00 | pass |
+| dark | texture | grain on sizeNear | 1.70 | at least 1.60 | pass |
+| dark | texture | grain on sizeNear stays quiet | 1.70 | at most 2.00 | pass |
+| dark | texture | surface line on sizeOver | 5.18 | at least 3.00 | pass |
+| dark | texture | grain on sizeOver | 1.72 | at least 1.60 | pass |
+| dark | texture | grain on sizeOver stays quiet | 1.72 | at most 2.00 | pass |
+| dark | texture | surface line on sizeTinyMuted | 12.87 | at least 3.00 | pass |
 | dark | texture | grain on sizeTinyMuted | 1.35 | at least 1.30 | pass |
 | dark | texture | grain on sizeTinyMuted stays quiet | 1.35 | at most 2.00 | pass |
-| dark | texture | surface line on sizeSmallMuted | 8.46 | at least 3.00 | pass |
+| dark | texture | surface line on sizeSmallMuted | 8.32 | at least 3.00 | pass |
 | dark | texture | grain on sizeSmallMuted | 1.35 | at least 1.30 | pass |
 | dark | texture | grain on sizeSmallMuted stays quiet | 1.35 | at most 2.00 | pass |
-| dark | texture | surface line on sizeNearMuted | 5.54 | at least 3.00 | pass |
+| dark | texture | surface line on sizeNearMuted | 6.33 | at least 3.00 | pass |
 | dark | texture | grain on sizeNearMuted | 1.35 | at least 1.30 | pass |
 | dark | texture | grain on sizeNearMuted stays quiet | 1.35 | at most 2.00 | pass |
-| dark | texture | surface line on sizeOverMuted | 4.73 | at least 3.00 | pass |
+| dark | texture | surface line on sizeOverMuted | 4.95 | at least 3.00 | pass |
 | dark | texture | grain on sizeOverMuted | 1.35 | at least 1.30 | pass |
 | dark | texture | grain on sizeOverMuted stays quiet | 1.35 | at most 2.00 | pass |
-| dark | status colors apart | good and warning, full color vision | 19.51 | at least 12.00 | pass |
-| dark | status colors apart | good and warning, deuteranopia | 16.40 | at least 8.00 | pass |
-| dark | status colors apart | good and warning, protanopia | 13.00 | at least 8.00 | pass |
-| dark | status colors apart | good and critical, full color vision | 26.24 | at least 12.00 | pass |
-| dark | status colors apart | good and critical, deuteranopia | 9.75 | at least 8.00 | pass |
-| dark | status colors apart | good and critical, protanopia | 15.73 | at least 8.00 | pass |
-| dark | status colors apart | good and neutral, full color vision | 17.00 | at least 12.00 | pass |
-| dark | status colors apart | good and neutral, deuteranopia | 12.36 | at least 8.00 | pass |
-| dark | status colors apart | good and neutral, protanopia | 16.25 | at least 8.00 | pass |
-| dark | status colors apart | warning and critical, full color vision | 17.19 | at least 12.00 | pass |
-| dark | status colors apart | warning and critical, deuteranopia | 11.32 | at least 8.00 | pass |
-| dark | status colors apart | warning and critical, protanopia | 16.76 | at least 8.00 | pass |
-| dark | status colors apart | warning and neutral, full color vision | 24.75 | at least 12.00 | pass |
-| dark | status colors apart | warning and neutral, deuteranopia | 25.75 | at least 8.00 | pass |
-| dark | status colors apart | warning and neutral, protanopia | 22.82 | at least 8.00 | pass |
-| dark | status colors apart | critical and neutral, full color vision | 18.75 | at least 12.00 | pass |
-| dark | status colors apart | critical and neutral, deuteranopia | 14.95 | at least 8.00 | pass |
-| dark | status colors apart | critical and neutral, protanopia | 8.69 | at least 8.00 | pass |
-| dark | diverging pair apart | seriesA and seriesB, full color vision | 20.56 | at least 12.00 | pass |
-| dark | diverging pair apart | seriesA and seriesB, deuteranopia | 21.28 | at least 8.00 | pass |
-| dark | diverging pair apart | seriesA and seriesB, protanopia | 16.74 | at least 8.00 | pass |
+| dark | status colors apart | good and warning, full color vision | 25.62 | at least 12.00 | pass |
+| dark | status colors apart | good and warning, deuteranopia | 26.69 | at least 8.00 | pass |
+| dark | status colors apart | good and warning, protanopia | 22.37 | at least 8.00 | pass |
+| dark | status colors apart | good and critical, full color vision | 25.75 | at least 12.00 | pass |
+| dark | status colors apart | good and critical, deuteranopia | 22.72 | at least 8.00 | pass |
+| dark | status colors apart | good and critical, protanopia | 19.78 | at least 8.00 | pass |
+| dark | status colors apart | good and neutral, full color vision | 12.66 | at least 12.00 | pass |
+| dark | status colors apart | good and neutral, deuteranopia | 11.87 | at least 8.00 | pass |
+| dark | status colors apart | good and neutral, protanopia | 10.49 | at least 8.00 | pass |
+| dark | status colors apart | warning and critical, full color vision | 14.63 | at least 12.00 | pass |
+| dark | status colors apart | warning and critical, deuteranopia | 10.05 | at least 8.00 | pass |
+| dark | status colors apart | warning and critical, protanopia | 14.78 | at least 8.00 | pass |
+| dark | status colors apart | warning and neutral, full color vision | 16.66 | at least 12.00 | pass |
+| dark | status colors apart | warning and neutral, deuteranopia | 17.12 | at least 8.00 | pass |
+| dark | status colors apart | warning and neutral, protanopia | 15.99 | at least 8.00 | pass |
+| dark | status colors apart | critical and neutral, full color vision | 13.33 | at least 12.00 | pass |
+| dark | status colors apart | critical and neutral, deuteranopia | 11.09 | at least 8.00 | pass |
+| dark | status colors apart | critical and neutral, protanopia | 9.37 | at least 8.00 | pass |
+| dark | diverging pair apart | seriesA and seriesB, full color vision | 23.96 | at least 12.00 | pass |
+| dark | diverging pair apart | seriesA and seriesB, deuteranopia | 24.66 | at least 8.00 | pass |
+| dark | diverging pair apart | seriesA and seriesB, protanopia | 22.58 | at least 8.00 | pass |
 
 <!-- contrast:end -->
 
 ## Type
 
-| Role    | Face                    | Size and line                        | Use                               |
-| ------- | ----------------------- | ------------------------------------ | --------------------------------- |
-| Display | Instrument Serif 400    | 28/32 px, 22/28 px                   | the wordmark, the title of a view |
-| Text    | Inter Variable          | 12/16, 13/20, 15/24, 18/28, 24/32 px | everything else                   |
-| Code    | JetBrains Mono Variable | 0.92 em                              | file names, ids, commands         |
+| Role    | Face                                        | Use                                           |
+| ------- | ------------------------------------------- | --------------------------------------------- |
+| Display | Anybody, weight 750, width 112.5 percent    | the name, headlines, the one number of a view |
+| Text    | Hanken Grotesk, weights 400 to 700          | everything else                               |
+| Code    | the monospaced face of the reader's machine | commands, file names, ids                     |
 
-The type scale and the 4 px spacing grid are unchanged. The display face is narrow and light, so a
-view title is set at 22 px on the 28 px line the 18 px title had; no layout moved.
+The canvas draws the headline with the width of the display face only (`web/src/water/headline.ts`).
+A rule that sets the size of a headline must not repeat its family, weight and width: the minifier
+folds them into a shorthand that browsers reject. A browser test reads the built style sheet.
 
 ### Font files
 
-| File                                                                | Source                                                                                                                                                   | License                                                                                          | SHA-256                                                            |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| `web/src/design/fonts/InstrumentSerif-Regular.woff2` (27,440 bytes) | `https://github.com/Instrument/instrument-serif`, commit `65c0ef225f386a3c7e87570a4aa9cc0262c2fd81`, file `fonts/webfonts/InstrumentSerif-Regular.woff2` | SIL Open Font License 1.1 (`web/src/design/fonts/InstrumentSerif-OFL.txt`, from the same commit) | `ca21b99b0d6b88a0dc34cebfe48104611e5c7f8f92746bed26c37aa470174322` |
-| Inter Variable, Latin subset                                        | npm package `@fontsource-variable/inter` 5.3.0 (already a dependency)                                                                                    | SIL Open Font License 1.1                                                                        | pinned by `web/package-lock.json`                                  |
-| JetBrains Mono Variable, Latin subset                               | npm package `@fontsource-variable/jetbrains-mono` 5.3.0 (already a dependency)                                                                           | SIL Open Font License 1.1                                                                        | pinned by `web/package-lock.json`                                  |
+Both are the Latin subsets that Google Fonts serves, unchanged, under the SIL Open Font License 1.1.
+The licence is beside each file in `web/src/design/fonts/`.
 
-The display font is used as published, not subset or renamed. It is fetched by CSS with
-`font-display: swap`, so it is outside the JavaScript budget and does not delay the first frame.
+| File                           | Bytes  | Source                                                 | SHA-256                                                            |
+| ------------------------------ | ------ | ------------------------------------------------------ | ------------------------------------------------------------------ |
+| `Anybody-Display.woff2`        | 24,344 | Google Fonts, Anybody v13, `wdth` 112.5 and `wght` 750 | `4726a6eedfae14421216d1b64894179670a1a8a208fc6f691fa3fcefbb6060b2` |
+| `HankenGrotesk-Variable.woff2` | 34,704 | Google Fonts, Hanken Grotesk v12, `wght` 400 to 700    | `e9201eddf1d41d0b62253295d869ce3cf65768f7102b797f02c7f8c876b4a9d5` |
 
-## Motifs
+## Motifs of the explorer
+
+These belong to the explorer until it is rebuilt.
 
 | Motif            | Component                                         | Where                                                                                                       | Carries data      |
 | ---------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------- |
@@ -359,10 +374,10 @@ The display font is used as published, not subset or renamed. It is fetched by C
 | Still water      | `StillWater` in the empty `StatePanel`            | every empty state                                                                                           | no                |
 | Backdrop         | `Backdrop`                                        | along the bottom of the page, behind the footer                                                             | no                |
 
-**Mark.** Three stacked wave lines on a 32 px grid, the middle one in opposite phase, stroked in
-the accent color. The wordmark sets "Tidewater" beside it in the display face. The favicon is the
-same three paths in sea-glass teal on a deep-water tile, written as a data URL by
-`app/bootstrap.ts`, so the mark has one definition.
+**Mark.** Three stacked wave lines on a 32 px grid, stroked in the accent color, or in
+the text color on the landing page. The wordmark sets "Tidewater" beside it in the display face. The favicon is the
+same three paths, pale on a deep blue tile, written as a data URL by
+`web/src/shell/favicon.ts`, so the mark has one definition.
 
 **Wave divider.** A box 8 px tall in the strong border color at 55 percent opacity, cut to a
 sine of 48 px wavelength and 2 px amplitude by a mask that repeats one wavelength, `aria-hidden`.
@@ -441,7 +456,7 @@ behind a picture or a table. There is no other background.
 - `installLoopGuard` in `motion.ts` sets `data-page-hidden` on the root element while the tab is
   hidden, and `data-offscreen` on every element marked `data-loop` while an
   `IntersectionObserver` reports it out of view. CSS pauses the animation under either.
-- While the time-lapse plays, the root element carries `data-playing` (`app/bootstrap.ts`) and
+- While the time-lapse plays, the root element carries `data-playing` (`web/src/shell/favicon.ts`) and
   the one decorative loop (the strip wave) rests. The picture is then the one thing
   that moves. Measured at 1366x768 under 4x CPU throttling, the loops of an earlier draft (strip wave and a wave on the gauge) running beside playback
   put the 95th-percentile frame time at 50 to 67 ms; resting, it meets the 33 ms budget. The

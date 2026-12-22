@@ -1,4 +1,4 @@
-// The screenshot set: every view and state at three viewports in both themes, written to
+// The screenshot set: every view and state at four viewports in both themes, written to
 // docs/screenshots/ at the repository root. Titles carry @screenshots so the smoke gate can skip them.
 // The states themselves are listed in states.ts. Motion is allowed in the main set; a second set
 // repeats one state or more of each view under prefers-reduced-motion, with "reduced-motion" in the
@@ -6,7 +6,7 @@
 import { fileURLToPath } from "node:url";
 import { test, type Page } from "@playwright/test";
 import { SHOTS, type Shot } from "./states";
-import { DESKTOP, PHONE, routePublished, WIDE } from "./support";
+import { DESKTOP, PHONE, routePublished, TABLET, WIDE } from "./support";
 
 // TIDEWATER_SCREENSHOT_DIR (an absolute path ending in a slash) sends the images elsewhere, for a
 // look at work in progress that must not replace the reviewed set.
@@ -16,9 +16,12 @@ const outDir =
 // passing hour does not leave a hole in the set. A state that cannot be reached still fails.
 test.describe.configure({ retries: 2 });
 
-const VIEWPORTS = [WIDE, DESKTOP, PHONE] as const;
+const VIEWPORTS = [WIDE, DESKTOP, TABLET, PHONE] as const;
 const THEMES = ["light", "dark"] as const;
 const REDUCED_MOTION_SHOTS: readonly string[] = [
+  "landing-hero-fragmented",
+  "landing-hero-compacted",
+  "landing-story-unsafe",
   "timelapse-ready-healing",
   "timelapse-loading",
   "timelapse-empty-no-evidence",
@@ -30,7 +33,8 @@ const REDUCED_MOTION_SHOTS: readonly string[] = [
 
 async function capture(page: Page, shot: Shot, file: string): Promise<void> {
   await routePublished(page, shot.overrides);
-  await page.goto(`/${shot.hash}`);
+  await shot.prepare?.(page);
+  await page.goto(shot.address);
   await shot.arrange(page);
   await page.evaluate(() => document.fonts.ready);
   // Park the pointer in a corner, so no control is captured in its hover state.
@@ -39,7 +43,11 @@ async function capture(page: Page, shot: Shot, file: string): Promise<void> {
   await page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   });
-  await page.screenshot({ path: `${outDir}${file}`, fullPage: true, animations: "disabled" });
+  await page.screenshot({
+    path: `${outDir}${file}`,
+    fullPage: shot.screenOnly !== true,
+    animations: "disabled",
+  });
 }
 
 for (const theme of THEMES) {

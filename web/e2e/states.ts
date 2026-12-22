@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
-import { fixtureText, json, openReport, sampleBundle, type Overrides } from "./support";
+import { fixtureText, json, openReport, sampleBundle, type Overrides, withoutWebGl } from "./support";
 
 const evidenceDir = fileURLToPath(new URL("../../evidence/", import.meta.url));
 
@@ -15,7 +15,11 @@ function evidenceJson(path: string): Record<string, unknown> {
 
 export interface Shot {
   readonly name: string;
-  readonly hash: string;
+  readonly address: string;
+  /** What the browser is like before the page opens. */
+  readonly prepare?: (page: Page) => Promise<void>;
+  /** Only what is on the screen is captured. The water stays behind the page and has no full-page picture. */
+  readonly screenOnly?: boolean;
   readonly overrides?: Overrides;
   /** Brings the page to the state; ends when the state is on screen. */
   readonly arrange: (page: Page) => Promise<void>;
@@ -44,19 +48,110 @@ async function dropBundle(page: Page): Promise<void> {
   await expect(page.getByText("Showing your report:")).toBeVisible();
 }
 
+/** Brings a part of the landing page to the top of the screen. */
+async function toSection(page: Page, id: string): Promise<void> {
+  await page.evaluate((name) => {
+    document.getElementById(name)?.scrollIntoView({ behavior: "instant" });
+  }, id);
+}
+
+const MOMENTS = (evidenceJson("scenarios/tidewater-fragment-and-heal.json").frames as unknown[]).length;
+
+async function toMoment(page: Page, frame: number): Promise<void> {
+  await toSection(page, "lapse");
+  const slider = page.getByRole("slider", { name: "Moment" });
+  await slider.fill(String(frame));
+  await expect(page.getByText(`${String(frame + 1)} of ${String(MOMENTS)}`)).toBeVisible();
+}
+
+async function toStoryEnd(page: Page, engine: string): Promise<void> {
+  await toSection(page, "story");
+  await page.getByRole("button", { name: engine }).click();
+  await page.getByRole("list").filter({ hasText: "Compaction starts" }).getByRole("button").last().click();
+}
+
+const button = (page: Page, name: string) => page.getByRole("button", { name });
+
+/** The landing page. Its evidence is part of the build, so it has no loading or error state. */
+const LANDING_SHOTS: readonly Shot[] = [
+  {
+    name: "landing-hero-fragmented",
+    address: "/",
+    screenOnly: true,
+    arrange: (page) => expect(button(page, "Compact them")).toBeVisible(),
+  },
+  {
+    name: "landing-hero-compacted",
+    address: "/",
+    screenOnly: true,
+    arrange: async (page) => {
+      await button(page, "Compact them").click();
+      await expect(page.getByText("fewer files to open")).toBeVisible();
+      await page.waitForTimeout(4000);
+    },
+  },
+  {
+    name: "landing-hero-without-webgl",
+    address: "/",
+    screenOnly: true,
+    prepare: withoutWebGl,
+    arrange: async (page) => {
+      await expect(page.getByText("compacted into")).toBeVisible();
+      await expect(button(page, "Compact them")).toHaveCount(0);
+    },
+  },
+  { name: "landing-lapse-fragmented", address: "/", screenOnly: true, arrange: (page) => toMoment(page, 15) },
+  { name: "landing-lapse-compacted", address: "/", screenOnly: true, arrange: (page) => toMoment(page, 16) },
+  {
+    name: "landing-story-unsafe",
+    address: "/",
+    screenOnly: true,
+    arrange: async (page) => {
+      await toStoryEnd(page, "Does not check");
+      await expect(page.getByText("Row 1842 is back")).toBeVisible();
+    },
+  },
+  {
+    name: "landing-story-safe",
+    address: "/",
+    screenOnly: true,
+    arrange: async (page) => {
+      await toStoryEnd(page, "Checks before it commits");
+      await expect(page.getByText("Row 1842 stays deleted, and")).toBeVisible();
+    },
+  },
+  {
+    name: "landing-footer",
+    address: "/",
+    screenOnly: true,
+    arrange: async (page) => {
+      await page.evaluate(() => {
+        window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" });
+      });
+      await expect(page.locator(".water")).toHaveAttribute("data-view", "deep");
+    },
+  },
+  { name: "landing-page", address: "/", arrange: (page) => seeHeading(page, "Run it on your machine") },
+];
+
 export const SHOTS: readonly Shot[] = [
-  { name: "timelapse-ready-fragmented", hash: "#/timelapse", arrange: (page) => toFrame(page, 16) },
-  { name: "timelapse-ready-healing", hash: "#/timelapse", arrange: (page) => toFrame(page, 17) },
-  { name: "timelapse-ready-healed", hash: "#/timelapse", arrange: (page) => toFrame(page, 19) },
+  ...LANDING_SHOTS,
+  {
+    name: "timelapse-ready-fragmented",
+    address: "/explore/#/timelapse",
+    arrange: (page) => toFrame(page, 16),
+  },
+  { name: "timelapse-ready-healing", address: "/explore/#/timelapse", arrange: (page) => toFrame(page, 17) },
+  { name: "timelapse-ready-healed", address: "/explore/#/timelapse", arrange: (page) => toFrame(page, 19) },
   {
     name: "timelapse-loading",
-    hash: "#/timelapse",
+    address: "/explore/#/timelapse",
     overrides: { "*": "hang" },
     arrange: (page) => expect(page.getByText("Loading the scenario")).toBeVisible(),
   },
   {
     name: "timelapse-empty-no-maintenance",
-    hash: "#/timelapse",
+    address: "/explore/#/timelapse",
     // No published scenario is without maintenance, so the state is shown with a sample one. It is
     // opened as a report, which the page labels as such. Serving it in place of a published file
     // would put a sample number under the heading and the file name of the published evidence.
@@ -70,19 +165,19 @@ export const SHOTS: readonly Shot[] = [
   },
   {
     name: "timelapse-empty-no-evidence",
-    hash: "#/timelapse",
+    address: "/explore/#/timelapse",
     overrides: { "*": "missing" },
     arrange: (page) => expect(page.getByText("No scenario has been generated yet")).toBeVisible(),
   },
   {
     name: "timelapse-error",
-    hash: "#/timelapse",
+    address: "/explore/#/timelapse",
     overrides: { "scenarios/fragment-and-heal.json": WRONG_SHAPE },
     arrange: (page) => expect(page.getByText("The scenario could not be shown")).toBeVisible(),
   },
   {
     name: "timelapse-your-report",
-    hash: "#/timelapse",
+    address: "/explore/#/timelapse",
     arrange: async (page) => {
       await dropBundle(page);
       await toFrame(page, 14);
@@ -90,16 +185,20 @@ export const SHOTS: readonly Shot[] = [
   },
   {
     name: "timelapse-your-report-rejected",
-    hash: "#/timelapse",
+    address: "/explore/#/timelapse",
     arrange: async (page) => {
       await openReport(page, "notes.json", '{"schema_version": "0.3", "kind": "bundle"}');
       await expect(page.getByText("This report file cannot be shown")).toBeVisible();
     },
   },
-  { name: "matrix-ready", hash: "#/matrix", arrange: (page) => seeHeading(page, "Conformance matrix") },
+  {
+    name: "matrix-ready",
+    address: "/explore/#/matrix",
+    arrange: (page) => seeHeading(page, "Conformance matrix"),
+  },
   {
     name: "matrix-playback-finding",
-    hash: "#/matrix",
+    address: "/explore/#/matrix",
     arrange: async (page) => {
       // The published finding is pending and has no playback, so this is shown with the sample bundle.
       await dropBundle(page);
@@ -109,7 +208,7 @@ export const SHOTS: readonly Shot[] = [
   },
   {
     name: "matrix-playback-pass",
-    hash: "#/matrix",
+    address: "/explore/#/matrix",
     arrange: async (page) => {
       await page.getByRole("button", { name: /tidewater on race-the-merge/ }).click();
       await expect(page.getByText("No invariant was violated in this run")).toBeVisible();
@@ -117,7 +216,7 @@ export const SHOTS: readonly Shot[] = [
   },
   {
     name: "matrix-playback-not-recorded",
-    hash: "#/matrix",
+    address: "/explore/#/matrix",
     arrange: async (page) => {
       // Every published cell kept its playback, so this state is shown with the sample bundle.
       await dropBundle(page);
@@ -127,7 +226,7 @@ export const SHOTS: readonly Shot[] = [
   },
   {
     name: "matrix-playback-observed",
-    hash: "#/matrix",
+    address: "/explore/#/matrix",
     arrange: async (page) => {
       // No published cell is an observed one, so this detail is shown with the sample bundle.
       await dropBundle(page);
@@ -138,7 +237,7 @@ export const SHOTS: readonly Shot[] = [
   },
   {
     name: "matrix-playback-not-exercised",
-    hash: "#/matrix",
+    address: "/explore/#/matrix",
     arrange: async (page) => {
       await page.getByRole("button", { name: /zamboni on merge-pressure/ }).click();
       await expect(page.getByText(/so what this scenario tests did not happen/)).toBeVisible();
@@ -146,73 +245,73 @@ export const SHOTS: readonly Shot[] = [
   },
   {
     name: "matrix-loading",
-    hash: "#/matrix",
+    address: "/explore/#/matrix",
     overrides: { "matrix.json": "hang" },
     arrange: (page) => expect(page.getByText("Loading the conformance matrix")).toBeVisible(),
   },
   {
     name: "matrix-empty",
-    hash: "#/matrix",
+    address: "/explore/#/matrix",
     overrides: emptied("matrix.json", { cells: [] }),
     arrange: (page) => expect(page.getByText("The matrix has no cells")).toBeVisible(),
   },
   {
     name: "matrix-empty-no-evidence",
-    hash: "#/matrix",
+    address: "/explore/#/matrix",
     overrides: { "*": "missing" },
     arrange: (page) => expect(page.getByText("No conformance matrix has been generated yet")).toBeVisible(),
   },
   {
     name: "matrix-error",
-    hash: "#/matrix",
+    address: "/explore/#/matrix",
     overrides: { "matrix.json": NOT_JSON },
     arrange: (page) => expect(page.getByText("The conformance matrix could not be shown")).toBeVisible(),
   },
   {
     name: "matrix-your-report",
-    hash: "#/matrix",
+    address: "/explore/#/matrix",
     arrange: async (page) => {
       await dropBundle(page);
       await seeHeading(page, "Conformance matrix");
     },
   },
-  { name: "cost-ready", hash: "#/cost", arrange: (page) => seeHeading(page, /What if/) },
+  { name: "cost-ready", address: "/explore/#/cost", arrange: (page) => seeHeading(page, /What if/) },
   {
     name: "cost-loading",
-    hash: "#/cost",
+    address: "/explore/#/cost",
     overrides: { "cost.json": "hang", "benchmarks.json": "hang" },
     arrange: (page) => expect(page.getByText("Loading the cost report")).toBeVisible(),
   },
   {
     name: "cost-empty",
-    hash: "#/cost",
+    address: "/explore/#/cost",
     overrides: emptied("cost.json", { operations: [] }),
     arrange: (page) => expect(page.getByText("The cost file has no measured operations")).toBeVisible(),
   },
   {
     name: "cost-empty-no-evidence",
-    hash: "#/cost",
+    address: "/explore/#/cost",
     overrides: { "*": "missing" },
     arrange: (page) => expect(page.getByText("No cost report has been generated yet")).toBeVisible(),
   },
   {
     name: "cost-error",
-    hash: "#/cost",
+    address: "/explore/#/cost",
     overrides: emptied("cost.json", { coefficients: {} }),
     arrange: (page) => expect(page.getByText("The cost report could not be shown")).toBeVisible(),
   },
   {
     name: "cost-your-report",
-    hash: "#/cost",
+    address: "/explore/#/cost",
     arrange: async (page) => {
       await dropBundle(page);
       await seeHeading(page, /What if/);
     },
   },
-  { name: "teeth-ready", hash: "#/teeth", arrange: (page) => seeHeading(page, "Soak run") },
+  { name: "teeth-ready", address: "/explore/#/teeth", arrange: (page) => seeHeading(page, "Soak run") },
   {
     name: "teeth-ready-decision-open",
-    hash: "#/teeth",
+    address: "/explore/#/teeth",
     arrange: async (page) => {
       // The first row left undetected by decision, with its whole decision text open.
       await seeHeading(page, "Soak run");
@@ -224,31 +323,31 @@ export const SHOTS: readonly Shot[] = [
   },
   {
     name: "teeth-loading",
-    hash: "#/teeth",
+    address: "/explore/#/teeth",
     overrides: { "mutants.json": "hang", "soak.json": "hang" },
     arrange: (page) => expect(page.getByText("Loading the injected-bug table")).toBeVisible(),
   },
   {
     name: "teeth-empty",
-    hash: "#/teeth",
+    address: "/explore/#/teeth",
     overrides: emptied("mutants.json", { mutants: [] }),
     arrange: (page) => expect(page.getByText("No injected bug has been run")).toBeVisible(),
   },
   {
     name: "teeth-empty-no-evidence",
-    hash: "#/teeth",
+    address: "/explore/#/teeth",
     overrides: { "*": "missing" },
     arrange: (page) => expect(page.getByText("No injected-bug table has been generated yet")).toBeVisible(),
   },
   {
     name: "teeth-error",
-    hash: "#/teeth",
+    address: "/explore/#/teeth",
     overrides: emptied("mutants.json", { schema_version: "2.0" }),
     arrange: (page) => expect(page.getByText("The injected-bug table could not be shown")).toBeVisible(),
   },
   {
     name: "teeth-your-report",
-    hash: "#/teeth",
+    address: "/explore/#/teeth",
     arrange: async (page) => {
       await dropBundle(page);
       await seeHeading(page, "Soak run");
