@@ -1,6 +1,5 @@
 // Particles whose place is a function of their number and age: files bursting into dither cells,
 // and the spray of a splash.
-import { MAX_GROUPS } from "./frameBlock";
 import { COMMON, PROJECT, swell, TONES } from "./glsl";
 import type { Program, Shaders } from "./gpu";
 
@@ -10,10 +9,10 @@ export const PARTICLE_LIFE = 3;
 
 export const PARTICLES: Shaders = [
   `${COMMON}${PROJECT}
-${swell("swell", 4)}
+${swell(4)}
 uniform float uSplashing; flat out float vAge,vPick;
 void main(){ bool wet=uSplashing>.5; float id=float(gl_VertexID),a=uNow-(wet?uSplashAt:uCompactAt)-hash(id)*(wet?.04:.16),life=.8+hash(id+5.)*(wet?.7:1.5);
- vec4 k=wet?uSplash:uBerth[gl_VertexID%clamp(int(uGroups),1,${MAX_GROUPS})]; vec2 at=k.xy+(vec2(hash(id+11.),hash(id+17.))-.5)*k.zw;
+ vec4 k=wet?uSplash:uBerth[gl_VertexID%max(int(uGroups),1)]; vec2 at=k.xy+(vec2(hash(id+11.),hash(id+17.))-.5)*k.zw;
  float an=6.2832*hash(id+21.),sp=hash(id+31.),up=hash(id+37.);
  vec3 v=wet?vec3(cos(an)*(.5+sp*2.2),1.6+up*4.2,sin(an)*(.4+sp*1.6)):vec3(cos(an)*(1.+sp*4.2),3.2+up*6.2,sin(an)*(1.+sp*3.));
  vec3 p=vec3(at.x,swell(at).x+.15,at.y)+v*a-vec3(0,wet?6.:5.4,0)*a*a; vAge=a/life; vPick=hash(id+41.);

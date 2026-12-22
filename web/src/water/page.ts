@@ -13,13 +13,17 @@ export class Page {
   /** Calls back when a part comes in or goes out, when the page scrolls and when the tab is hidden or shown. */
   constructor(changed: () => void) {
     this.#changed = changed;
-    this.#observer = new IntersectionObserver((entries) => {
-      for (const { target, isIntersecting } of entries) {
-        if (isIntersecting) this.#seen.add(target);
-        else this.#seen.delete(target);
-      }
-      changed();
-    });
+    this.#observer = new IntersectionObserver(
+      (entries) => {
+        // By area: a part that only touches the edge of the screen counts as intersecting.
+        for (const { target, intersectionRatio } of entries) {
+          if (intersectionRatio > 0) this.#seen.add(target);
+          else this.#seen.delete(target);
+        }
+        changed();
+      },
+      { threshold: 1e-6 },
+    );
     document.addEventListener("visibilitychange", changed);
     window.addEventListener("scroll", changed, { passive: true });
   }

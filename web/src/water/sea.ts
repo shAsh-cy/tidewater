@@ -10,12 +10,12 @@ const ROWS = 120;
 
 export const SEA: Shaders = [
   `${COMMON}${PROJECT}${RIPPLE}
-${swell("swell", 4)}
+${swell(4)}
 layout(location=0) in vec2 aGrid; out vec3 vP; out float vH;
 void main(){ float y=mix(-1.75,uHor-.004,aGrid.y),z=${LENS}*(uCam.y-uSwell)/(uHor-y),x=uCam.x+(aGrid.x*1.24-.62)*2.*z*uRes.x/uRes.y/${LENS};
  float h=swell(vec2(x,z)).x+ripple(vec2(x,z)).x; vP=vec3(x,h,z); vH=h-uSwell; gl_Position=project(vP); }`,
   `${COMMON}${RIPPLE}${TONES}${VEINS}
-${swell("swell", 7)}
+${swell(7)}
 in vec3 vP; in float vH; uniform sampler2D uHeadline; out vec4 o;
 void main(){ vec2 p=vP.xz; float z=p.y,th=bayer(gl_FragCoord.xy); vec3 r=ripple(p); vec2 g=(swell(p).yz*1.75+r.yz*1.2)/(1.+z*.035);
  vec3 n=normalize(vec3(-g.x,1.,-g.y)),eye=normalize(vP-vec3(uCam,0)); float F=.03+.97*pow(1.-max(dot(-eye,n),0.),4.);

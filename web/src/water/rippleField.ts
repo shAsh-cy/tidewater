@@ -23,8 +23,8 @@ void main(){ ivec2 p=ivec2(gl_FragCoord.xy),m=textureSize(uField,0)-1;
 ];
 
 const NO_DROP: Drop = [0, 0, 1, 0];
-/** Height at which a ripple no longer changes a tone. */
-const FLAT = 0.0005;
+/** Share of a drop at which its ripples hardly change a tone. */
+const FLAT = 0.008;
 
 export interface FieldShape {
   readonly columns: number;
@@ -55,7 +55,9 @@ export class RippleField {
     this.#uDrop = program.at("uDrop");
     this.#uSize = program.at("uSize");
     this.#uKeep = program.at("uKeep");
-    this.#fade = Math.ceil(Math.log(FLAT) / Math.log(shape.keep));
+    // A step keeps this share of the height, but a wave swings between two steps: its height falls
+    // only by the square root of it.
+    this.#fade = Math.ceil((2 * Math.log(FLAT)) / Math.log(shape.keep));
     this.#front = createTarget(gl, "field", shape.columns, shape.rows);
     this.#back = createTarget(gl, "field", shape.columns, shape.rows);
   }

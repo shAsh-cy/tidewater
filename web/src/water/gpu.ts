@@ -26,7 +26,7 @@ function compile(gl: WebGL2RenderingContext, type: number, source: string): WebG
 function finish(gl: WebGL2RenderingContext, id: WebGLProgram, shaders: readonly WebGLShader[]): Program {
   if (!gl.getProgramParameter(id, gl.LINK_STATUS)) {
     const logs = [gl.getProgramInfoLog(id), ...shaders.map((shader) => gl.getShaderInfoLog(shader))];
-    throw new Error(`Shader program failed: ${logs.filter(Boolean).join("\n")}`);
+    throw new Error(`Shader program failed: ${logs.join("\n")}`);
   }
   for (const shader of shaders) gl.deleteShader(shader);
   const bind = () => {

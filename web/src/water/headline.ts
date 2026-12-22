@@ -21,27 +21,9 @@ void main(){ vec2 uv=gl_FragCoord.xy/uFull,cell=floor(gl_FragCoord.xy/uCell),off
 /** Room around the text for ripples to push it into, in CSS pixels. */
 const PAD = 40;
 
-/** Computed font-stretch is a percentage, but a 2D canvas takes only the keyword. */
-const STRETCH: Readonly<Record<string, CanvasFontStretch>> = {
-  "50%": "ultra-condensed",
-  "62.5%": "extra-condensed",
-  "75%": "condensed",
-  "87.5%": "semi-condensed",
-  "112.5%": "semi-expanded",
-  "125%": "expanded",
-  "150%": "extra-expanded",
-  "200%": "ultra-expanded",
-};
-
 export interface HeadlineImage {
   readonly image: HTMLCanvasElement;
   readonly box: HeadlineBox;
-}
-
-function setFont(context: CanvasRenderingContext2D, css: CSSStyleDeclaration): void {
-  context.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
-  context.fontStretch = STRETCH[css.fontStretch] ?? "normal";
-  context.letterSpacing = css.letterSpacing;
 }
 
 /** Draws the text of the h1 where the page lays it out. Each child element is one line. */
@@ -56,7 +38,10 @@ export function readHeadline(headline: HTMLElement, hero: HTMLElement, ratio: nu
   let baseline = 0;
   if (context) {
     context.scale(ratio, ratio);
-    setFont(context, css);
+    context.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+    // The page gives a percentage and a 2D canvas takes only keywords. This is the width of the headlines.
+    context.fontStretch = css.fontStretch === "112.5%" ? "semi-expanded" : "normal";
+    context.letterSpacing = css.letterSpacing;
     const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = context.measureText("H");
     for (const line of headline.children) {
       const rect = line.getBoundingClientRect();

@@ -1,10 +1,11 @@
 // What the water looks like on real screens: sizes, pixel ratios, themes, and any set of files.
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { EDGE, edgeCell } from "../src/water/dither";
 import type { FileGroup } from "../src/water/files";
 import { rgb, WATER } from "../src/water/ramps";
 import {
   countColors,
+  difference,
   glError,
   holdClock,
   open,
@@ -173,3 +174,62 @@ for (const [name, files] of Object.entries(FILES)) {
     expect(await pending(page)).toBe(1);
   });
 }
+
+test("a new pixel ratio, as on a second monitor, gets a canvas of that size", async ({ page, context }) => {
+  await open(page);
+  await step(page, 2);
+  const session = await context.newCDPSession(page);
+  const metrics = { width: 1040, height: 600, mobile: false };
+  await session.send("Emulation.setDeviceMetricsOverride", { ...metrics, deviceScaleFactor: 2 });
+  await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBe(2);
+  await expect
+    .poll(async () => {
+      await step(page, 1);
+      return page.evaluate(() => document.querySelector("canvas")?.width);
+    })
+    .toBe(2080);
+});
+
+test("a headline that has gone leaves no reflection in the sea", async ({ page, context }) => {
+  // On one page the headline is taken away after it was drawn, on the other one before.
+  const run = async (target: Page, framesBefore: number) => {
+    await open(target);
+    await step(target, framesBefore);
+    await target.evaluate(() => {
+      const headline = document.querySelector("h1");
+      if (headline) (window as unknown as TestWindow).water.showHeadline(headline)();
+    });
+    await step(target, 5 - framesBefore);
+    return (await rawPixels(target)).data;
+  };
+  const gone = await run(page, 3);
+  const never = await run(await context.newPage(), 0);
+  expect(difference(gone, never)).toBe(0);
+});
+
+test("the headline can be seen while the footer is on the screen too", async ({ page }) => {
+  await page.setViewportSize({ width: 1040, height: 1300 });
+  await open(page);
+  await page.evaluate(() => {
+    document.querySelector("section")?.style.setProperty("display", "none");
+    document.querySelector<HTMLElement>(".hero")?.style.setProperty("height", "640px");
+  });
+  await expect(page.getByRole("contentinfo")).toBeInViewport();
+  // An observer made now reports after the one of the water, which then knows of the footer.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const last = new IntersectionObserver(() => {
+          last.disconnect();
+          resolve();
+        });
+        last.observe(document.body);
+      }),
+  );
+  await step(page, 2);
+  const asText = await page.getByRole("heading", { level: 1 }).evaluate((h1) => getComputedStyle(h1).color);
+  const { data } = await rawPixels(page);
+  const letters = countColors(data, [WATER.light.ink]);
+  // Either the page shows the text or the canvas draws it.
+  expect(asText !== "rgba(0, 0, 0, 0)" || letters > 1000).toBe(true);
+});

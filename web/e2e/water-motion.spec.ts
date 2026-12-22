@@ -155,3 +155,112 @@ test("a context lost twice, once in a burst and once off the page, comes back ea
   expect(await mode(page)).toBe("running");
   expect(await glError(page)).toBe(0);
 });
+
+test("no frame is asked for when the hero ends exactly at the top of the screen", async ({ page }) => {
+  await open(page);
+  await step(page, 2);
+  await page.evaluate(() => {
+    scrollTo(0, document.querySelector<HTMLElement>(".hero")?.offsetHeight ?? 0);
+  });
+  await expect(page.locator(".hero")).not.toBeInViewport({ ratio: 0.001 });
+  await expect.poll(() => pending(page)).toBe(0);
+});
+
+test("no frame is asked for while the page says that something covers the whole canvas", async ({ page }) => {
+  await open(page);
+  await step(page, 2);
+  await page.evaluate(() => {
+    const cover = document.body.appendChild(document.createElement("div"));
+    for (const [name, value] of Object.entries({ position: "fixed", inset: "0", background: "#fff" }))
+      cover.style.setProperty(name, value);
+    (window as unknown as TestWindow).water.setCovered(true);
+  });
+  await expect.poll(() => pending(page)).toBe(0);
+  await page.evaluate(() => {
+    (window as unknown as TestWindow).water.setCovered(false);
+  });
+  expect(await pending(page)).toBe(1);
+});
+
+test("a burst right after new files looks like one a frame later", async ({ page, context }) => {
+  const run = async (target: Page, late: boolean) => {
+    await open(target);
+    await target.evaluate((wait) => {
+      const { water, step: go } = window as unknown as TestWindow;
+      water.setFiles([]);
+      go(4);
+      if (!wait) go(1);
+      water.setFiles([{ small: [1e6, 2e6, 3e6], merged: [6e6] }]);
+      if (wait) go(1);
+      water.burst();
+      go(20);
+    }, late);
+    return (await rawPixels(target)).data;
+  };
+  expect(difference(await run(page, false), await run(await context.newPage(), true))).toBe(0);
+});
+
+test("a burst before the first frame looks like one just after it", async ({ page, context }) => {
+  // The landing page bursts on load, so its files must be on the sea before anything was drawn.
+  const run = async (target: Page, framesBefore: number) => {
+    await open(target);
+    await target.evaluate((count) => {
+      const { water, step: go } = window as unknown as TestWindow;
+      // The first frame takes no time, so both pages burst at time zero.
+      go(count);
+      water.burst();
+      go(21 - count);
+    }, framesBefore);
+    return (await rawPixels(target)).data;
+  };
+  const before = await run(page, 0);
+  expect(countColors(before, ["#ffa66f"])).toBeGreaterThan(300);
+  expect(difference(before, await run(await context.newPage(), 1))).toBe(0);
+});
+
+test("a split right after a burst shows no merged file that had not come up yet", async ({ page }) => {
+  await open(page);
+  const merged = async () => countColors((await rawPixels(page)).data, ["#1769b0"]);
+  await step(page, 2);
+  await page.evaluate(() => {
+    (window as unknown as TestWindow).water.burst();
+  });
+  await step(page, 5);
+  expect(await merged()).toBe(0);
+  await page.evaluate(() => {
+    (window as unknown as TestWindow).water.split();
+  });
+  expect(await merged()).toBe(0);
+});
+
+for (const [where, frames] of [
+  ["at two thirds of the way", 260],
+  ["when its field is cleared", 331],
+] as const) {
+  test(`a ripple fades out and does not vanish from one frame to the next: ${where}`, async ({
+    page,
+    context,
+  }) => {
+    // Frames of 40 ms are 2.4 steps each. The field of the sea is cleared 800 steps after its last
+    // drop: look ten steps apart, once around step 630 and once around the clearing.
+    const run = async (target: Page, splashes: number) => {
+      await open(target);
+      await step(target, 1);
+      await target.evaluate((count) => {
+        for (let i = 0; i < count; i += 1) (window as unknown as TestWindow).water.splash(500, 520);
+      }, splashes);
+      for (let left: number = frames; left > 0; left -= 26) await step(target, Math.min(26, left), 40);
+      const before = (await rawPixels(target)).data;
+      await step(target, 9);
+      return { before, after: (await rawPixels(target)).data };
+    };
+    const calm = await run(page, 0);
+    const splashed = await run(await context.newPage(), 1);
+    const [before, after] = [
+      difference(calm.before, splashed.before),
+      difference(calm.after, splashed.after),
+    ];
+    // Most of what could be seen ten steps ago can still be seen, or there was next to nothing.
+    expect(before - after).toBeLessThan(before * 0.75 + 100);
+  });
+}

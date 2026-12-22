@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { layoutFiles, type Box, type FileGroup } from "./files";
+import { createStage, EYE, screenAt } from "./stage";
 
 const volume = ({ size: [w, h, d] }: Box) => w * h * d;
 const total = (boxes: readonly Box[]) => boxes.reduce((sum, box) => sum + volume(box), 0);
@@ -78,5 +79,43 @@ describe("the boxes of the files", () => {
     );
     const [first, , second] = boxes.map(volume);
     expect((second ?? 0) / (first ?? 1)).toBeCloseTo(4, 9);
+  });
+
+  // Six partitions have room for their particles in a burst, so six must have room on the sea.
+  it.each([
+    ["five partitions, wide", 5, 1, 1.78],
+    ["six partitions, wide", 6, 1, 1.78],
+    ["six partitions, tall", 6, 1, 0.46],
+    ["ten merged files in one partition", 1, 10, 1.78],
+  ])("does not put merged files inside each other: %s", (_, partitions, files, aspect) => {
+    const group: FileGroup = { small: [10 * files], merged: Array<number>(files).fill(10) };
+    const { boxes } = layoutFiles(Array<FileGroup>(partitions).fill(group), aspect);
+    const merged = boxes.filter((box) => box.merged);
+    const inside = merged.filter((a, i) =>
+      merged
+        .slice(i + 1)
+        .some(
+          (b) =>
+            Math.abs(a.x - b.x) < (a.size[0] + b.size[0]) / 2 &&
+            Math.abs(a.z - b.z) < (a.size[2] + b.size[2]) / 2,
+        ),
+    );
+    expect(inside).toHaveLength(0);
+  });
+
+  it("keeps the small files of a large partition on the screen", () => {
+    const small = Array<number>(300).fill(10);
+    const stage = createStage(1366, 768, null);
+    const { boxes } = layoutFiles(
+      [
+        { small, merged: [3000] },
+        { small, merged: [3000] },
+      ],
+      stage.aspect,
+    );
+    const camera = { x: 0, y: EYE, horizon: stage.horizon };
+    const across = boxes.map((box) => screenAt(stage, camera, [box.x, box.z])[0] / stage.aspect);
+    expect(Math.min(...across)).toBeGreaterThan(0);
+    expect(Math.max(...across)).toBeLessThan(1);
   });
 });

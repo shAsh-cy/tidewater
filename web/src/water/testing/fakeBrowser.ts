@@ -63,7 +63,7 @@ class Observer {
   static readonly all = new Set<Observer>();
   readonly seen = new Set<Element>();
 
-  constructor(readonly report: (entries: { target: Element; isIntersecting: boolean }[]) => void) {
+  constructor(readonly report: (entries: { target: Element; intersectionRatio: number }[]) => void) {
     Observer.all.add(this);
   }
 
@@ -84,14 +84,16 @@ export interface FakeBrowser {
   readonly contexts: FakeGl[];
   /** What the next context can do. */
   readonly support: { webgl2: boolean; floats: boolean; compiles: boolean };
-  /** Listeners on the window, the document and its fonts. */
+  /** What tells of a new pixel ratio, by a change event. */
+  readonly screen: EventTarget;
+  /** Listeners on the window, the document, its fonts and the screen. */
   readonly listeners: () => number;
   readonly observed: () => number;
   /** Animation frames asked for and not yet run or cancelled. */
   readonly pending: () => number;
   /** Runs the pending frames some ms later. */
   readonly frame: (ms?: number) => void;
-  readonly see: (element: Element, isIntersecting: boolean) => void;
+  readonly see: (element: Element, visible: boolean) => void;
   readonly hide: (hidden: boolean) => void;
 }
 
@@ -146,17 +148,20 @@ export function fakeBrowser(): FakeBrowser {
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(768);
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
   Object.defineProperty(document, "fonts", { configurable: true, value: new EventTarget() });
-  const counts = [window, document, document.fonts].map(countListeners);
+  const screen = new EventTarget();
+  vi.stubGlobal("matchMedia", () => screen);
+  const counts = [window, document, document.fonts, screen].map(countListeners);
   const support = { webgl2: true, floats: true, compiles: true };
   return {
     ...fakeFrames(),
     contexts: fakeContexts(support),
     support,
+    screen,
     listeners: () => counts.reduce((sum, count) => sum + count(), 0),
     observed: () => [...Observer.all].reduce((sum, { seen }) => sum + seen.size, 0),
-    see: (target, isIntersecting) => {
+    see: (target, visible) => {
       for (const observer of Observer.all)
-        if (observer.seen.has(target)) observer.report([{ target, isIntersecting }]);
+        if (observer.seen.has(target)) observer.report([{ target, intersectionRatio: visible ? 1 : 0 }]);
     },
     hide: (value) => {
       hidden.mockReturnValue(value);

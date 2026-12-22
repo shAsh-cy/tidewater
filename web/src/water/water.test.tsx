@@ -167,7 +167,7 @@ describe("the work of a frame", () => {
     water.pointer(700, 700, 100);
     frames(3);
     expect(drawsOfOneFrame()).toBeGreaterThan(5);
-    frames(700, 17);
+    frames(1000, 17);
     expect(drawsOfOneFrame()).toBe(5);
   });
 
@@ -204,6 +204,78 @@ describe("pausing", () => {
     browser.see(footer, true);
     expect(browser.pending()).toBe(1);
     expect(host.dataset.view).toBe("deep");
+  });
+});
+
+describe("a covered canvas", () => {
+  it("asks for no frame until it is uncovered, and then runs on", () => {
+    open();
+    frames(2);
+    water.setCovered(true);
+    expect(browser.pending()).toBe(0);
+    water.setTheme("dark");
+    water.burst();
+    window.dispatchEvent(new Event("scroll"));
+    water.pointer(700, 700, 100);
+    expect(browser.pending()).toBe(0);
+    const before = drawn();
+    water.setCovered(false);
+    frames(1);
+    expect(drawn()).toBeGreaterThan(before);
+    expect(browser.pending()).toBe(1);
+    expect(mode()).toBe("running");
+  });
+
+  it("gets one frame in still mode when it is uncovered", () => {
+    open(true);
+    frames(2);
+    water.setCovered(true);
+    water.burst();
+    expect(browser.pending()).toBe(0);
+    water.setCovered(false);
+    expect(browser.pending()).toBe(1);
+    frames(1);
+    expect(browser.pending()).toBe(0);
+  });
+});
+
+describe("the text of the headline", () => {
+  it("is shown by the page in every frame in which the canvas does not draw it", () => {
+    const { footer, headline } = open();
+    frames(2);
+    expect(headline.dataset.drawn).toBe("");
+    browser.see(footer, true);
+    frames(1);
+    expect(headline.dataset.drawn).toBeUndefined();
+    browser.see(footer, false);
+    frames(1);
+    expect(headline.dataset.drawn).toBe("");
+  });
+});
+
+describe("a new pixel ratio", () => {
+  it("is seen by a running sea without any event", () => {
+    const { canvas } = open();
+    frames(2);
+    const width = Number(canvas.getAttribute("width"));
+    vi.stubGlobal("devicePixelRatio", 2);
+    frames(1);
+    expect(Number(canvas.getAttribute("width"))).toBe(width * 2);
+    vi.stubGlobal("devicePixelRatio", 1);
+  });
+
+  it.each([false, true])("gets a canvas of that size, reduced motion %s", (reducedMotion) => {
+    const { canvas } = open(reducedMotion);
+    frames(2);
+    const width = canvas.getAttribute("width");
+    for (const ratio of [2, 1.5]) {
+      vi.stubGlobal("devicePixelRatio", ratio);
+      browser.screen.dispatchEvent(new Event("change"));
+      expect(browser.pending()).toBe(1);
+      frames(1);
+      expect(Number(canvas.getAttribute("width"))).toBe(Number(width) * ratio);
+    }
+    vi.stubGlobal("devicePixelRatio", 1);
   });
 });
 

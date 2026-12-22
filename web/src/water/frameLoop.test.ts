@@ -31,6 +31,14 @@ describe("the frame loop", () => {
     expect(draw).toHaveBeenLastCalledWith(0.05, 3000);
   });
 
+  it("never goes back when the clock of the browser does", () => {
+    const loop = new FrameLoop(draw);
+    loop.run(true);
+    browser.frame(100);
+    browser.frame(-40);
+    expect(draw).toHaveBeenLastCalledWith(0, 0);
+  });
+
   it("does not count a pause as time", () => {
     const loop = new FrameLoop(draw);
     loop.run(true);

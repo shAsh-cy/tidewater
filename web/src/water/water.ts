@@ -47,7 +47,11 @@ export class Water {
   #files: readonly FileGroup[] = [];
   #theme: Theme;
   #reducedMotion: boolean;
+  #covered = false;
   #stale = true;
+  #ratio: MediaQueryList | null = null;
+  /** The pixel ratio of the last layout. */
+  #fitted = 0;
 
   constructor({ theme, reducedMotion }: WaterOptions) {
     this.#theme = theme;
@@ -56,6 +60,7 @@ export class Water {
     this.#canvas.addEventListener("webglcontextlost", this.#lose);
     this.#canvas.addEventListener("webglcontextrestored", this.#start);
     document.fonts.addEventListener("loadingdone", this.#refit);
+    this.#watchRatio();
   }
 
   /** Puts the canvas into an element of the page. Returns the way back, as the next three do. */
@@ -91,7 +96,7 @@ export class Water {
     this.#headline = headline;
     this.#refit();
     return () => {
-      delete headline.dataset.drawn;
+      headline.removeAttribute("data-drawn");
       if (this.#headline === headline) this.#headline = null;
       this.#refit();
     };
@@ -114,14 +119,22 @@ export class Water {
     this.#wake();
   }
 
+  /** Tells the water that something, such as an open menu, hides all of it. It pauses until then. */
+  setCovered(covered: boolean): void {
+    this.#covered = covered;
+    this.#wake();
+  }
+
   /** Breaks the small files up into their merged ones. */
   burst(): void {
+    this.#fit();
     this.#timeline.burst();
     this.#wake();
   }
 
   /** Drops the small files back into the sea. */
   split(): void {
+    this.#fit();
     this.#timeline.split();
     this.#wake();
   }
@@ -141,9 +154,8 @@ export class Water {
 
   /** Gives the context and every listener back. The object cannot be used again. */
   dispose(): void {
-    this.#canvas.removeEventListener("webglcontextlost", this.#lose);
-    this.#canvas.removeEventListener("webglcontextrestored", this.#start);
     document.fonts.removeEventListener("loadingdone", this.#refit);
+    this.#ratio?.removeEventListener("change", this.#watchRatio);
     this.#page.dispose();
     this.#resizes.disconnect();
     if (this.#scene) {
@@ -151,7 +163,7 @@ export class Water {
       this.#canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
     }
     this.#canvas.remove();
-    this.#drop();
+    this.#lose();
   }
 
   readonly #start = (): void => {
@@ -167,27 +179,35 @@ export class Water {
       // The new ripple fields are flat, so nothing that was under way can go on.
       this.#timeline.settle();
     } catch (error) {
-      console.warn("The water is off and the static background is in use.", error);
+      console.warn("The water is off.", error);
     }
     this.#refit();
   };
 
-  readonly #lose = (event: Event): void => {
-    // Without this the browser never restores the context.
-    event.preventDefault();
-    this.#drop();
-  };
-
   /** Goes on without a scene. */
-  #drop(): void {
+  readonly #lose = (event?: Event): void => {
+    // Without this the browser never restores the context.
+    event?.preventDefault();
     this.#scene = null;
     this.#wake();
-  }
+  };
+
+  /** Wakes a still sea when the pixel ratio changes. A query holds for one ratio only. */
+  readonly #watchRatio = (): void => {
+    this.#ratio = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+    this.#ratio.addEventListener("change", this.#watchRatio, { once: true });
+    this.#refit();
+  };
 
   readonly #refit = (): void => {
     this.#stale = true;
     this.#wake();
   };
+
+  /** Whether anyone can see the canvas. */
+  get #visible(): boolean {
+    return this.#page.visible && !this.#covered;
+  }
 
   #currentMode(): WaterMode {
     if (!this.#scene || !this.#host) return "unavailable";
@@ -201,17 +221,23 @@ export class Water {
       this.#timeline.settle();
       this.#scene?.calm();
     }
-    if (mode === "unavailable") delete this.#headline?.dataset.drawn;
     if (this.#host) this.#host.dataset.view = this.#page.below ? "deep" : "sea";
-    this.#canvas.hidden = mode === "unavailable";
-    if (mode !== "unavailable" && this.#page.visible) this.#loop.run(mode === "running");
+    const off = mode === "unavailable";
+    this.#canvas.hidden = off;
+    if (off) this.#headline?.removeAttribute("data-drawn");
+    if (!off && this.#visible) this.#loop.run(mode === "running");
     else this.#loop.stop();
     this.mode.update(() => mode);
   }
 
-  #fit(scene: Scene, host: HTMLElement): void {
+  /** Lays everything out for the page as it is now, if anything has changed since the last time. */
+  #fit(): void {
+    const scene = this.#scene;
+    const host = this.#host;
+    if (!scene || !host || !this.#stale) return;
     const { clientWidth: width, clientHeight: height } = host;
     this.#stale = false;
+    this.#fitted = devicePixelRatio;
     if (width === 0 || height === 0) return;
     const ratio = Math.min(devicePixelRatio, 2);
     const { hero } = this.#page;
@@ -226,18 +252,20 @@ export class Water {
 
   #draw(seconds: number, elapsed: number | null): void {
     const scene = this.#scene;
-    if (!scene || !this.#host) return;
-    if (this.#stale) this.#fit(scene, this.#host);
-    if (!this.#stage) return;
+    // The browser does not always tell of a new ratio.
+    if (this.#fitted !== devicePixelRatio) this.#stale = true;
+    this.#fit();
+    if (!scene || !this.#stage) return;
     const view = this.#page.view(this.#stage.height);
-    scene.draw(this.#timeline, this.#timeline.now + seconds, view);
-    if (this.#headline) this.#headline.dataset.drawn = "";
+    const letters = scene.draw(this.#timeline, this.#timeline.now + seconds, view);
+    // The text of the page is hidden only while the canvas shows it.
+    this.#headline?.toggleAttribute("data-drawn", letters);
     if (elapsed !== null && this.#quality.sample(elapsed)) this.#refit();
   }
 
   /** The stage while there is motion that an input can add to. */
   #movingStage(): Stage | null {
-    return this.mode.getSnapshot() === "running" && this.#page.visible ? this.#stage : null;
+    return this.mode.getSnapshot() === "running" && this.#visible ? this.#stage : null;
   }
 
   #onSea(stage: Stage, x: number, y: number): Point | null {

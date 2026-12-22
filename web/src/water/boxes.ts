@@ -4,24 +4,26 @@ import { COMMON, PROJECT, RIPPLE, swell, TONES } from "./glsl";
 import type { Program, Shaders } from "./gpu";
 import { LENS } from "./stage";
 
+// A box starts each movement from where the one before had brought it: a merged file sinks from as far
+// as it had come up, and a small file bursts from as far as it had fallen.
+
 /** Numbers per box: x, z, merged, seed, width, height, depth. */
 const STRIDE = 7;
 
 export const BOXES: Shaders = [
   `${COMMON}${PROJECT}${RIPPLE}
-${swell("swell", 4)}
+${swell(4)}
 layout(location=0) in vec4 aBox; layout(location=1) in vec3 aSize; uniform float uFlip;
 out vec2 vUv; out float vGone,vLift; flat out float vMerged,vFace; flat out vec2 vCells;
 const vec2 Q[6]=vec2[6](vec2(-1,-1),vec2(1,-1),vec2(1,1),vec2(-1,-1),vec2(1,1),vec2(-1,1));
 mat2 turn(float a){ float c=cos(a),s=sin(a); return mat2(c,s,-s,c); }
 void main(){ int f=gl_VertexID/6; vec2 q=Q[gl_VertexID%6];
  vec3 c=f==0?vec3(q.x,q.y,-1):f==1?vec3(q.x,1,q.y):f==2?vec3(-1,q.y,-q.x):f==3?vec3(1,q.y,q.x):f==4?vec3(-q.x,q.y,1):vec3(q.x,-1,-q.y);
- bool big=aBox.z>.5; float seed=aBox.w,a=uNow-uCompactAt,b=uNow-uSplitAt,gone=0.,grow=1.,spin=0.; vec3 off=vec3(0);
- if(uCompacted>.5){
-  if(big){ float u=clamp(a-.5-seed*.18,0.,1.),k=1.-u; gone=1.-smoothstep(0.,.8,u); off.y=-1.6*k*k+sin(u*9.)*exp(-u*4.)*.5; }
-  else { float u=clamp((a-seed*.16)/.75,0.,1.); gone=sqrt(u); grow=1.+u*.2; spin=u*(seed-.5)*5.; off=vec3((hash(seed*91.)-.5)*3.2*u,3.4*u-2.4*u*u,(hash(seed*57.)-.5)*2.4*u); }
- } else if(big){ gone=smoothstep(0.,.5,b); off.y=-1.8*gone; }
- else { float u=clamp((b-seed*1.1)/.6,0.,1.); gone=b<seed*1.1?1.:0.; off.y=(1.-u*u)*7.; spin=(1.-u)*(seed-.5)*3.; }
+ bool big=aBox.z>.5,on=uCompacted>.5; float seed=aBox.w,a=(on?uNow:uSplitAt)-uCompactAt,b=(on?uCompactAt:uNow)-uSplitAt,gone,grow=1.,spin=0.; vec3 off=vec3(0);
+ if(big){ float u=clamp(a-.5-seed*.18,0.,1.),k=1.-u; gone=1.-smoothstep(0.,.8,u); off.y=-1.6*k*k+sin(u*9.)*exp(-u*4.)*.5;
+  if(!on){ k=smoothstep(0.,.5,b); gone=max(gone,k); off.y-=1.8*k; } }
+ else { float u=clamp((b-seed*1.1)/.6,0.,1.); gone=b<seed*1.1?1.:0.; off.y=(1.-u*u)*7.; spin=(1.-u)*(seed-.5)*3.;
+  if(on){ u=clamp((a-seed*.16)/.75,0.,1.); gone=max(gone,sqrt(u)); grow=1.+u*.2; spin+=u*(seed-.5)*5.; off+=vec3((hash(seed*91.)-.5)*3.2*u,3.4*u-2.4*u*u,(hash(seed*57.)-.5)*2.4*u); } }
  vec2 at=aBox.xy; vec3 w=swell(at)+ripple(at)*.8; vec2 tilt=w.yz*(big?.55:1.)+vec2(sin(uNow*.9+seed*20.),cos(uNow*.8+seed*31.))*(big?.012:.07)*(.4+uChop);
  vec3 p=c*aSize*.5*grow; p.xz=turn((seed-.5)*(big?.34:1.5)+spin)*p.xz; p.xy=turn(spin*.8)*p.xy; p.y+=dot(p.xz,tilt);
  p+=vec3(at.x,w.x+aSize.y*.17,at.y)+off; vLift=p.y-w.x; if(uFlip>.5) p.y=2.*w.x-p.y-.04;

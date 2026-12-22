@@ -37,6 +37,9 @@ const GLASS_ROWS = 130;
 /** Side in CSS pixels of the cells a burst breaks the headline into. */
 const HEADLINE_CELL = 6;
 
+/** A box far from the screen, so that the sea reflects nothing when there is no headline. */
+const NOWHERE = { left: 1e6, top: 0, right: 2e6, bottom: 1 };
+
 /** What the page shows of the water. */
 export interface View {
   /** How far the hero has scrolled up, in viewport heights. */
@@ -86,13 +89,15 @@ export class Scene {
   }
 
   setTheme(theme: Theme): void {
-    const { ramp, warm, deep, ink, sky, sea, night } = WATER[theme];
-    const rows = (colors: readonly string[]) => colors.flatMap((hex) => [...unit(hex), 1]);
-    this.#block.set("ramp", rows(ramp));
-    this.#block.set("warm", rows(warm));
-    this.#block.set("deep", rows(deep));
-    this.#block.set("ink", [...unit(ink), night ? 1 : 0]);
-    this.#block.set("tones", [...sky, ...sea]);
+    const colors = WATER[theme];
+    for (const name of ["ramp", "warm", "deep"] as const) {
+      this.#block.set(
+        name,
+        colors[name].flatMap((hex) => [...unit(hex), 1]),
+      );
+    }
+    this.#block.set("ink", [...unit(colors.ink), colors.night ? 1 : 0]);
+    this.#block.set("tones", [...colors.sky, ...colors.sea]);
   }
 
   /** Takes new sizes. The buffers are made again only when their size changed. */
@@ -113,11 +118,14 @@ export class Scene {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, headline.image);
   }
 
-  /** Moves the timeline to a time and draws it. The same inputs and time give the same pixels. */
-  draw(timeline: Timeline, time: number, view: View): void {
+  /**
+   * Moves the timeline to a time and draws it. The same inputs and time give the same pixels.
+   * Returns whether the headline is in the picture.
+   */
+  draw(timeline: Timeline, time: number, view: View): boolean {
     const fit = this.#fit;
     const target = this.#target;
-    if (!fit || !target) return;
+    if (!fit || !target) return false;
     const gl = this.#gl;
     gl.bindVertexArray(this.#empty);
     timeline.advance(time, (sea, glass) => {
@@ -133,8 +141,10 @@ export class Scene {
     else this.#cover(this.#programs.deep);
     this.#present(target, fit.cell);
     const { headline } = fit;
-    if (view.dive === null && headline && headline.box.bottom > view.scroll * fit.stage.height)
-      this.#drawHeadline();
+    const letters =
+      view.dive === null && headline !== null && headline.box.bottom > view.scroll * fit.stage.height;
+    if (letters) this.#drawHeadline();
+    return letters;
   }
 
   setBoxes(timeline: Timeline): void {
@@ -196,11 +206,9 @@ export class Scene {
       "shocks",
       rings.flatMap(({ at, since }) => [...screenAt(stage, camera, at), since, 0]),
     );
-    if (headline) {
-      const { left, right, top, bottom } = headline.box;
-      const up = (from: number) => 1 - from / height + view.scroll;
-      block.set("headline", [left / width, up(bottom), right / width, up(top)]);
-    }
+    const up = (from: number) => 1 - from / height + view.scroll;
+    const { left, right, top, bottom } = headline?.box ?? NOWHERE;
+    block.set("headline", [left / width, up(bottom), right / width, up(top)]);
     block.set("state", [stage.line + view.scroll, timeline.compacted ? 1 : 0, rings.length]);
     block.upload();
   }

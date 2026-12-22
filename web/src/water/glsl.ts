@@ -23,9 +23,9 @@ function octave(i: number): string {
  p+=vec2(${f(x * amplitude)},${f(y * amplitude)})*e;`;
 }
 
-/** A function for the height (x) and the slope (yz) of the open sea from its first n octaves. */
-export function swell(name: string, octaves: number): string {
-  return `vec3 ${name}(vec2 p){ float far=max(p.y,1.),c=mix(.3,1.,uChop),t,e,m; vec3 o=vec3(0);
+/** A function swell(p) for the height (x) and the slope (yz) of the open sea from its first octaves. */
+export function swell(octaves: number): string {
+  return `vec3 swell(vec2 p){ float far=max(p.y,1.),c=mix(.3,1.,uChop),t,e,m; vec3 o=vec3(0);
  ${Array.from({ length: octaves }, (_, i) => octave(i)).join("\n ")}
  o.x+=uSwell; return o; }`;
 }

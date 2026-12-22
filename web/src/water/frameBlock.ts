@@ -5,47 +5,43 @@ import { MAX_RINGS } from "./timeline";
 /** Partitions a burst throws particles from. */
 export const MAX_GROUPS = 6;
 
-/** Name, size in rows of four numbers, and declaration. */
-const ROWS = [
-  ["view", 1, "vec2 uRes; float uNow, uChop;"],
-  ["camera", 1, "vec2 uCam; float uHor, uSwell;"],
-  ["state", 1, "float uLine, uCompacted, uRings, uUnused;"],
-  ["events", 1, "float uCompactAt, uSplitAt, uSplashAt, uGroups;"],
-  ["tones", 1, "vec2 uSky, uSea;"],
-  ["headline", 1, "vec4 uRect;"],
-  ["moon", 1, "vec4 uMoon;"],
-  ["glint", 1, "vec4 uGlint;"],
-  ["output", 1, "vec2 uFull; float uCell, uDive;"],
-  ["splash", 1, "vec4 uSplash;"],
-  ["ink", 1, "vec3 uInk; float uNight;"],
-  ["rings", MAX_RINGS, `vec4 uRing[${MAX_RINGS}];`],
-  ["shocks", MAX_RINGS, `vec4 uShock[${MAX_RINGS}];`],
-  ["berths", MAX_GROUPS, `vec4 uBerth[${MAX_GROUPS}];`],
-  ["ramp", 8, "vec4 uRamp[8];"],
-  ["warm", 3, "vec4 uWarm[3];"],
-  ["deep", 3, "vec4 uDeep[3];"],
-] as const;
+/** Each entry is one row of four numbers, or an array of such rows. */
+const ROWS = {
+  view: "vec2 uRes; float uNow, uChop;",
+  camera: "vec2 uCam; float uHor, uSwell;",
+  state: "float uLine, uCompacted, uRings, uUnused;",
+  events: "float uCompactAt, uSplitAt, uSplashAt, uGroups;",
+  tones: "vec2 uSky, uSea;",
+  headline: "vec4 uRect;",
+  moon: "vec4 uMoon;",
+  glint: "vec4 uGlint;",
+  output: "vec2 uFull; float uCell, uDive;",
+  splash: "vec4 uSplash;",
+  ink: "vec3 uInk; float uNight;",
+  rings: `vec4 uRing[${MAX_RINGS}];`,
+  shocks: `vec4 uShock[${MAX_RINGS}];`,
+  berths: `vec4 uBerth[${MAX_GROUPS}];`,
+  ramp: "vec4 uRamp[8];",
+  warm: "vec4 uWarm[3];",
+  deep: "vec4 uDeep[3];",
+};
 
-type Row = (typeof ROWS)[number][0];
+type Row = keyof typeof ROWS;
 
-export const FRAME_GLSL = `layout(std140) uniform Frame { ${ROWS.map(([, , glsl]) => glsl).join(" ")} };`;
+export const FRAME_GLSL = `layout(std140) uniform Frame { ${Object.values(ROWS).join(" ")} };`;
 
-function offsets(): { readonly at: Readonly<Record<Row, number>>; readonly length: number } {
-  let length = 0;
-  const entries = ROWS.map(([name, rows]) => {
-    const start = length;
-    length += rows * 4;
-    return [name, start] as const;
-  });
-  return { at: Object.fromEntries(entries) as Record<Row, number>, length };
+/** Where each entry starts, in numbers, and the length of the block. */
+const START = new Map<string, number>();
+let length = 0;
+for (const [name, glsl] of Object.entries(ROWS)) {
+  START.set(name, length);
+  length += 4 * Number(/\[(\d+)\]/.exec(glsl)?.[1] ?? 1);
 }
-
-const LAYOUT = offsets();
 
 export class FrameBlock {
   readonly #gl: WebGL2RenderingContext;
   readonly #buffer: WebGLBuffer;
-  readonly #data = new Float32Array(LAYOUT.length);
+  readonly #data = new Float32Array(length);
 
   constructor(gl: WebGL2RenderingContext) {
     this.#gl = gl;
@@ -55,7 +51,7 @@ export class FrameBlock {
   }
 
   set(row: Row, values: ArrayLike<number>): void {
-    this.#data.set(values, LAYOUT.at[row]);
+    this.#data.set(values, START.get(row));
   }
 
   upload(): void {

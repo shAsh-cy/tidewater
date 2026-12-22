@@ -29,7 +29,7 @@ export class FrameLoop {
   }
 
   readonly #tick = (now: number): void => {
-    const elapsed = this.#continuous && this.#last !== null ? now - this.#last : null;
+    const elapsed = this.#continuous && this.#last !== null ? Math.max(0, now - this.#last) : null;
     this.#last = this.#continuous ? now : null;
     // Asked for before drawing, so that a stop() while drawing also ends the loop.
     this.#request = this.#continuous ? requestAnimationFrame(this.#tick) : 0;
