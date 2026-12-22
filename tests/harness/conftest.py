@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 
 import pytest
+from hypothesis.internal.conjecture import engine
 
 from tests.harness.engines import correct_engine, second_engine
 from tidewater.harness.ops import Op
@@ -36,11 +37,13 @@ def run_seed(
     return run_script(root, engines, WorldConfig(seed=seed), script, duckdb_reader=duckdb_reader)
 
 
-def pytest_configure(config: pytest.Config) -> None:
-    config.addinivalue_line(
-        "markers",
-        "date_shift: the model-tier smoke set at two frozen dates; in make check, not in the fast gate",
-    )
+@pytest.fixture(scope="session", autouse=True)
+def shrinking_ends_by_count() -> Iterator[None]:
+    """Hypothesis stops shrinking after 300 s of wall time, so on a loaded machine the example a
+    failing state machine ends with depended on the load. Its limit on the number of shrinks stays."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(engine, "MAX_SHRINKING_SECONDS", 24 * 3600)
+        yield
 
 
 @pytest.fixture(scope="session")

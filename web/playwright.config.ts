@@ -1,7 +1,9 @@
 import { defineConfig } from "@playwright/test";
 
-// Another process may hold the default preview port; set TIDEWATER_E2E_PORT to use a different one.
+// A run of a gate has its own port and its own copy of the built site (see the Makefile), so that
+// two runs at once do not meet.
 const port = Number(process.env.TIDEWATER_E2E_PORT ?? "4173");
+const siteDir = process.env.TIDEWATER_SITE_DIR ?? "dist";
 const origin = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
@@ -30,7 +32,7 @@ export default defineConfig({
       : []),
   ],
   webServer: {
-    command: `npx vite preview --port ${port} --strictPort --host 127.0.0.1`,
+    command: `npx vite preview --outDir "${siteDir}" --port ${port} --strictPort --host 127.0.0.1`,
     url: origin,
     reuseExistingServer: false,
     timeout: 60_000,

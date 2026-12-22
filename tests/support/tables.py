@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Sequence
+from functools import cache
 from typing import Any
 
 import duckdb
@@ -51,16 +52,21 @@ def as_rows(table: pa.Table) -> list[tuple[Any, ...]]:
     return sorted(zip(*(table.column(name).to_pylist() for name in ("k", "ts", "v")), strict=True))
 
 
+@cache
+def _iceberg_session() -> duckdb.DuckDBPyConnection:
+    """One session for the whole run: loading the extension takes 0.4 s of CPU, a scan far less."""
+    session = duckdb.connect()
+    session.execute("INSTALL iceberg")
+    session.execute("LOAD iceberg")
+    # A path of a table is written once, but no scan may answer from what an earlier one read.
+    session.execute("SET enable_external_file_cache = false")
+    return session
+
+
 def duckdb_scan(metadata_location: str) -> pa.Table:
     """Read a table through DuckDB's iceberg extension, an independent reader."""
-    connection = duckdb.connect()
-    try:
-        connection.execute("INSTALL iceberg")
-        connection.execute("LOAD iceberg")
-        relation = connection.sql("SELECT k, ts, v FROM iceberg_scan($1)", params=[metadata_location])
-        return relation.to_arrow_table()
-    finally:
-        connection.close()
+    relation = _iceberg_session().sql("SELECT k, ts, v FROM iceberg_scan($1)", params=[metadata_location])
+    return relation.to_arrow_table()
 
 
 def read_view(

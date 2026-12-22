@@ -5,7 +5,7 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 import { fixturesDir, routeEvidence } from "./support";
 
-const distDir = fileURLToPath(new URL("../dist/", import.meta.url));
+const distDir = `${process.env.TIDEWATER_SITE_DIR ?? fileURLToPath(new URL("../dist", import.meta.url))}/`;
 const KB = 1024;
 const JS_BUDGET_KB = 110;
 const HERO_DATA_BUDGET_KB = 150;

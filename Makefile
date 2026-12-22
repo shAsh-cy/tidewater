@@ -73,7 +73,7 @@ typecheck.run:
 
 # The total is gated by fail_under in pyproject.toml, each package by tools/check_coverage.py.
 test-py.run:
-	COVERAGE_FILE="$(RUN_DIR)/.coverage" $(UV) run pytest -m "not slow and not engine_tier" --cov --cov-report=term \
+	COVERAGE_FILE="$(RUN_DIR)/.coverage" $(UV) run pytest -m "not slow and not engine_tier and not engine" --cov --cov-report=term \
 	  --cov-report=json:"$(RUN_DIR)/coverage-py.json" --junitxml="$(RUN_DIR)/junit/test-py.xml"
 	$(UV) run python tools/check_coverage.py "$(RUN_DIR)/coverage-py.json"
 
@@ -88,14 +88,15 @@ check-fast.run: lint typecheck test-py test-web dup
 	@echo "check-fast: ok"
 
 harness-smoke.run:
-	$(UV) run tidewater check --engine tidewater --tier model --seeds $(SEEDS) --faults --summary "$(RUN_DIR)/counts/harness-smoke.json"
+	$(UV) run tidewater check --engine tidewater --tier model --seeds $(SEEDS) --faults \
+	  --out "$(RUN_DIR)/harness-smoke" --summary "$(RUN_DIR)/counts/harness-smoke.json"
 
 # The tests the fast gate leaves out. test-engine needs the local stack (see engine-required).
 test-engine.run:
-	$(UV) run pytest -m engine_tier --no-cov --junitxml="$(RUN_DIR)/junit/test-engine.xml"
+	$(UV) run pytest -m "engine_tier or engine" --no-cov --junitxml="$(RUN_DIR)/junit/test-engine.xml"
 
 test-slow.run:
-	$(UV) run pytest -m "slow and not engine_tier" --no-cov --junitxml="$(RUN_DIR)/junit/test-slow.xml"
+	$(UV) run pytest -m "slow and not engine_tier and not engine" --no-cov --junitxml="$(RUN_DIR)/junit/test-slow.xml"
 
 # engine-smoke exits 0 with a "skipped:" line when the stack binaries are missing. In `full`
 # that is a failed precondition, not a pass: the engine tier would publish not_run cells.
@@ -117,14 +118,23 @@ mutants-quick.run:
 engine-smoke.run:
 	$(UV) run python tools/engine_smoke.py --summary "$(RUN_DIR)/counts/engine-smoke.json"
 
+# The built site, the results and the port belong to the run, so that two runs at once do not meet.
+FREE_PORT := python3 -c 'import socket; s = socket.create_server(("127.0.0.1", 0)); print(s.getsockname()[1])'
+define BROWSER_TESTS
+	cd web && $(NPM) run build -- --outDir "$(RUN_DIR)/site"
+	cd web && LD_LIBRARY_PATH="$(PW_SYSLIBS):$${LD_LIBRARY_PATH:-}" \
+	  TIDEWATER_E2E_PORT="$$($(FREE_PORT))" TIDEWATER_SITE_DIR="$(RUN_DIR)/site" \
+	  PLAYWRIGHT_JSON_OUTPUT_FILE="$(RUN_DIR)/$(1)" \
+	  $(NPM) run e2e -- --reporter=list,json --output "$(RUN_DIR)/browser"
+endef
+
 e2e.run:
-	cd web && $(NPM) run build
+	$(call BROWSER_TESTS,playwright/e2e.json) --grep-invert @screenshots
 	cd web && LD_LIBRARY_PATH="$(PW_SYSLIBS):$${LD_LIBRARY_PATH:-}" \
-	  PLAYWRIGHT_JSON_OUTPUT_FILE="$(RUN_DIR)/playwright/e2e.json" \
-	  $(NPM) run e2e -- --reporter=list,json --grep-invert @screenshots
-	cd web && LD_LIBRARY_PATH="$(PW_SYSLIBS):$${LD_LIBRARY_PATH:-}" \
+	  TIDEWATER_WATER_PORT="$$($(FREE_PORT))" TIDEWATER_WATER_DIR="$(RUN_DIR)/water-page" \
 	  PLAYWRIGHT_JSON_OUTPUT_FILE="$(RUN_DIR)/playwright/water.json" \
-	  npx playwright test -c src/water/testing/playwright.config.ts --reporter=list,json
+	  npx playwright test -c src/water/testing/playwright.config.ts --reporter=list,json \
+	  --output "$(RUN_DIR)/browser-water"
 
 evidence-budget.run:
 	$(UV) run python tools/evidence_budget.py --summary "$(RUN_DIR)/counts/evidence-budget.json"
@@ -148,10 +158,7 @@ bench.run:
 	$(UV) run tidewater bench all --runs 5 --summary "$(RUN_DIR)/counts/bench.json"
 
 screenshots.run:
-	cd web && $(NPM) run build
-	cd web && LD_LIBRARY_PATH="$(PW_SYSLIBS):$${LD_LIBRARY_PATH:-}" \
-	  PLAYWRIGHT_JSON_OUTPUT_FILE="$(RUN_DIR)/playwright/screenshots.json" \
-	  $(NPM) run e2e -- --reporter=list,json --grep @screenshots
+	$(call BROWSER_TESTS,playwright/screenshots.json) --grep @screenshots
 
 report.run:
 	$(UV) run tidewater report -o evidence/ --summary "$(RUN_DIR)/counts/report.json"

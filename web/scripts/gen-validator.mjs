@@ -1,8 +1,9 @@
 // Precompiles one schema validator per document kind so the page needs no eval (strict Content
 // Security Policy). Validating by kind gives a precise error path instead of a oneOf failure.
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import Ajv from "ajv";
 import standaloneCode from "ajv/dist/standalone/index.js";
+import { writeGenerated } from "./write.mjs";
 
 const KINDS = {
   summary: "Summary",
@@ -24,12 +25,11 @@ const refs = Object.fromEntries(
   Object.entries(KINDS).map(([kind, definition]) => [kind, `${schema.$id}#/definitions/${definition}`]),
 );
 const code = standaloneCode(ajv, refs);
-await mkdir(new URL("../src/generated/", import.meta.url), { recursive: true });
-await writeFile(
+await writeGenerated(
   new URL("../src/generated/validate.js", import.meta.url),
   `// Generated. Do not edit.\n${code}\n`,
 );
-await writeFile(
+await writeGenerated(
   new URL("../src/generated/validate.d.ts", import.meta.url),
   [
     "// Generated. Do not edit.",

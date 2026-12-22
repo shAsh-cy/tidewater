@@ -28,16 +28,25 @@ def git(*arguments: str) -> None:
     subprocess.run(["git", *identity, *arguments], check=True, capture_output=True)
 
 
-@pytest.fixture
-def repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.chdir(tmp_path)
-    git("init", "-q")
+@pytest.fixture(scope="module")
+def first_commit(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("first-commit")
     for directory in GATE.CODE:
-        (tmp_path / directory).mkdir(parents=True)
-        (tmp_path / directory / "code.txt").write_text("one", encoding="utf-8")
-    (tmp_path / ".gitignore").write_text("out/\n", encoding="utf-8")
-    git("add", ".")
-    git("commit", "-qm", "first")
+        (root / directory).mkdir(parents=True)
+        (root / directory / "code.txt").write_text("one", encoding="utf-8")
+    (root / ".gitignore").write_text("out/\n", encoding="utf-8")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.chdir(root)
+        git("init", "-q")
+        git("add", ".")
+        git("commit", "-qm", "first")
+    return root
+
+
+@pytest.fixture
+def repository(first_commit: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    shutil.copytree(first_commit, tmp_path, dirs_exist_ok=True)
+    monkeypatch.chdir(tmp_path)
     return tmp_path
 
 

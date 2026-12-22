@@ -225,6 +225,7 @@ class TestRetention:
         assert (retention.kept()[-1] / "marker").read_text() == "4"
 
 
+@pytest.mark.model
 class TestCheck:
     def test_passing_check(self, tmp_path: Path) -> None:
         options = CheckOptions(
@@ -315,6 +316,7 @@ class TestCheck:
         assert empty.engine == result.engine
 
 
+@pytest.mark.model
 class TestSoak:
     def test_bounded_by_steps_and_resumable(self, tmp_path: Path) -> None:
         progress = tmp_path / "soak" / "progress.jsonl"
@@ -372,6 +374,7 @@ class TestSoak:
 
 
 class TestMachine:
+    @pytest.mark.model
     def test_correct_engine_survives_the_machine(self) -> None:
         result = run_machine(ENGINES, MachineConfig(seed=7, max_examples=2, steps=10))
         assert result.failure is None

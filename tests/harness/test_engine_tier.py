@@ -11,7 +11,7 @@ from tidewater.harness import documents
 from tidewater.harness.engine_check import EngineCheckOptions, run_engine_check
 from tidewater.report.validate import validate_document
 
-pytestmark = pytest.mark.engine_tier
+pytestmark = pytest.mark.engine
 
 
 def test_tidewater_passes_a_race_and_a_refused_commit_on_the_stack(tmp_path: Path) -> None:

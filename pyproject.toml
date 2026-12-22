@@ -80,6 +80,10 @@ addopts = "-q --strict-markers -p no:cacheprovider"
 markers = [
     "engine_tier: needs the local service stack (postgres, lakekeeper, versitygw)",
     "slow: long-running; excluded from check-fast",
+    "fast: short and in memory; in check-fast. The tier of a test that names none and runs no harness world",
+    "model: runs worlds of the harness or a command end to end; in check, not in check-fast",
+    "engine: needs the local service stack (postgres, lakekeeper, versitygw); in full only",
+    "date_shift: not a tier: the slow tests of the smoke set at two frozen dates, which check runs",
 ]
 
 [tool.coverage.run]

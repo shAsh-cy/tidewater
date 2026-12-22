@@ -59,6 +59,7 @@ class TestMutants:
             chosen_mutants(["B99"])
         assert [spec.id for spec in chosen_mutants(["B03", "B01"])] == ["B03", "B01"]
 
+    @pytest.mark.model
     def test_one_mutant_is_found_and_the_control_is_clean(self, tmp_path: Path) -> None:
         options = MutantOptions(searches=1, budget_steps=10, only=("B09", "B13"), workers=3, minimize_tests=6)
         result = run_mutants(options)

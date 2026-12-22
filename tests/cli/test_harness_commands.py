@@ -1,5 +1,7 @@
 import argparse
 import json
+from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -91,7 +93,14 @@ def test_soak_merged_document_uses_wall_time_and_totals() -> None:
     assert all_steps["stopped_by"] == STOPPED_BY_STEPS
 
 
-def test_soak_runs_and_publishes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+SHORT_SEED = 10
+"""Steps of a seed. One of the default 60 takes 50 s of CPU. The commands are the same with a short one."""
+
+
+def test_soak_runs_and_publishes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(soak_workers, "SoakConfig", partial(SoakConfig, steps_per_seed=SHORT_SEED))
     evidence = tmp_path / "evidence"
     arguments = ["soak", "--max-steps", "20", "--max-seconds", "600", "--out", str(tmp_path / "soak")]
     assert main([*arguments, "--evidence", str(evidence), "--publish"]) == 0
@@ -105,7 +114,9 @@ def test_soak_runs_and_publishes(tmp_path: Path, capsys: pytest.CaptureFixture[s
 
 
 def test_soak_with_two_workers_uses_separate_processes(tmp_path: Path) -> None:
-    configs = soak_workers.worker_configs(SoakBounds(20, 600.0, 2))
+    configs = [
+        replace(config, steps_per_seed=SHORT_SEED) for config in soak_workers.worker_configs(SoakBounds(20, 600.0, 2))
+    ]
     results = soak_workers.run_workers(configs, tmp_path)
     assert len(results) == 2
     assert all(result.steps >= 10 and result.violations == 0 for result in results)
