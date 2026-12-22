@@ -29,12 +29,12 @@ describe("the address of a place", () => {
       { view: "matrix", scenario: null, cell: run, report: null },
     ],
     [
-      "/explore/cost/?report=/live/report.json&at=2026-12-22T19%3A36%3A00Z&commit=70f8735",
+      "/explore/cost/?report=/live/report.json&at=2026-12-22T19%3A36%3A00Z&commit=abc1234",
       {
         view: "cost",
         scenario: null,
         cell: null,
-        report: "report=/live/report.json&at=2026-12-22T19%3A36%3A00Z&commit=70f8735",
+        report: "report=/live/report.json&at=2026-12-22T19%3A36%3A00Z&commit=abc1234",
       },
     ],
     ["/explore/bugs/", { view: "bugs", scenario: null, cell: null, report: null }],
@@ -66,11 +66,11 @@ describe("a report that an address names", () => {
     reportAt(new URL(`${origin}/explore/?${query}`));
 
   it("is on this site, with its time and commit", () => {
-    expect(at("report=/live/report.json&at=2026-12-22T20:36:00%2B01:00&commit=70f8735")).toMatchObject({
+    expect(at("report=/live/report.json&at=2026-12-22T20:36:00%2B01:00&commit=abc1234")).toMatchObject({
       path: "/live/report.json",
       live: true,
       at: "2026-12-22 19:36 UTC",
-      commit: "70f8735",
+      commit: "abc1234",
     });
     expect(at("scenario=merge-pressure")).toBeNull();
   });

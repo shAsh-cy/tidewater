@@ -145,11 +145,11 @@ describe("your report", () => {
       path: "/live/report.json",
       live: true,
       at: "2026-12-22 19:36 UTC",
-      commit: "70f8735aa",
+      commit: "abc1234aa",
     };
     await act(() => harness.controller.openSource({ ...source, path: "/evidence/matrix.json" }));
     expect(document.querySelector(".own p")?.textContent).toBe(
-      "Live run on this machine, 2026-12-22 19:36 UTC, commit 70f8735. This is not the published evidence.",
+      "Live run on this machine, 2026-12-22 19:36 UTC, commit abc1234. This is not the published evidence.",
     );
     expect(document.querySelector(".own")?.className).toContain("own--live");
   });

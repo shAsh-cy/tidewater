@@ -126,7 +126,7 @@ None. All 186 opened.
 Regression: round 4 L11 (payback label) was "changed" with a wider halo and now has a cut glyph in every desktop cost capture (M1).
 ## Resolution
 
-Commit f89ff74 for every row. Checked in the browser tests and in fresh captures of the affected
+The commit of 2026-12-06 for every row. Checked in the browser tests and in fresh captures of the affected
 states at 1366x768 and 390x844, light and dark, with the published evidence and the sample bundle.
 
 | Finding | Status | What changed |

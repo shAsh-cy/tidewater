@@ -30,7 +30,7 @@ missed something.
   sentence before reading further.
 - **F2. Hero complete.** At all four sizes the headline, one explaining sentence, the files on the
   water and the main control are on the first screen, and nothing covers them.
-- **F3. Not the weaker of the two.** Beside `design/tide-reference.html` at the same moment and size,
+- **F3. Not the weaker of the two.** Beside the approved reference at the same moment and size,
   the build is at least as good in composition, water, files, burst, headline and light. Differences
   are named.
 - **F4. A site of its own.** No typeface, palette or page structure is shared with the owner's

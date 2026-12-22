@@ -8,7 +8,7 @@ The text of each page was read. No demo was run, so remarks about motion come fr
 
 Read:
 1. Codrops, Bayer dithering guide (2025-07-30)
-2. Maxime Heckel, dithering and retro shading (the text was cut off after the CRT curvature part)
+2. Maxime Heckel, dithering and retro shading (read up to the part on CRT curvature)
 3. Evan Wallace, WebGL Water (the short text on the demo page, and `water.js` in its repository)
 4. Rune Skovbo Johansen, Surface-Stable Fractal Dithering
 5. Codrops, Susurrus case study (2026-04-24)
@@ -63,7 +63,7 @@ Tidewater takes:
 ### 4. Surface-Stable Fractal Dithering
 https://runevision.com/tech/dither3d
 
-What works: dots stick to surfaces while their screen size stays about constant. The page says the Obra Dinn sphere mapping is stable under camera rotation but not translation. Search excerpts say Pope changed the dither because it flickered when the camera moved.
+What works: dots stick to surfaces while their screen size stays about constant. The page says the Obra Dinn sphere mapping is stable under camera rotation but not translation.
 Tidewater takes:
 - Stable dither: keep the pattern fixed to the screen and limit what moves under it. The camera only drifts by small amounts, so surface mapping is not needed.
 - Scroll: the scene moves under a fixed pattern while the page scrolls. Check this case by eye first. If it shimmers, try moving the scene in whole cells.

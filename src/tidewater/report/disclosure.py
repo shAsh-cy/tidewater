@@ -39,6 +39,8 @@ _TIMED_ID = re.compile(
     r"(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-([89ab])[0-9a-f]{3}-[0-9a-f]{12}(?![0-9a-f])"
 )
 """A UUID of version 7 begins with the time it was made."""
+_CLOCK_TIME = re.compile(r"\b20\d\d[-/]\d\d[-/]\d\d[ T]\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z|[+-]\d\d:?\d\d)?")
+"""A time in the output of an engine. The times of a matrix tell how long the runs left out took."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,8 +85,13 @@ def withhold(
 
 def _without_run_numbers(document: Mapping[str, Any]) -> dict[str, Any]:
     text = _RUN_NAME.sub("cell", json.dumps(document))
-    neutral: dict[str, Any] = json.loads(_TIMED_ID.sub(_untimed, text))
+    neutral: dict[str, Any] = json.loads(_TIMED_ID.sub(_untimed, text), object_hook=_without_clock_time)
     return neutral
+
+
+def _without_clock_time(item: dict[str, Any]) -> dict[str, Any]:
+    reason = item.get("reason")
+    return item if not isinstance(reason, str) else {**item, "reason": _CLOCK_TIME.sub("<time>", reason)}
 
 
 def _untimed(found: re.Match[str]) -> str:

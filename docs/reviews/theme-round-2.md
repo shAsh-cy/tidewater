@@ -135,4 +135,4 @@ its cap of three.
 | Advice items | Open. Not findings under the rubric |
 | Small text on the tallest 390 px captures | Not judged by either round. The overflow and overlap specs in `web/e2e` cover clipping and overlap at that width; wording on those pages is the same as on desktop |
 
-The screenshots in `docs/screenshots/` are the set this round judged.
+The screenshots this round judged are not kept.

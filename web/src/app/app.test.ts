@@ -441,12 +441,12 @@ describe("bootstrap", () => {
   });
 
   it("opens the report that the address names, and keeps it in the address", async () => {
-    const report = "report=/evidence/matrix.json&at=2026-12-22T19%3A36%3A00Z&commit=70f8735";
+    const report = "report=/evidence/matrix.json&at=2026-12-22T19%3A36%3A00Z&commit=abc1234";
     window.history.replaceState(null, "", `/explore/matrix/?${report}`);
     const before = window.history.length;
     const { store, controller } = boot({});
     await vi.waitFor(() => {
-      expect(store.getSnapshot().user?.source).toMatchObject({ live: false, commit: "70f8735" });
+      expect(store.getSnapshot().user?.source).toMatchObject({ live: false, commit: "abc1234" });
     });
     expect(store.getSnapshot().view).toBe("matrix");
     expect(window.history.length).toBe(before);

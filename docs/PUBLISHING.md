@@ -1,6 +1,6 @@
 # Publishing
 
-Nothing in this repository has been pushed or deployed. The steps below are for the owner.
+The steps below are for the owner.
 Commands that touch GitHub or Cloudflare were not run during the build, so check each against
 the service's current documentation on the day.
 
