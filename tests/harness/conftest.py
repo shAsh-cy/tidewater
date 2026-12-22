@@ -14,6 +14,7 @@ from tidewater.harness.readers import DuckDBReader
 from tidewater.harness.run import RunResult, Script, replay, run_script
 from tidewater.harness.scheduler import SchedulerConfig, scheduled_script
 from tidewater.harness.world import EngineFactory, World, WorldConfig
+from tidewater.iceberg import compat
 
 Runner = Callable[..., RunResult]
 WorldMaker = Callable[..., World]
@@ -65,6 +66,9 @@ def make_world(tmp_path: Path, duckdb_reader: DuckDBReader) -> Iterator[WorldMak
         **kwargs: object,
     ) -> World:
         root = tmp_path / f"world-{len(made)}"
+        # Every world has the same locations, and PyIceberg keeps manifests by their path. A test that
+        # writes through PyIceberg would be given those of a world an earlier test left in this process.
+        compat.forget_cached_manifests()
         world = World(root, engines, config, duckdb_reader=duckdb_reader, **kwargs)  # type: ignore[arg-type]  # test passthrough of keyword options
         made.append(world)
         return world

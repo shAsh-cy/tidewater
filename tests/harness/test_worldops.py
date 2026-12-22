@@ -495,6 +495,15 @@ class TestIntermediateSnapshots:
         assert "never headed a ref" in world.observations[0]
         assert world.facts["intermediate-snapshots"] == 1
 
+    def test_a_write_through_pyiceberg_is_not_given_the_manifests_of_an_earlier_world(
+        self, make_world: WorldMaker
+    ) -> None:
+        for first in (ops.append(1, 30, days=[0], files=2), BASE[0]):
+            world = make_world()
+            assert apply_all(world, [first, *BASE[1:]]) == []
+            world.catalog.pyiceberg_table(TABLE).overwrite(self.rows(world))
+        assert world.apply(ops.read()).violations == ()
+
     def test_an_empty_snapshot_that_headed_main_is_still_a_violation(self, make_world: WorldMaker) -> None:
         world = make_world()
         assert apply_all(world, list(BASE)) == []
