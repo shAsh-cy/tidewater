@@ -39,7 +39,10 @@ def run(args: argparse.Namespace) -> int:
         f"{soak.wall_seconds:.1f} s on {len(soak.results)} worker(s), stopped by {document['stopped_by']}"
     )
     # A soak goes on from its progress files, so its document can hold steps of an earlier run.
-    write_summary(args.summary, {"new steps": recorded_steps(args.out) - before})
-    if args.publish:
+    new_steps = recorded_steps(args.out) - before
+    write_summary(args.summary, {"new steps": new_steps})
+    if args.publish and not new_steps:
+        print(f"published nothing: no new step, the progress under {args.out} already reaches a bound")
+    elif args.publish:
         print(f"wrote {write_document(args.evidence / 'soak.json', document)}")
     return EXIT_INVARIANT_VIOLATION if document["violations"] else EXIT_OK

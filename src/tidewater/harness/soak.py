@@ -2,16 +2,19 @@
 
 Progress is appended to a JSONL file, one line per finished seed. A soak started again with
 the same file skips the seeds already there and adds to their totals, so an interrupted run
-can be resumed. Elapsed time is measured with ``time.perf_counter_ns``.
+can be resumed. A line says which part of the soak it is of and when in that part the seed
+ended, so the time of a part that was killed is known up to its last seed. Elapsed
+time is measured with ``time.perf_counter_ns``.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +33,15 @@ STOPPED_BY_VIOLATION = "interrupted"
 
 
 @dataclass(frozen=True, slots=True)
+class Part:
+    """One start of a soak: the code and the number of workers, and when it began, the same for each worker."""
+
+    code: str
+    workers: int
+    started_ns: int
+
+
+@dataclass(frozen=True, slots=True)
 class SoakConfig:
     max_steps: int = 2_000
     max_seconds: float = 60.0
@@ -41,6 +53,7 @@ class SoakConfig:
     stop_at_violation: bool = False
     readers: tuple[str, ...] = WorldConfig().readers
     cores: int = 1
+    part: Part | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,9 +63,14 @@ class SeedRecord:
     steps: int
     seconds: float
     invariants: tuple[str, ...]
+    part: Part | None = None
+    ended: float = 0.0
+    """Seconds from the start of the part to the end of this seed."""
 
     def to_json(self) -> dict[str, Any]:
+        part = {"part": asdict(self.part), "ended": self.ended} if self.part else {}
         return {
+            **part,
             "seed": self.seed,
             "workload": self.workload,
             "steps": self.steps,
@@ -68,6 +86,8 @@ class SeedRecord:
             steps=int(raw["steps"]),
             seconds=float(raw["seconds"]),
             invariants=tuple(raw["invariants"]),
+            part=Part(**raw["part"]) if "part" in raw else None,
+            ended=float(raw.get("ended", 0.0)),
         )
 
 
@@ -111,9 +131,19 @@ def read_progress(path: Path) -> list[SeedRecord]:
     for line in path.read_text(encoding="utf-8").splitlines():
         try:
             records.append(SeedRecord.from_json(json.loads(line)))
-        except (ValueError, KeyError):
+        except (ValueError, KeyError, TypeError):
             continue
     return records
+
+
+def _append(path: Path, record: SeedRecord) -> None:
+    """Add a line, on its own even after a line that a killed run left torn."""
+    with path.open("a+b") as handle:
+        if handle.tell():
+            handle.seek(-1, os.SEEK_END)
+            if handle.read() != b"\n":
+                handle.write(b"\n")
+        handle.write(json.dumps(record.to_json(), sort_keys=True).encode() + b"\n")
 
 
 def _stop_reason(records: Sequence[SeedRecord], config: SoakConfig) -> str | None:
@@ -147,9 +177,12 @@ def run_soak(
     try:
         while (stopped_by := _stop_reason(records, config)) is None:
             if seed not in done:
-                records.append(_one_seed(engines, config, seed, _Site(work_dir, retention, duckdb_reader)))
-                with progress_path.open("a", encoding="utf-8") as handle:
-                    handle.write(json.dumps(records[-1].to_json(), sort_keys=True) + "\n")
+                record = _one_seed(engines, config, seed, _Site(work_dir, retention, duckdb_reader))
+                if config.part:
+                    ended = (time.perf_counter_ns() - config.part.started_ns) / 1e9
+                    record = replace(record, part=config.part, ended=round(ended, 4))
+                records.append(record)
+                _append(progress_path, record)
             seed += 1
     finally:
         duckdb_reader.close()

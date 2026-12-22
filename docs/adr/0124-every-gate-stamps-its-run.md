@@ -74,7 +74,7 @@ How each gate could end with 0 without its work, and the count that shows the wo
 | `test-slow` | every test skipped | tests passed |
 | `test-engine` | the stack is not installed: every test skipped | tests passed |
 | `engines` | the stack is not installed: every cell of the engine tier `not_run` | runs of the model tier, and cells of the engine tier that ran |
-| `soak` | the progress files of an earlier soak already reach a bound | steps that are new in this run |
+| `soak` | no seed finished | steps that are new in this run |
 | `bench` | no suite gave a result, or every row of the engine comparison is `not_run` | results, and engine rows that ran |
 | `report` | no evidence document exists | documents read |
 | `screenshots` | every test skipped; a test that passes has written its file | tests passed |
@@ -82,6 +82,16 @@ How each gate could end with 0 without its work, and the count that shows the wo
 
 `linkcheck` had been in that state: the documents name each other between backticks and hold no
 markdown link to a file. It now checks those names too.
+
+`tidewater soak` publishes only a run with a new step. It adds to earlier progress only where one
+figure holds for both: each line of a progress file has a digest of the Python files of the package,
+the number of workers, the start of its part of the soak and the time from there to the end of the
+seed. The published seconds are the sum over the parts of the time to the last seed that any worker
+finished, so a part that was killed counts up to that seed, in steps and in time. Progress of other
+code, of another number of workers, or from before these fields is refused with a message, and `--out`
+starts a new soak. The digest does not cover the versions of the dependencies. The gate `soak` keeps
+its progress in the directory of its run and so always starts from nothing. A long soak that has to
+survive a stop is started with `tidewater soak --out`.
 
 `tests/tools/test_gates.py::test_a_gate_that_ran_nothing_of_what_it_exists_to_run_is_not_a_pass`
 runs over the gates of the Makefile, and a gate without a statement fails it.

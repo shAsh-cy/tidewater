@@ -106,8 +106,9 @@ engine-required.run:
 	@if grep -q '^skipped:' "$(RUN_DIR)/engine-required.txt"; then \
 	  echo "full: failed precondition: the engine smoke was skipped, so the engine tier cannot run"; exit 1; fi
 
+# A soak in the directory of its run starts from nothing: progress of other code cannot be added to.
 soak.run:
-	$(UV) run tidewater soak --max-seconds $(SOAK_SECONDS) --max-steps $(SOAK_STEPS) --publish \
+	$(UV) run tidewater soak --max-seconds $(SOAK_SECONDS) --max-steps $(SOAK_STEPS) --out "$(RUN_DIR)/soak" --publish \
 	  --summary "$(RUN_DIR)/counts/soak.json"
 
 mutants-quick.run:
