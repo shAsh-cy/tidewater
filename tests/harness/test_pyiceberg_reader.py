@@ -54,6 +54,16 @@ def test_a_file_layout_is_converted_once_for_all_files_and_reads(world: World, m
     assert pyiceberg_arrow.pyarrow_to_schema is original
 
 
+def test_reads_that_overlap_leave_pyiceberg_as_it_was() -> None:
+    original = pyiceberg_arrow.pyarrow_to_schema
+    first, second = readers._FILE_SCHEMAS.in_use(), readers._FILE_SCHEMAS.in_use()
+    first.__enter__()
+    second.__enter__()
+    first.__exit__(None, None, None)
+    second.__exit__(None, None, None)
+    assert pyiceberg_arrow.pyarrow_to_schema is original
+
+
 def test_the_rows_are_those_of_a_scan_that_converts_for_every_file(world: World) -> None:
     plain = adapter_readers.PyIcebergReader.for_io(StoreFileIO(world.store)).read(world.state())
     read = readers.PyIcebergReader(world.store).read(world.state())

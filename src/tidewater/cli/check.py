@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import argparse
 import multiprocessing
-from collections.abc import Sequence
+import os
+import signal
+import threading
+from collections.abc import Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 
 from tidewater.cli.common import Subparsers, add_summary_argument, write_summary
-from tidewater.core.errors import UsageError
+from tidewater.core.errors import EnvironmentProblemError, UsageError
 from tidewater.core.outcome import EXIT_INVARIANT_VIOLATION, EXIT_OK
 from tidewater.harness import documents
 from tidewater.harness.check import CheckOptions, CheckResult, run_check
@@ -76,7 +81,13 @@ def engine_names(text: str) -> tuple[str, ...]:
 def run(args: argparse.Namespace) -> int:
     names = engine_names(args.engine)
     scenarios = tuple(args.scenario) if args.scenario else None
+    if args.seeds < 0:
+        raise UsageError("--seeds must be 0 or more")
+    if args.workers < 1:
+        raise UsageError("--workers must be at least 1")
     if args.tier == documents.Tier.ENGINE:
+        if args.workers > 1:
+            raise UsageError("--workers is for the model tier; the engine tier runs in one process")
         return _engine_tier(args, names, scenarios)
     if names != (REFERENCE_ENGINE,):
         raise UsageError("the model tier runs the reference engine only; use --tier engine for other engines")
@@ -115,14 +126,46 @@ def _check(scenarios: Sequence[str] | None, seeds: int, options: CheckOptions) -
     return run_check(None, scenarios, seeds, documents.Tier.MODEL, options=options)
 
 
+def _end_with_parent() -> None:
+    parent = multiprocessing.parent_process()
+    if parent is not None:
+        parent.join()
+    os._exit(1)
+
+
+def _start_worker() -> None:
+    """Leave Ctrl-C to the parent, which ends the workers, and end when the parent is gone.
+
+    A worker would take Ctrl-C for the end of one run and begin the next. A parent that ends by
+    a signal tells its workers nothing, and they would wait for their next run forever.
+    """
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    threading.Thread(target=_end_with_parent, daemon=True).start()
+
+
+@contextmanager
+def _worker_pool(workers: int) -> Iterator[ProcessPoolExecutor]:
+    """Fresh processes that end at once, in the middle of a run too, when the block fails."""
+    context = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(workers, mp_context=context, initializer=_start_worker) as pool:
+        try:
+            yield pool
+        except BaseException as error:
+            for worker in multiprocessing.active_children():
+                worker.terminate()
+            if isinstance(error, BrokenProcessPool):
+                raise EnvironmentProblemError(
+                    "a worker process ended before its run did, killed or out of memory; there is no result"
+                ) from error
+            raise
+
+
 def check_in_processes(options: CheckOptions, scenarios: Sequence[str] | None, seeds: int, workers: int) -> CheckResult:
     """One check whose runs are shared by ``workers`` fresh processes.
 
     Every run is a check of its own in the process that is free next. A run depends on its
     seed and its profile only, and the results are put together in the order of one process.
     """
-    if workers < 1:
-        raise UsageError("--workers must be at least 1")
     if workers == 1:
         return _check(scenarios, seeds, options)
     names = [scenario.name for scenario in SCENARIOS] if scenarios is None else scenarios
@@ -134,7 +177,7 @@ def check_in_processes(options: CheckOptions, scenarios: Sequence[str] | None, s
         )
         for offset in range(seeds)
     ]
-    with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn")) as pool:
+    with _worker_pool(workers) as pool:
         futures = [pool.submit(_check, (name,), 0, options) for name in names]
         futures += [pool.submit(_check, (), 1, one) for one in seeded]
         parts = [future.result() for future in futures]

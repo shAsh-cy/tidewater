@@ -237,6 +237,9 @@ class _WholeFileIO(StoreFileIO):
         return _WholeInputFile(location, self.store)
 
 
+_PYICEBERGS_OWN = pyiceberg_arrow.pyarrow_to_schema
+
+
 class _FileSchemas:
     """PyIceberg's ``pyarrow_to_schema``, called once for each layout of a data file.
 
@@ -269,16 +272,19 @@ class _FileSchemas:
 
     @contextmanager
     def in_use(self) -> Iterator[None]:
-        """PyIceberg looks the function up by name in its module and takes no other."""
-        original = pyiceberg_arrow.pyarrow_to_schema
+        """PyIceberg looks the function up by name in its module and takes no other.
+
+        Its own function is what every read puts back, so reads that overlap never leave this one
+        in its place. One that is still under way then converts without the memory.
+        """
         pyiceberg_arrow.pyarrow_to_schema = self
         try:
             yield
         finally:
-            pyiceberg_arrow.pyarrow_to_schema = original
+            pyiceberg_arrow.pyarrow_to_schema = _PYICEBERGS_OWN
 
 
-_FILE_SCHEMAS = _FileSchemas(pyiceberg_arrow.pyarrow_to_schema)
+_FILE_SCHEMAS = _FileSchemas(_PYICEBERGS_OWN)
 
 
 class PyIcebergReader:

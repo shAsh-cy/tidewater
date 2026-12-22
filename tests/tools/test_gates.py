@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import os
 import re
 import shutil
 import signal
@@ -78,6 +79,18 @@ def test_a_passing_gate_is_stamped_with_what_ran_and_its_counts(repository: Path
     assert stamp["duration_s"] >= 0
     assert stamp["started_at"].endswith("+00:00")
     assert stamp["numbers"] == {"test-py passed": 5, "test-py failed": 2, "test-py skipped": 2}
+
+
+@pytest.mark.parametrize(("reports", "result"), [(("e2e", "water"), "pass"), (("e2e",), "skipped")])
+def test_a_browser_gate_passes_when_both_of_its_suites_ran(
+    repository: Path, reports: tuple[str, ...], result: str
+) -> None:
+    stats = {"stats": {"expected": 3, "unexpected": 0, "flaky": 0, "skipped": 0}}
+    write = "(run / 'playwright').mkdir(); "
+    write += "; ".join(f"(run / 'playwright' / '{name}.json').write_text('{json.dumps(stats)}')" for name in reports)
+    assert GATE.main(["e2e", *python(IN_THE_RUN + write)]) == 0
+    assert stamp_of("e2e")["result"] == result
+    assert {f"{name} passed" for name in reports} <= stamp_of("e2e")["numbers"].keys()
 
 
 def test_a_failing_gate_replaces_a_passing_stamp_and_keeps_its_status(repository: Path) -> None:
@@ -424,9 +437,12 @@ def test_the_generator_fills_the_region_from_the_stamps(repository: Path) -> Non
 
 
 @pytest.fixture
-def make(repository: Path) -> Callable[..., subprocess.CompletedProcess[str]]:
+def make(repository: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., subprocess.CompletedProcess[str]]:
     """The Makefile of this repository over a stand-in for uv, which runs the wrapper for real and
     any other command as ``commands.sh``."""
+    # The gate that runs these tests hands its own variables down: `make test-fast SEEDS=3`, CACHE=no.
+    for name in ("MAKEFLAGS", "MFLAGS", "RUN_DIR", "SEEDS", "MACHINE", "SOAK_SECONDS", "SOAK_STEPS", "CACHE"):
+        monkeypatch.delenv(name, raising=False)
     shutil.copy(REPOSITORY / "Makefile", repository)
     shutil.copytree(REPOSITORY / "tools", repository / "tools", ignore=shutil.ignore_patterns("__pycache__"))
     uv = repository / "uv.sh"
@@ -482,6 +498,13 @@ def test_gates_started_side_by_side_do_not_look_for_the_job_slots_of_their_make(
     assert "SEEDS=3" in stamp_of("typecheck")["overrides"].split()
 
 
+def test_only_the_options_of_make_lose_their_job_slots() -> None:
+    kept = r"NOTE=a\ -j2\ b DIR=/x-j2/y"
+    assert GATE.without_job_slots(f"w -j2 --jobserver-auth=3,4 -- {kept}") == f"w -- {kept}"
+    assert GATE.without_job_slots(" -j --jobserver-auth=fifo:/tmp/GMfifo1") == ""
+    assert GATE.without_job_slots("k --include-dir=/x-j2") == "k --include-dir=/x-j2"
+
+
 def path_with_npx(repository: Path) -> str:
     """The PATH, as make takes it, with a stand-in for npx that does nothing."""
     (repository / "web").mkdir(exist_ok=True)
@@ -489,6 +512,41 @@ def path_with_npx(repository: Path) -> str:
     npx.write_text("#!/bin/sh\n", encoding="utf-8")
     npx.chmod(0o755)
     return f"PATH={repository}:/usr/bin:/bin"
+
+
+def test_the_types_are_checked_after_the_files_they_come_from_are_generated(
+    repository: Path, make: Callable[..., subprocess.CompletedProcess[str]]
+) -> None:
+    """``npm run gen`` writes web/src/generated, which tsc reads: a check beside it judges the files
+    of the schema before. The stand-in for ``gen`` gives tsc every chance to start too early."""
+    (repository / "web").mkdir(exist_ok=True)
+    os.mkfifo(repository / "types-started")
+    npm = repository / "npm.sh"
+    npm.write_text(
+        f"""#!/bin/bash
+cd {repository}
+case "$*" in
+  "run gen") read -r -t 2 <> types-started; touch out/generated;;
+  *tsc*) [ -e out/generated ]; early=$?; echo started 1<> types-started; exit $early;;
+esac
+""",
+        encoding="utf-8",
+    )
+    npm.chmod(0o755)
+    for gate in ("check-fast", "check"):
+        (repository / "out" / "generated").unlink(missing_ok=True)
+        make(gate, f"NPM={npm}", path_with_npx(repository))
+        assert stamp_of("typecheck")["result"] == "pass", gate
+
+
+def test_the_evidence_that_full_writes_is_judged_after_it_is_written(
+    make: Callable[..., subprocess.CompletedProcess[str]],
+) -> None:
+    """``check`` comes first in ``full`` and saw only the evidence that was there before."""
+    lines = make("-n", "full.run").stdout.splitlines()
+    written = next(index for index, line in enumerate(lines) if "out/gates/report.json" in line)
+    for judge in ("out/gates/evidence-budget.json", "check_disclosure.py"):
+        assert any(judge in line for line in lines[written:]), judge
 
 
 def test_overrides_of_make_are_recorded_for_the_gate_and_its_parts(
@@ -516,6 +574,22 @@ def test_a_check_rests_on_no_cache_and_a_check_fast_may(
         calls = (GATE.RUNS / stamp_of(gate)["run"] / "calls").read_text(encoding="utf-8").splitlines()
         assert [call.partition("run ")[2] for call in calls if "mypy" in call] == told
     assert "CACHE=no" in stamp_of("lint")["overrides"].split()
+
+
+def test_a_check_runs_the_code_and_not_the_bytecode_of_an_earlier_state(
+    repository: Path, make: Callable[..., subprocess.CompletedProcess[str]]
+) -> None:
+    """Python takes bytecode for current when the size and the second of its source are the same."""
+    module = repository / "src" / "judged.py"
+    module.write_text("CODE = 0\n", encoding="utf-8")
+    judge = "import sys; sys.path.insert(0, 'src'); import judged; sys.exit(judged.CODE)"
+    commands = f'case "$*" in *"run pytest"*"fast or model"*) exec {sys.executable} -c "{judge}";; esac\n'
+    (repository / "commands.sh").write_text(commands, encoding="utf-8")
+    assert make("check", path_with_npx(repository)).returncode == 0
+    before = module.stat()
+    module.write_text("CODE = 1\n", encoding="utf-8")
+    os.utime(module, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert make("check", path_with_npx(repository)).returncode != 0
 
 
 @pytest.mark.parametrize(("settings", "cached"), [((), True), (("CACHE=no",), False), (("CACHE=of",), False)])

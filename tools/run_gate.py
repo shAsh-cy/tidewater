@@ -38,7 +38,7 @@ RUN_DIR = "RUN_DIR"
 """The environment variable, and the variable of the Makefile, with the directory of the run."""
 OVERRIDES = "GATE_OVERRIDES"
 """The environment variable in which the Makefile names the variables that are not its own."""
-JOB_SLOTS = re.compile(r" ?(?:-j\d*|--jobserver-auth=\S+)")
+JOB_SLOTS = re.compile(r"-j\d*|--jobserver-auth=.+")
 IGNORES_ERRORS = "-i"
 """First of the overrides of ``make -i``. Its status says nothing, so such a run has no result."""
 CODE = ("src", "web/src", "harness")
@@ -145,22 +145,23 @@ SOURCES: Mapping[str, Callable[[Path], Numbers]] = {
 }
 """The files the tools of the gates write into the directory of the run, and the counts in each."""
 WRITERS: Mapping[str, str] = {
+    "playwright/water.json": "e2e",
     "coverage-py.json": "test-py",
     "vitest.json": "test-web",
     "web-coverage/coverage-summary.json": "test-web",
     "jscpd/jscpd-report.json": "dup",
 }
-"""The gate that writes a file of one name. The other files begin with the name of their gate."""
+"""The gate that writes a file whose name does not begin with the name of that gate."""
 
 
 def _since(directory: Path, pattern: str, started_ns: int) -> list[Path]:
     return [path for path in sorted(directory.glob(pattern)) if path.stat().st_mtime_ns >= started_ns]
 
 
-def _belongs_to(gate: str, pattern: str, path: Path) -> bool:
+def _belongs_to(gate: str, name: str) -> bool:
     """A gate made of gates has the counts of all of them, any other gate only its own: the gates
     beside it write into the same directory during its run."""
-    return WORK[gate] == PARTS or WRITERS.get(pattern, path.stem).startswith(gate)
+    return WORK[gate] == PARTS or WRITERS.get(name, Path(name).stem).startswith(gate)
 
 
 def numbers_since(gate: str, directory: Path, started_ns: int) -> tuple[Numbers, list[str]]:
@@ -169,7 +170,7 @@ def numbers_since(gate: str, directory: Path, started_ns: int) -> tuple[Numbers,
     unreadable = []
     for pattern, read in SOURCES.items():
         for path in _since(directory, pattern, started_ns):
-            if not _belongs_to(gate, pattern, path):
+            if not _belongs_to(gate, str(path.relative_to(directory))):
                 continue
             try:
                 found.update(read(path))
@@ -273,6 +274,13 @@ def _finish(path: Path, stamp: dict[str, Any], status: int, directory: Path, sta
             _write(path, stamp, directory)
 
 
+def without_job_slots(flags: str) -> str:
+    """MAKEFLAGS without the options of ``make -j``. The variables after `` -- `` stay as they are."""
+    options, separator, variables = flags.partition(" -- ")
+    kept = [option for option in options.split(" ") if not JOB_SLOTS.fullmatch(option)]
+    return " ".join(kept) + separator + variables
+
+
 def run(gate: str, command: list[str]) -> int:
     path = STAMPS / f"{gate}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -297,7 +305,7 @@ def run(gate: str, command: list[str]) -> int:
     environment = {name: value for name, value in os.environ.items() if name != OVERRIDES}
     environment[RUN_DIR] = str(directory)
     # A make that runs gates side by side offers its job slots over descriptors no gate inherits.
-    environment["MAKEFLAGS"] = JOB_SLOTS.sub("", environment.get("MAKEFLAGS", ""))
+    environment["MAKEFLAGS"] = without_job_slots(environment.get("MAKEFLAGS", ""))
     status = subprocess.run(command, check=False, env=environment, pass_fds=live).returncode
     stamp["duration_s"] = round(time.monotonic() - clock, 1)
     try:

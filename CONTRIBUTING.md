@@ -81,7 +81,8 @@ report depends on core only
   it needs the local stack. `check-fast` runs `fast`; `check` adds `model`; `full` adds the rest.
   `tools/check_test_times.py` fails a test that takes more CPU time than its tier allows.
 - `lint` and `typecheck` use caches; `check` runs them with `CACHE=no`, and so can you. Merge on
-  a `check`, never on a `check-fast` alone.
+  a `check`, never on a `check-fast` alone. With its cache, mypy passes a changed file unread when
+  the size and the time of the file are those of the last run.
 - Tests run on several workers and beside other runs: take ports from the system and files from
   `tmp_path`, which is in memory. Never judge a result by the time something took.
 - Tests: pytest with branch coverage, Hypothesis, vitest, Playwright. Coverage is gated in `check` at
@@ -99,7 +100,8 @@ report depends on core only
 README, docs, commit messages, code comments and UI copy are plain and factual. No em dashes,
 no emojis, no marketing words. `tools/check_text.py` checks tracked files as part of `make lint`,
 and rejects the path of a home directory. The details of a finding whose report is pending stay
-out of every tracked file; `tools/check_disclosure.py` searches for them in the same gate (ADR 0125).
+out of every tracked file; `tools/check_disclosure.py` searches for them in the same gate (ADR 0125),
+and `e2e` and `screenshots` search each site they build.
 
 ## Git
 

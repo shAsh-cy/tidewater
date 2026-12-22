@@ -1,15 +1,22 @@
 import argparse
+import contextlib
 import json
+import os
+import select
+import signal
+import subprocess
+import sys
+from collections.abc import Callable
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import pytest
 
 from tidewater.cli import check, mutants, soak
 from tidewater.cli.main import main
-from tidewater.core.errors import UsageError
+from tidewater.core.errors import EnvironmentProblemError, UsageError
 from tidewater.core.outcome import EXIT_INVARIANT_VIOLATION
 from tidewater.harness import documents, soak_workers
 from tidewater.harness.check import CheckOptions
@@ -28,6 +35,7 @@ from tidewater.harness.scenarios import scenario_named
 from tidewater.harness.soak import STOPPED_BY_STEPS, STOPPED_BY_TIME, Part, SeedRecord, SoakConfig, SoakResult
 from tidewater.harness.soak_workers import SoakBounds
 from tidewater.harness.workloads import PROFILES
+from tidewater.harness.world import EngineHandles
 from tidewater.report.documents import dump_json
 from tidewater.report.validate import validate_document
 
@@ -103,8 +111,77 @@ def test_a_violation_in_another_process_is_reported_as_in_one(tmp_path: Path) ->
     assert told[0] == told[1]
 
 
-def test_a_check_needs_a_worker() -> None:
-    assert main(["check", "--workers", "0"]) == 2
+def endless_engine(handles: EngineHandles) -> NoReturn:
+    """Says that a run began, one byte for each, and never comes to its end."""
+    del handles
+    with Path(os.environ["RUNS_BEGUN"]).open("wb") as begun:
+        begun.write(b"r")
+    while True:
+        signal.pause()
+
+
+def dying_engine(handles: EngineHandles) -> NoReturn:
+    """Ends its process with the exit code of a success."""
+    del handles
+    os._exit(0)
+
+
+@pytest.mark.model
+def test_a_worker_that_dies_is_never_a_check_that_passed(tmp_path: Path) -> None:
+    options = CheckOptions(engine_specs=(f"{__name__}:dying_engine",), out_dir=tmp_path)
+    with pytest.raises(EnvironmentProblemError, match="a worker process ended before its run did"):
+        check.check_in_processes(options, (), 2, 2)
+
+
+ENDLESS_CHECK = f"""
+import signal, sys
+from pathlib import Path
+from tidewater.cli.check import check_in_processes
+from tidewater.harness.check import CheckOptions
+if __name__ == "__main__":
+    # A script that starts the tests in the background makes them ignore SIGINT, and children inherit that.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    options = CheckOptions(engine_specs=("{__name__}:endless_engine",), out_dir=Path(sys.argv[1]))
+    check_in_processes(options, (), seeds=6, workers=2)
+"""
+
+
+@pytest.mark.model
+@pytest.mark.parametrize(("send", "sent"), [(os.killpg, signal.SIGINT), (os.kill, signal.SIGTERM)])
+def test_a_signal_ends_a_check_in_several_processes(
+    tmp_path: Path, send: Callable[[int, int], None], sent: signal.Signals
+) -> None:
+    """A terminal sends Ctrl-C to every process of the check, and ``kill`` a signal to the first alone."""
+    begun = tmp_path / "begun"
+    os.mkfifo(begun)
+    check_of_six = subprocess.Popen(
+        [sys.executable, "-c", ENDLESS_CHECK, str(tmp_path / "out")],
+        env={**os.environ, "RUNS_BEGUN": str(begun)},
+        stderr=subprocess.PIPE,
+        start_new_session=True,
+    )
+    try:
+        with begun.open("r+b", buffering=0) as runs:
+            for _ in range(2):
+                assert select.select([runs], [], [], 120)[0], "no run began"
+                runs.read(1)
+            send(check_of_six.pid, sent)
+            # Every process of the check holds the pipe, so this waits for the last one.
+            check_of_six.communicate(timeout=60)
+            assert check_of_six.returncode == -sent
+            # Two runs were under way. Four were waiting, and none of them may begin.
+            assert not select.select([runs], [], [], 0)[0], "a run began after the signal"
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(check_of_six.pid, signal.SIGKILL)
+        check_of_six.wait()
+
+
+@pytest.mark.parametrize(
+    "arguments", [["--workers", "0"], ["--seeds", "-1"], ["--tier", "engine", "--workers", "2"]], ids=" ".join
+)
+def test_a_check_refuses_numbers_it_cannot_use(arguments: list[str]) -> None:
+    assert main(["check", *arguments]) == 2
 
 
 def test_mutants_only_needs_no_publish() -> None:

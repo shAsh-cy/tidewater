@@ -34,7 +34,7 @@ CHECK_TIMES := $(UV) run python tools/check_test_times.py
 # of them fails the tests do not start. SUBMAKE starts each as a gate of its own, with its stamp.
 SIDE_BY_SIDE := $(SUBMAKE) --no-print-directory --output-sync=target
 
-.PHONY: setup hooks types fmt lint-py lint-web status demo clean $(GATES) $(GATES:%=%.run)
+.PHONY: setup hooks types fmt lint-py lint-web generated status demo clean $(GATES) $(GATES:%=%.run)
 
 # The stamp of the last run goes first, so nothing that fails before the wrapper starts leaves it.
 $(GATES): export GATE_OVERRIDES = $(OVERRIDES)
@@ -77,8 +77,13 @@ CACHE_OF_ESLINT = --cache --cache-strategy content --cache-location "$(WEB_CACHE
 CACHE_OF_PRETTIER = --cache --cache-strategy content --cache-location $(WEB_CACHE)/prettier
 CACHE_OF_TSC = --incremental --tsBuildInfoFile $(WEB_CACHE)/tsc.tsbuildinfo
 
-# The search for withheld details comes last: it reads the copy of the evidence that lint-web makes.
-lint.run:
+# The types and the validator of the web app and its copy of the evidence. Each gate that reads them
+# makes them first. A gate that runs such gates side by side makes them before all of those, which
+# then find them as they should be and write nothing that another one is reading.
+generated:
+	cd web && $(NPM) run gen
+
+lint.run: generated
 	@$(SIDE_BY_SIDE) -j2 lint-py lint-web
 	$(UV) run python tools/check_disclosure.py
 
@@ -94,12 +99,11 @@ lint-py:
 	$(UV) run python tools/gen_report_types.py --check
 
 lint-web:
-	cd web && $(NPM) run gen
 	cd web && $(NPM) exec -- eslint . $(if $(CACHED),$(CACHE_OF_ESLINT))
 	cd web && $(NPM) exec -- prettier --check . $(if $(CACHED),$(CACHE_OF_PRETTIER),--cache-location "$(RUN_DIR)/no-prettier-cache")
 
 # mypy takes a file for unchanged when its size and its time are those of the last run.
-typecheck.run:
+typecheck.run: generated
 	$(UV) run mypy $(if $(CACHED),,--cache-dir=/dev/null)
 	cd web && $(NPM) exec -- tsc $(if $(CACHED),$(CACHE_OF_TSC))
 
@@ -117,14 +121,14 @@ test-py.run:
 	$(UV) run python tools/check_coverage.py "$(RUN_DIR)/coverage-py.json"
 	$(CHECK_TIMES) "$(RUN_DIR)/junit/test-py.xml"
 
-test-web.run:
+test-web.run: generated
 	cd web && $(NPM) run test -- --reporter=default --reporter=json --outputFile.json="$(RUN_DIR)/vitest.json" \
 	  --coverage.reportsDirectory="$(RUN_DIR)/web-coverage"
 
 dup.run:
 	cd web && npx jscpd --config ../.jscpd.json --reporters console,json --output "$(RUN_DIR)/jscpd" ../src ./src ../tests ../bench ../tools
 
-check-fast.run:
+check-fast.run: generated
 	@$(SIDE_BY_SIDE) -j2 lint typecheck
 	@$(SIDE_BY_SIDE) -j3 test-fast test-web dup
 	@echo "check-fast: ok"
@@ -167,8 +171,11 @@ engine-smoke.run:
 
 # The built site, the results and the port belong to the run, so that two runs at once do not meet.
 FREE_PORT := python3 -c 'import socket; s = socket.create_server(("127.0.0.1", 0)); print(s.getsockname()[1])'
+# Each site is searched for withheld details, which lint cannot do: it runs before there is a site.
+SEARCH_SITE := $(UV) run python tools/check_disclosure.py --site
 define BROWSER_TESTS
 	cd web && $(NPM) run build -- --outDir "$(RUN_DIR)/site"
+	$(SEARCH_SITE) "$(RUN_DIR)/site"
 	cd web && LD_LIBRARY_PATH="$(PW_SYSLIBS):$${LD_LIBRARY_PATH:-}" \
 	  TIDEWATER_E2E_PORT="$$($(FREE_PORT))" TIDEWATER_SITE_DIR="$(RUN_DIR)/site" \
 	  PLAYWRIGHT_JSON_OUTPUT_FILE="$(RUN_DIR)/$(1)" \
@@ -182,6 +189,7 @@ e2e.run:
 	  PLAYWRIGHT_JSON_OUTPUT_FILE="$(RUN_DIR)/playwright/water.json" \
 	  npx playwright test -c src/water/testing/playwright.config.ts --reporter=list,json \
 	  --output "$(RUN_DIR)/browser-water"
+	$(SEARCH_SITE) "$(RUN_DIR)/water-page"
 
 evidence-budget.run:
 	$(UV) run python tools/evidence_budget.py --summary "$(RUN_DIR)/counts/evidence-budget.json"
@@ -192,7 +200,11 @@ date-shift.run:
 
 # test-py takes the place of test-fast here: it runs the same tests and more. The browser tests
 # measure frame times, so nothing runs beside them.
-check.run:
+#
+# Python takes bytecode for current when the size and the second of its source are the same, so the
+# parts of check compile what they import anew, into the directory of the run.
+check.run: export PYTHONPYCACHEPREFIX = $(RUN_DIR)/bytecode
+check.run: generated
 	@$(SIDE_BY_SIDE) -j2 lint typecheck CACHE=no
 	@$(SIDE_BY_SIDE) -j3 test-py test-web dup
 	@$(SIDE_BY_SIDE) -j2 harness-smoke date-shift mutants-quick
@@ -220,7 +232,10 @@ report.run:
 linkcheck.run:
 	$(UV) run python tools/linkcheck.py --summary "$(RUN_DIR)/counts/linkcheck.json"
 
-full.run: engine-required check test-slow test-engine mutants-full engines soak bench report screenshots linkcheck
+# check comes before the gates that write evidence, so its three looks at the evidence are taken again.
+full.run: engine-required check test-slow test-engine mutants-full engines soak bench report evidence-budget screenshots linkcheck
+	$(UV) run python tools/check_disclosure.py
+	$(UV) run python tools/check_text.py
 	@echo "full: ok"
 
 demo:
