@@ -1,7 +1,9 @@
 // Pure state transitions. Each takes the arguments and returns a function for store.update.
 import type { PointedFile } from "../basin/BasinView";
+import { fullestFrame } from "../basin/plan";
 import {
   playbackKey,
+  readyData,
   type CellRef,
   type Dataset,
   type Resource,
@@ -10,7 +12,7 @@ import {
 } from "../data/dataset";
 import type { Theme } from "../design/tokens";
 import type { Playback, Scenario } from "../generated/report";
-import { shownScenario } from "./selectors";
+import { activeData, shownScenario } from "./selectors";
 import {
   DEFAULT_SCENARIO,
   initialState,
@@ -40,12 +42,22 @@ export function setTopLevel<K extends TopLevelKind>(kind: K, resource: TopLevel[
   return (state) => ({ ...state, evidence: { ...state.evidence, [kind]: resource } });
 }
 
+/** Where the time-lapse of a scenario begins. It plays from the first frame, or rests on the fullest. */
+function beginning(
+  { reducedMotion }: AppState,
+  scenario: Scenario | null,
+): { frame: number; playing: boolean } {
+  return reducedMotion && scenario
+    ? { frame: fullestFrame(scenario), playing: false }
+    : { frame: 0, playing: !reducedMotion };
+}
+
 /** Stores a fetched scenario. The time-lapse starts playing when the scenario on screen arrives. */
 export function setScenario(name: string, resource: Resource<Scenario>): Transition {
   return (state) => {
     const evidence = { ...state.evidence, scenarios: { ...state.evidence.scenarios, [name]: resource } };
     const onScreen = state.user === null && state.lapse.scenario === name && resource.status === "ready";
-    const lapse = onScreen ? { ...state.lapse, frame: 0, playing: !state.reducedMotion } : state.lapse;
+    const lapse = onScreen ? { ...state.lapse, ...beginning(state, resource.data) } : state.lapse;
     return { ...state, evidence, lapse };
   };
 }
@@ -60,7 +72,12 @@ export function setPlayback(ref: CellRef, resource: Resource<Playback>): Transit
 export function selectScenario(name: string): Transition {
   return (state) => ({
     ...state,
-    lapse: { scenario: name, frame: 0, playing: !state.reducedMotion, focus: null, pointed: null },
+    lapse: {
+      scenario: name,
+      focus: null,
+      pointed: null,
+      ...beginning(state, readyData(activeData(state).scenarios[name])),
+    },
   });
 }
 
@@ -123,14 +140,18 @@ function firstScenario(data: Dataset, preferred: string): string {
 
 /** Switches every view to a report of the reader. */
 export function showUserReport(report: UserReport, view: ViewId): Transition {
-  return (state) => ({
-    ...state,
-    view,
-    user: report,
-    dropError: null,
-    lapse: { ...initialState.lapse, scenario: firstScenario(report.data, state.lapse.scenario) },
-    matrix: initialState.matrix,
-  });
+  return (state) => {
+    const scenario = firstScenario(report.data, state.lapse.scenario);
+    const held = readyData(report.data.scenarios[scenario]);
+    return {
+      ...state,
+      view,
+      user: report,
+      dropError: null,
+      lapse: { ...initialState.lapse, scenario, ...(held ? beginning(state, held) : {}) },
+      matrix: initialState.matrix,
+    };
+  };
 }
 
 export function dropFailed(fileName: string, reason: string): Transition {

@@ -4,7 +4,7 @@ import { published } from "../testing/harness";
 import { fakeBrowser, type FakeBrowser } from "../water/testing/fakeBrowser";
 import { attachBasin, type BasinState } from "./BasinView";
 import { pack, paint, SKINS, type Pixels } from "./paint";
-import { BasinPlan, GAP, mergesAt, partitionNames } from "./plan";
+import { BasinPlan, fullestFrame, GAP, mergesAt, partitionNames } from "./plan";
 import { isSmall } from "./size";
 
 const heal = published("scenarios/tidewater-fragment-and-heal.json", "scenario");
@@ -204,6 +204,14 @@ describe("the change between two frames", () => {
 it("packs a colour for the pixels of a canvas", () => {
   const bytes = new Uint8Array(new Uint32Array([pack("#102030")]).buffer);
   expect([...bytes]).toEqual([0x10, 0x20, 0x30, 255]);
+});
+
+it("finds the first moment with the most files, and the start of a scenario without any", () => {
+  const counts = heal.frames.map((frame) => frame.partitions.flatMap((p) => p.files).length);
+  const fullest = fullestFrame(heal);
+  expect(fullest).toBeGreaterThan(0);
+  expect(counts.findIndex((n) => n === Math.max(...counts))).toBe(fullest);
+  expect(fullestFrame({ ...heal, frames: [] })).toBe(0);
 });
 
 it("names partitions in the order they appear, and tells small files by the target", () => {

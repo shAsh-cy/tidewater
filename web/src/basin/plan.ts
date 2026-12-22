@@ -61,6 +61,12 @@ export function partitionNames(scenario: Scenario): readonly string[] {
   return [...new Set(scenario.frames.flatMap((frame) => frame.partitions.map((p) => p.partition)))];
 }
 
+/** The first frame with the most files: the moment to show where nothing plays. */
+export function fullestFrame({ frames }: Scenario): number {
+  const counts = frames.map((frame) => frame.partitions.reduce((sum, p) => sum + p.files.length, 0));
+  return Math.max(0, counts.indexOf(Math.max(...counts)));
+}
+
 /** Whether a frame replaced files of some partition by other files: a compaction, not a write. */
 export function mergesAt(scenario: Scenario, index: number): boolean {
   const step = scenario.frames[index]?.step;

@@ -106,7 +106,9 @@ test.describe("without JavaScript", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Does table maintenance lose your data?",
     );
-    await expect(page.locator(".hero__lede")).toContainText("Tidewater tests them against live writers");
+    await expect(page.locator(".hero__lede")).toContainText(
+      "Tidewater is a command-line tool that runs on your computer",
+    );
     await expect(page.getByRole("heading", { name: "What the runs found" })).toBeVisible();
     // Nothing is offered that only the script could answer.
     await expect(page.getByRole("button")).toHaveCount(4);

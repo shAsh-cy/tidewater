@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { fullestFrame } from "../basin/plan";
 import { datasetFromDocument, LOADING, ready } from "../data/dataset";
 import { bundle, fixture } from "../testing/harness";
 import * as actions from "./actions";
@@ -50,7 +51,7 @@ describe("time-lapse", () => {
       actions.selectScenario("append-only"),
       actions.setScenario("append-only", ready(scenario)),
     );
-    expect(reduced.lapse.playing).toBe(false);
+    expect(reduced.lapse).toMatchObject({ frame: fullestFrame(scenario), playing: false });
     const other = actions.setScenario("append-only", ready(scenario))(initialState);
     expect(other.lapse).toBe(initialState.lapse);
     expect(actions.setScenario("fragment-and-heal", LOADING)(initialState).lapse.playing).toBe(false);
@@ -161,7 +162,14 @@ describe("user report", () => {
     expect(isUserReport(state)).toBe(true);
     expect(activeData(state)).toBe(data);
     expect(state.view).toBe("matrix");
-    expect(state.lapse).toMatchObject({ scenario: "merge-pressure", frame: 0, playing: false });
+    expect(state.lapse).toMatchObject({ scenario: "merge-pressure", frame: 0, playing: true });
+  });
+
+  it("rests on the fullest moment of the report under reduced motion", () => {
+    const reduced = actions.setReducedMotion(true)(loaded);
+    const state = actions.showUserReport(own("mine.json", data), "timelapse")(reduced);
+    const shown = shownScenario(state);
+    expect(state.lapse).toMatchObject({ frame: shown && fullestFrame(shown), playing: false });
   });
 
   it("keeps the current scenario name when the report has it, or has none", () => {
@@ -170,16 +178,19 @@ describe("user report", () => {
       "append-only",
     );
     const none = datasetFromDocument(fixture("soak.json", "soak"));
-    expect(actions.showUserReport(own("s.json", none), "bugs")(loaded).lapse.scenario).toBe("append-only");
+    expect(actions.showUserReport(own("s.json", none), "bugs")(loaded).lapse).toMatchObject({
+      scenario: "append-only",
+      playing: false,
+    });
   });
 
   it("does not autoplay evidence that arrives while a report is shown", () => {
-    const state = apply(
+    const paused = apply(
       initialState,
       actions.showUserReport(own("mine.json", data), "timelapse"),
-      actions.setScenario("merge-pressure", ready(scenario)),
+      actions.setFrame(1),
     );
-    expect(state.lapse.playing).toBe(false);
+    expect(actions.setScenario("merge-pressure", ready(scenario))(paused).lapse).toBe(paused.lapse);
   });
 
   it("records a rejected file and pauses", () => {

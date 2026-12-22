@@ -13,8 +13,6 @@ node_modules/
 web/dist/
 web/coverage/
 web/public/evidence/
-web/src/generated/validate.js
-web/src/generated/validate.d.ts
 web/test-results/
 web/playwright-report/
 # Local-only

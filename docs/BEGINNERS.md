@@ -581,19 +581,19 @@ All colours are in one file, `web/src/design/tokens.ts`. The same colours are in
 diff --git a/docs/design/THEME.md b/docs/design/THEME.md
 --- a/docs/design/THEME.md
 +++ b/docs/design/THEME.md
-@@ -41,3 +41,3 @@
+@@ -40,3 +40,3 @@
  | `textMuted` | `#2c5478` | `#a9cfe9` |
 -| `accent` | `#0b5798` | `#8fd0f6` |
 +| `accent` | `#0a5c48` | `#8fd0f6` |
- | `accentText` | `#f4fbff` | `#04142b` |
+ | `focus` | `#052a52` | `#eaf7ff` |
 diff --git a/web/src/design/tokens.ts b/web/src/design/tokens.ts
 --- a/web/src/design/tokens.ts
 +++ b/web/src/design/tokens.ts
-@@ -53,3 +53,3 @@
+@@ -32,3 +32,3 @@
      textMuted: "#2c5478",
 -    accent: "#0b5798",
 +    accent: "#0a5c48",
-     accentText: "#f4fbff",
+     focus: "#052a52",
 ```
 
 `#0a5c48` is a colour written as three numbers: how much red, green and blue.
@@ -609,7 +609,7 @@ cd ..
 ```text
 ...
  Test Files  1 passed (1)
-      Tests  240 passed (240)
+      Tests  113 passed (113)
 ...
 ```
 
@@ -1154,11 +1154,11 @@ cd ../tidewater-lab
 diff --git a/web/src/design/tokens.ts b/web/src/design/tokens.ts
 --- a/web/src/design/tokens.ts
 +++ b/web/src/design/tokens.ts
-@@ -53,3 +53,3 @@
+@@ -32,3 +32,3 @@
      textMuted: "#2c5478",
 -    accent: "#0b5798",
 +    accent: "#8fd0f6",
-     accentText: "#f4fbff",
+     focus: "#052a52",
 ```
 
 ```sh

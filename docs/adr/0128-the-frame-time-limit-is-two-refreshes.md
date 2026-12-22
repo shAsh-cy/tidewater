@@ -35,7 +35,7 @@ so no page could pass there.
 
 ## Consequences
 
-- The time-lapse of the explorer has no measurement in the gate until it is rebuilt.
+- The time-lapse of the explorer is measured in the gate like the one of the landing page.
 - A pass of the gate does not say that the limit of 33.4 ms is met. That takes the run on request.
 - **The limit is not met on the development machine so far.** With a load of 31 to 34 on six cores and
   no graphics processor the 95th percentile was 83.4 ms on the landing page and 66.7 ms in the
