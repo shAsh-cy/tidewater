@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import { luminance } from "../design/tokens";
+import { applyWaterColors } from "./css";
+import { rgb, unit, WATER } from "./ramps";
+
+describe("the ramps", () => {
+  it.each(["light", "dark"] as const)("get darker at every step in the %s theme", (theme) => {
+    const light = WATER[theme].ramp.map(luminance);
+    expect(light).toHaveLength(8);
+    expect(light).toEqual([...light].sort((a, b) => b - a));
+  });
+
+  it("give a colour to canvas code from 0 to 255 and to shaders from 0 to 1", () => {
+    expect(rgb("#ff8000")).toEqual([255, 128, 0]);
+    expect(unit("#ff0033")).toEqual([1, 0, 0.2]);
+  });
+
+  it("reach style sheets as custom properties", () => {
+    const element = document.createElement("div");
+    applyWaterColors(element, "dark");
+    expect(element.style.getPropertyValue("--water-tone-7")).toBe("#041730");
+    expect(element.style.getPropertyValue("--water-warm-1")).toBe("#ff9e66");
+    expect(element.style.getPropertyValue("--water-deep-0")).toBe("#d9f1ff");
+    expect(element.style.getPropertyValue("--water-ink")).toBe("#eaf7ff");
+  });
+});

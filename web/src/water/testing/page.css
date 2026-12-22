@@ -1,0 +1,52 @@
+/* The layout of the hero, so that the water is tested in the composition it is made for. */
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  font:
+    400 18px/1.55 system-ui,
+    sans-serif;
+  color: var(--water-ink);
+}
+
+.hero {
+  position: relative;
+  height: 100vh;
+  min-height: 640px;
+}
+
+h1 {
+  position: absolute;
+  top: clamp(84px, 13vh, 150px);
+  left: max(24px, calc(50% - 680px));
+  font:
+    750 clamp(34px, min(6.3vw, 14.5vh), 104px) / 0.98 Display,
+    system-ui,
+    sans-serif;
+  font-stretch: 112.5%;
+  letter-spacing: -0.02em;
+}
+
+section {
+  position: relative;
+  height: 200vh;
+  background: var(--water-tone-1);
+}
+
+section::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 100%;
+  height: 60px;
+  background: var(--water-tone-1);
+  mask: var(--water-edge) 0 0 / 240px 60px repeat-x;
+  image-rendering: pixelated;
+}
+
+footer {
+  height: 78vh;
+  min-height: 480px;
+  color: var(--water-tone-0);
+}
