@@ -177,8 +177,11 @@ def test_counts_come_from_what_each_tool_writes(
     path = tmp_path / pattern
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(content), encoding="utf-8")
-    assert GATE.numbers_since(tmp_path, 0) == (expected, [])
-    assert GATE.numbers_since(tmp_path, path.stat().st_mtime_ns + 1) == ({}, [])
+    assert GATE.numbers_since("check", tmp_path, 0) == (expected, [])
+    assert GATE.numbers_since("check", tmp_path, path.stat().st_mtime_ns + 1) == ({}, [])
+    owner = GATE.WRITERS.get(pattern, path.stem)
+    assert GATE.numbers_since(owner, tmp_path, 0) == (expected, [])
+    assert GATE.numbers_since("lint", tmp_path, 0) == ({}, []), "a gate beside it takes no counts from it"
 
 
 @pytest.mark.parametrize("status", [0, 7])
@@ -469,6 +472,14 @@ def test_an_engine_smoke_that_was_skipped_is_not_stamped_as_a_pass(
     git("commit", "-qam", "skip")
     make("engine-smoke")
     assert stamp_of("engine-smoke")["result"] != "pass"
+
+
+def test_gates_started_side_by_side_do_not_look_for_the_job_slots_of_their_make(
+    repository: Path, make: Callable[..., subprocess.CompletedProcess[str]]
+) -> None:
+    ended = make("-j2", "typecheck", "date-shift", "SEEDS=3")
+    assert (ended.returncode, ended.stderr) == (0, "")
+    assert "SEEDS=3" in stamp_of("typecheck")["overrides"].split()
 
 
 def path_with_npx(repository: Path) -> str:

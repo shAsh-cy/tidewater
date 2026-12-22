@@ -8,7 +8,7 @@ from tests.stack.live import Live, live_stack, process_exists, service_pids
 from tidewater.adapters.smoke import run_smoke
 from tidewater.stack.stack import http_json
 
-pytestmark = pytest.mark.engine_tier
+pytestmark = pytest.mark.engine
 
 
 @pytest.fixture(scope="module")

@@ -20,6 +20,7 @@ import datetime as dt
 import fcntl
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,7 @@ RUN_DIR = "RUN_DIR"
 """The environment variable, and the variable of the Makefile, with the directory of the run."""
 OVERRIDES = "GATE_OVERRIDES"
 """The environment variable in which the Makefile names the variables that are not its own."""
+JOB_SLOTS = re.compile(r" ?(?:-j\d*|--jobserver-auth=\S+)")
 IGNORES_ERRORS = "-i"
 """First of the overrides of ``make -i``. Its status says nothing, so such a run has no result."""
 CODE = ("src", "web/src", "harness")
@@ -48,10 +50,11 @@ PARTS = "parts"
 WORK: Mapping[str, tuple[str, ...] | str] = {
     "lint": (),
     "typecheck": (),
-    "test-py": ("test-py passed",),
+    "test-fast": ("test-fast passed",),
     "test-web": ("web tests passed",),
     "dup": ("files compared",),
     "check-fast": PARTS,
+    "test-py": ("test-py passed",),
     "date-shift": ("date-shift passed",),
     "harness-smoke": ("harness-smoke runs",),
     "mutants-quick": ("mutants-quick searches",),
@@ -141,18 +144,33 @@ SOURCES: Mapping[str, Callable[[Path], Numbers]] = {
     "counts/*.json": _summary,
 }
 """The files the tools of the gates write into the directory of the run, and the counts in each."""
+WRITERS: Mapping[str, str] = {
+    "coverage-py.json": "test-py",
+    "vitest.json": "test-web",
+    "web-coverage/coverage-summary.json": "test-web",
+    "jscpd/jscpd-report.json": "dup",
+}
+"""The gate that writes a file of one name. The other files begin with the name of their gate."""
 
 
 def _since(directory: Path, pattern: str, started_ns: int) -> list[Path]:
     return [path for path in sorted(directory.glob(pattern)) if path.stat().st_mtime_ns >= started_ns]
 
 
-def numbers_since(directory: Path, started_ns: int) -> tuple[Numbers, list[str]]:
-    """The counts of every tool that wrote its file since then, and the files that cannot be read."""
+def _belongs_to(gate: str, pattern: str, path: Path) -> bool:
+    """A gate made of gates has the counts of all of them, any other gate only its own: the gates
+    beside it write into the same directory during its run."""
+    return WORK[gate] == PARTS or WRITERS.get(pattern, path.stem).startswith(gate)
+
+
+def numbers_since(gate: str, directory: Path, started_ns: int) -> tuple[Numbers, list[str]]:
+    """The counts the tools of the gate wrote since then, and the files that cannot be read."""
     found: Numbers = {}
     unreadable = []
     for pattern, read in SOURCES.items():
         for path in _since(directory, pattern, started_ns):
+            if not _belongs_to(gate, pattern, path):
+                continue
             try:
                 found.update(read(path))
             except (OSError, ValueError, LookupError, TypeError, AttributeError, ElementTree.ParseError):
@@ -244,7 +262,7 @@ def _finish(path: Path, stamp: dict[str, Any], status: int, directory: Path, sta
     # Under make -j a gate next to this one can end during this run. It is no part of it.
     parts = _parts_since(directory, started_ns) if WORK[stamp["gate"]] == PARTS else {}
     stamp["skipped"] = [gate for gate, result in parts.items() if result == "skipped"]
-    stamp["numbers"], stamp["unreadable"] = numbers_since(directory, started_ns)
+    stamp["numbers"], stamp["unreadable"] = numbers_since(stamp["gate"], directory, started_ns)
     if status:
         stamp["result"] = "fail"
     elif not stamp["overrides"].startswith(IGNORES_ERRORS):
@@ -278,6 +296,8 @@ def run(gate: str, command: list[str]) -> int:
     # The Makefile names the overrides again for each gate, so no other program inherits them.
     environment = {name: value for name, value in os.environ.items() if name != OVERRIDES}
     environment[RUN_DIR] = str(directory)
+    # A make that runs gates side by side offers its job slots over descriptors no gate inherits.
+    environment["MAKEFLAGS"] = JOB_SLOTS.sub("", environment.get("MAKEFLAGS", ""))
     status = subprocess.run(command, check=False, env=environment, pass_fds=live).returncode
     stamp["duration_s"] = round(time.monotonic() - clock, 1)
     try:

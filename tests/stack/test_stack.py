@@ -241,6 +241,7 @@ def test_missing_executable_is_an_environment_problem(tmp_path: Path) -> None:
 # stack against fake binaries
 
 
+@pytest.mark.model
 def test_up_status_warehouse_and_down(stack: Stack, root: Path) -> None:
     assert not stack.status().up
     with pytest.raises(UsageError):
@@ -308,6 +309,7 @@ def test_up_status_warehouse_and_down(stack: Stack, root: Path) -> None:
     stack.down()
 
 
+@pytest.mark.model
 def test_up_is_repeatable_and_bootstraps_once_per_catalog_process(stack: Stack, root: Path) -> None:
     stack.up()
     first = stack.ports
@@ -319,6 +321,7 @@ def test_up_is_repeatable_and_bootstraps_once_per_catalog_process(stack: Stack, 
     assert (root / "logs" / "lakekeeper.log").is_file()
 
 
+@pytest.mark.model
 def test_another_process_view_finds_and_stops_the_services(stack: Stack, root: Path, tmp_path: Path) -> None:
     stack.up()
     started = pids(root)
@@ -332,6 +335,7 @@ def test_another_process_view_finds_and_stops_the_services(stack: Stack, root: P
     assert observer.status().services == {"postgres": False, "versitygw": False, "lakekeeper": False}
 
 
+@pytest.mark.model
 def test_context_manager_brings_the_stack_up_and_down(root: Path, tmp_path: Path) -> None:
     config = StackConfig(state_root=root, startup_timeout_s=20, shutdown_timeout_s=5)
     with Stack(config, RequestMeter(), SystemClock(), binaries=fake_binaries(tmp_path / "bin")) as running:
@@ -340,6 +344,7 @@ def test_context_manager_brings_the_stack_up_and_down(root: Path, tmp_path: Path
     assert all(gone(pid) for pid in started)
 
 
+@pytest.mark.model
 @pytest.mark.parametrize(
     ("flags", "message"),
     [
@@ -369,6 +374,7 @@ def _read(path: Path) -> bytes:
         return b""
 
 
+@pytest.mark.model
 def test_unhealthy_service_times_out_and_is_stopped(root: Path, tmp_path: Path) -> None:
     set_control(root, postgres_not_ready=True)
     config = StackConfig(state_root=root, startup_timeout_s=0.5, shutdown_timeout_s=5)
@@ -378,6 +384,7 @@ def test_unhealthy_service_times_out_and_is_stopped(root: Path, tmp_path: Path) 
     assert pids(root) == []
 
 
+@pytest.mark.model
 def test_occupied_proxy_port_fails_up_cleanly(stack: Stack, root: Path) -> None:
     ports = stack.config.resolve_ports()
     with socket.socket() as blocker:
@@ -389,6 +396,7 @@ def test_occupied_proxy_port_fails_up_cleanly(stack: Stack, root: Path) -> None:
     assert not stack.status().proxies
 
 
+@pytest.mark.model
 def test_stack_survives_a_service_that_ignores_its_stop_signal(stack: Stack, root: Path) -> None:
     set_control(root, postgres_ignores_signals=True)
     stack.up()
@@ -397,6 +405,7 @@ def test_stack_survives_a_service_that_ignores_its_stop_signal(stack: Stack, roo
     assert all(gone(pid) for pid in started)
 
 
+@pytest.mark.model
 def test_warehouse_failures_leave_no_bucket_behind(stack: Stack, root: Path) -> None:
     stack.up()
     set_control(root, warehouse_fail=True)
@@ -424,6 +433,7 @@ def test_warehouse_failures_leave_no_bucket_behind(stack: Stack, root: Path) -> 
         stack.drop_warehouse("w4")
 
 
+@pytest.mark.model
 def test_http_json_handles_empty_and_non_json_bodies(stack: Stack) -> None:
     stack.up()
     assert http_json(stack.ports.catalog_proxy["engine"], "GET", "/nothing-here") == (404, None)

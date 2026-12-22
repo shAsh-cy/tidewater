@@ -13,7 +13,7 @@ SOAK_STEPS ?= 20000
 # writes out/gates/<gate>.json. `make status` fills the gate table of docs/STATUS.md from
 # those stamps (docs/adr/0124). The wrapper sets RUN_DIR, a directory of the run, and every tool
 # writes its counts there, so that gates can run side by side.
-GATES := lint typecheck test-py test-web dup check-fast date-shift harness-smoke mutants-quick engine-smoke \
+GATES := lint typecheck test-fast test-web dup check-fast test-py date-shift harness-smoke mutants-quick engine-smoke \
          e2e evidence-budget check engine-required test-slow test-engine mutants-full engines soak bench \
          report screenshots linkcheck full
 # Not spelled $(MAKE) in the recipe: make would run such a line under `make -n` and stamp a dry run.
@@ -26,7 +26,15 @@ IGNORES_ERRORS = $(findstring i,$(filter-out --%,$(firstword -$(MAKEFLAGS))))
 OVERRIDES = $(strip $(if $(IGNORES_ERRORS),-i) $(MAKEOVERRIDES) \
               $(foreach name,$(SETTINGS),$(if $(filter environment,$(origin $(name))),$(name)=$($(name)))))
 
-.PHONY: setup hooks types fmt status demo clean $(GATES) $(GATES:%=%.run)
+# Four workers: peak memory is measured in docs/adr/0131. A run of tests keeps its files in memory,
+# below /dev/shm, unless TMPDIR says otherwise (tests/conftest.py).
+PYTEST := $(UV) run pytest -n 4 --dist worksteal
+CHECK_TIMES := $(UV) run python tools/check_test_times.py
+# Gates that take nothing from each other. Those before the tests are the quick ones, and when one
+# of them fails the tests do not start. SUBMAKE starts each as a gate of its own, with its stamp.
+SIDE_BY_SIDE := $(SUBMAKE) --no-print-directory --output-sync=target
+
+.PHONY: setup hooks types fmt lint-py lint-web status demo clean $(GATES) $(GATES:%=%.run)
 
 # The stamp of the last run goes first, so nothing that fails before the wrapper starts leaves it.
 $(GATES): export GATE_OVERRIDES = $(OVERRIDES)
@@ -54,7 +62,19 @@ fmt:
 	$(UV) run ruff check --fix .
 	cd web && $(NPM) run format
 
+# What the same input gave before is not worked out again. Prettier judges a file by itself, so its
+# cache is by file. An ESLint rule with types reads other files too, so its cache belongs to one
+# state of all of them: one changed byte, and every file is linted again.
+WEB_CACHE := node_modules/.cache/gates
+WEB_DIGEST := find src e2e scripts eslint *.js *.ts *.json -type f -print0 | LC_ALL=C sort -z \
+  | xargs -0 sha256sum | sha256sum | cut -c1-32
+
+# The search for withheld details comes last: it reads the copy of the evidence that lint-web makes.
 lint.run:
+	@$(SIDE_BY_SIDE) -j2 lint-py lint-web
+	$(UV) run python tools/check_disclosure.py
+
+lint-py:
 	$(UV) run ruff format --check .
 	$(UV) run ruff check .
 	$(UV) run lint-imports
@@ -64,18 +84,29 @@ lint.run:
 	$(UV) run python tools/check_function_length.py
 	$(UV) run vulture src bench tools --min-confidence 80
 	$(UV) run python tools/gen_report_types.py --check
-	cd web && $(NPM) run gen && $(NPM) run lint
-	$(UV) run python tools/check_disclosure.py
+
+lint-web:
+	cd web && $(NPM) run gen
+	cd web && $(NPM) exec -- eslint . --cache --cache-strategy content --cache-location "$(WEB_CACHE)/eslint/$$($(WEB_DIGEST))"
+	cd web && $(NPM) exec -- prettier --check . --cache --cache-strategy content --cache-location $(WEB_CACHE)/prettier
 
 typecheck.run:
 	$(UV) run mypy
-	cd web && $(NPM) run typecheck
+	cd web && $(NPM) exec -- tsc --incremental --tsBuildInfoFile $(WEB_CACHE)/tsc.tsbuildinfo
 
-# The total is gated by fail_under in pyproject.toml, each package by tools/check_coverage.py.
+# The tiers of the tests are in tests/conftest.py, with the time a test of each may take in
+# tools/check_test_times.py (docs/adr/0131).
+test-fast.run:
+	$(PYTEST) -m fast --no-cov --junitxml="$(RUN_DIR)/junit/test-fast.xml"
+	$(CHECK_TIMES) "$(RUN_DIR)/junit/test-fast.xml"
+
+# The fast tests again, because coverage is gated on the union of both tiers. The total is gated by
+# fail_under in pyproject.toml, each package by tools/check_coverage.py.
 test-py.run:
-	COVERAGE_FILE="$(RUN_DIR)/.coverage" $(UV) run pytest -m "not slow and not engine_tier and not engine" --cov --cov-report=term \
+	COVERAGE_FILE="$(RUN_DIR)/.coverage" $(PYTEST) -m "fast or model" --cov --cov-report=term \
 	  --cov-report=json:"$(RUN_DIR)/coverage-py.json" --junitxml="$(RUN_DIR)/junit/test-py.xml"
 	$(UV) run python tools/check_coverage.py "$(RUN_DIR)/coverage-py.json"
+	$(CHECK_TIMES) "$(RUN_DIR)/junit/test-py.xml"
 
 test-web.run:
 	cd web && $(NPM) run test -- --reporter=default --reporter=json --outputFile.json="$(RUN_DIR)/vitest.json" \
@@ -84,19 +115,25 @@ test-web.run:
 dup.run:
 	cd web && npx jscpd --config ../.jscpd.json --reporters console,json --output "$(RUN_DIR)/jscpd" ../src ./src ../tests ../bench ../tools
 
-check-fast.run: lint typecheck test-py test-web dup
+check-fast.run:
+	@$(SIDE_BY_SIDE) -j2 lint typecheck
+	@$(SIDE_BY_SIDE) -j3 test-fast test-web dup
 	@echo "check-fast: ok"
 
 harness-smoke.run:
 	$(UV) run tidewater check --engine tidewater --tier model --seeds $(SEEDS) --faults \
 	  --out "$(RUN_DIR)/harness-smoke" --summary "$(RUN_DIR)/counts/harness-smoke.json"
 
-# The tests the fast gate leaves out. test-engine needs the local stack (see engine-required).
+# The tiers check leaves out. test-engine needs the local stack (see engine-required): one process,
+# and the files of its services on disk.
 test-engine.run:
-	$(UV) run pytest -m "engine_tier or engine" --no-cov --junitxml="$(RUN_DIR)/junit/test-engine.xml"
+	TMPDIR="$${TMPDIR:-/tmp}" $(UV) run pytest -m engine --no-cov --junitxml="$(RUN_DIR)/junit/test-engine.xml"
+	$(CHECK_TIMES) "$(RUN_DIR)/junit/test-engine.xml"
 
+# The slow tests that check runs as date-shift are not run a second time in full.
 test-slow.run:
-	$(UV) run pytest -m "slow and not engine_tier and not engine" --no-cov --junitxml="$(RUN_DIR)/junit/test-slow.xml"
+	$(PYTEST) -m "slow and not date_shift" --no-cov --junitxml="$(RUN_DIR)/junit/test-slow.xml"
+	$(CHECK_TIMES) "$(RUN_DIR)/junit/test-slow.xml"
 
 # engine-smoke exits 0 with a "skipped:" line when the stack binaries are missing. In `full`
 # that is a failed precondition, not a pass: the engine tier would publish not_run cells.
@@ -140,9 +177,16 @@ evidence-budget.run:
 	$(UV) run python tools/evidence_budget.py --summary "$(RUN_DIR)/counts/evidence-budget.json"
 
 date-shift.run:
-	$(UV) run pytest -m date_shift --no-cov --junitxml="$(RUN_DIR)/junit/date-shift.xml"
+	$(PYTEST) -m date_shift --no-cov --junitxml="$(RUN_DIR)/junit/date-shift.xml"
+	$(CHECK_TIMES) "$(RUN_DIR)/junit/date-shift.xml"
 
-check.run: check-fast date-shift harness-smoke mutants-quick engine-smoke e2e evidence-budget
+# test-py takes the place of test-fast here: it runs the same tests and more. The browser tests
+# measure frame times, so nothing runs beside them.
+check.run:
+	@$(SIDE_BY_SIDE) -j2 lint typecheck
+	@$(SIDE_BY_SIDE) -j3 test-py test-web dup
+	@$(SIDE_BY_SIDE) -j2 harness-smoke date-shift mutants-quick
+	@$(SIDE_BY_SIDE) engine-smoke e2e evidence-budget
 	@echo "check: ok"
 
 mutants-full.run:

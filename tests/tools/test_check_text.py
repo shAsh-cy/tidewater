@@ -75,6 +75,7 @@ def test_generated_files_are_searched_too(
     ]
 
 
+@pytest.mark.model
 def test_the_repository_is_clean(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.chdir(REPOSITORY)
     assert CHECK.main() == 0, capsys.readouterr().out

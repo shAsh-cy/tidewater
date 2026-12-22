@@ -82,6 +82,7 @@ def check_model_evidence(evidence_dir: Path) -> None:
     assert max(raw_sizes) <= RAW_FILE_BUDGET_BYTES
 
 
+@pytest.mark.model
 def test_quick_model_suites_publish_valid_evidence(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     evidence_dir = tmp_path / "evidence"
     options = Options(runs=1, quick=True, work_dir=tmp_path / "work")
@@ -102,6 +103,7 @@ def test_quick_model_suites_publish_valid_evidence(tmp_path: Path, capsys: pytes
     assert bundle["benchmarks"]["results"][0]["id"] == "rewrite.no_deletes"
 
 
+@pytest.mark.model
 def test_one_suite_through_the_command_line_and_docs_refresh(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -195,7 +197,7 @@ def test_full_model_suites_once(tmp_path: Path) -> None:
     check_model_evidence(evidence_dir)
 
 
-@pytest.mark.slow
+@pytest.mark.engine
 def test_full_engine_comparison_once(tmp_path: Path) -> None:
     try:
         find_binaries()

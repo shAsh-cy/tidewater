@@ -23,6 +23,7 @@ dev = [
     "hypothesis==6.170.28",
     "pytest",
     "pytest-cov",
+    "pytest-xdist==3.8.0",
     "ruff",
     "mypy",
     "import-linter==2.17",
@@ -78,11 +79,10 @@ follow_imports = "skip"
 testpaths = ["tests"]
 addopts = "-q --strict-markers -p no:cacheprovider"
 markers = [
-    "engine_tier: needs the local service stack (postgres, lakekeeper, versitygw)",
-    "slow: long-running; excluded from check-fast",
     "fast: short and in memory; in check-fast. The tier of a test that names none and runs no harness world",
-    "model: runs worlds of the harness or a command end to end; in check, not in check-fast",
+    "model: runs worlds of the harness, processes or a command end to end; in check, not in check-fast",
     "engine: needs the local service stack (postgres, lakekeeper, versitygw); in full only",
+    "slow: takes minutes; in full, and in check when it is a date_shift test too",
     "date_shift: not a tier: the slow tests of the smoke set at two frozen dates, which check runs",
 ]
 

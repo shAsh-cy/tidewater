@@ -6,6 +6,8 @@ import importlib.util
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+
 
 def _load() -> ModuleType:
     path = Path(__file__).resolve().parents[2] / "tools" / "check_function_length.py"
@@ -75,5 +77,6 @@ def test_the_limit_is_forty() -> None:
     assert GUARD.LIMIT == 40
 
 
+@pytest.mark.model
 def test_the_repository_is_clean() -> None:
     assert GUARD.main() == 0

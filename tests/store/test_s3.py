@@ -222,7 +222,7 @@ def versitygw(tmp_path: Path) -> Iterator[str]:
         process.wait(timeout=10)
 
 
-@pytest.mark.engine_tier
+@pytest.mark.engine
 def test_round_trip_against_versitygw(versitygw: str) -> None:
     store = S3Store(versitygw, "tidewater", "tidewater-secret")
     before_ms = int(time.time() * 1000) - 5_000

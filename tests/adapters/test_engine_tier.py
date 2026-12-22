@@ -29,7 +29,7 @@ from tidewater.stack.catalog_proxy import Fault, FaultKind
 from tidewater.stack.proxy import under
 from tidewater.store.clock import SystemClock
 
-pytestmark = pytest.mark.engine_tier
+pytestmark = pytest.mark.engine
 _names = itertools.count()
 
 

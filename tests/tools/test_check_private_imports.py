@@ -40,5 +40,6 @@ def test_private_names_are_found_and_public_ones_are_not(source: str, expected: 
     assert GUARD.private_imports(source) == expected
 
 
+@pytest.mark.model
 def test_the_repository_is_clean() -> None:
     assert GUARD.main() == 0

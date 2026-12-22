@@ -144,6 +144,7 @@ def test_output_redaction_and_an_empty_stdin(tmp_path: Path) -> None:
     assert redact("a-b", ["", "b"]) == "a-***"
 
 
+@pytest.mark.model
 def test_timeout_kills_the_whole_process_group(tmp_path: Path) -> None:
     marker = tmp_path / "grandchild.pid"
     code = (

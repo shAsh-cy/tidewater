@@ -139,7 +139,7 @@ def test_without_the_stack_every_engine_is_not_run(tmp_path: Path, monkeypatch: 
     ]
 
 
-@pytest.mark.engine_tier
+@pytest.mark.engine
 def test_quick_engine_comparison_through_the_stack(tmp_path: Path) -> None:
     try:
         find_binaries()

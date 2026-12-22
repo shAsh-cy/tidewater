@@ -7,8 +7,8 @@ standard every change is held to. `docs/STATUS.md` says what currently works.
 
 ```
 make setup      # uv sync, npm ci, generated types, git hook
-make check-fast # lint, types, unit tests, coverage, duplication
-make check      # check-fast plus harness smoke, quick mutants, engine smoke, Playwright smoke
+make check-fast # lint, types, fast tests, web unit tests, duplication
+make check      # the same with the model tests and coverage, harness smoke, quick mutants, engine smoke, Playwright smoke
 make full       # everything, including benchmarks and the full mutant suite
 make status     # which gates ran on the current code, from their stamps
 ```
@@ -75,7 +75,14 @@ report depends on core only
 - Setup and doubles that the tests of more than one package share live in `tests/support/`.
   The package itself has no module of test doubles: a class that production code is built
   from lives with the things it is one of (ADRs 0121 and 0122).
-- Tests: pytest with branch coverage, Hypothesis, vitest, Playwright. Coverage is gated at
+- Every Python test is in one tier (ADR 0131), which `tests/conftest.py` gives to a test that
+  names none: `fast`, or `model` when it uses the harness fixtures. Mark a test `model` when it
+  starts processes or runs a command end to end, `slow` when it takes minutes, and `engine` when
+  it needs the local stack. `check-fast` runs `fast`; `check` adds `model`; `full` adds the rest.
+  `tools/check_test_times.py` fails a test that takes more CPU time than its tier allows.
+- Tests run on several workers and beside other runs: take ports from the system and files from
+  `tmp_path`, which is in memory. Never judge a result by the time something took.
+- Tests: pytest with branch coverage, Hypothesis, vitest, Playwright. Coverage is gated in `check` at
   80 percent for Python and for TypeScript separately, and for Python per package as well:
   `tools/check_coverage.py` reads the report of the gate's test run and fails unless `core`,
   `iceberg` and `engine` are each at 90 percent or more and every other package of

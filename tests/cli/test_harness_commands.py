@@ -42,6 +42,7 @@ def test_model_tier_refuses_other_engines() -> None:
     assert main(["check", "--engine", "zamboni", "--tier", "model"]) == 2
 
 
+@pytest.mark.model
 def test_check_runs_a_scenario_against_the_reference_engine_and_publishes(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -97,6 +98,7 @@ SHORT_SEED = 10
 """Steps of a seed. One of the default 60 takes 50 s of CPU. The commands are the same with a short one."""
 
 
+@pytest.mark.model
 def test_soak_runs_and_publishes(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -113,6 +115,7 @@ def test_soak_runs_and_publishes(
     assert "stopped by" in capsys.readouterr().out
 
 
+@pytest.mark.model
 def test_soak_with_two_workers_uses_separate_processes(tmp_path: Path) -> None:
     configs = [
         replace(config, steps_per_seed=SHORT_SEED) for config in soak_workers.worker_configs(SoakBounds(20, 600.0, 2))
@@ -274,6 +277,7 @@ def test_a_soak_does_not_go_on_from_progress_it_cannot_add_to(
     assert not (tmp_path / "evidence").exists()
 
 
+@pytest.mark.model
 def test_check_runs_the_state_machine_when_asked(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     arguments = ["check", "--scenario", "race-the-merge", "--scale", "2", "--machine", "1", "--out", str(tmp_path)]
     summary = tmp_path / "counts" / "smoke.json"

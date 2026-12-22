@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -121,6 +122,9 @@ class TestGate:
         foreign.start()
         assert hold.wait_reached(5)
         gated = GatedRun(lambda: DONE, hold, Phase.WRITE, frozenset())
+        deadline = time.monotonic() + 30
+        while gated.parked and time.monotonic() < deadline:
+            time.sleep(0.001)
         assert not gated.parked
         assert gated.passed_its_gate
         with pytest.raises(EnvironmentProblemError, match="not held apart"):

@@ -43,8 +43,9 @@ the code changed after it.
   `tests/`, `tools/`, `bench/`, `web/`, the Makefile, `pyproject.toml` or `uv.lock` changed during
   the run, by an edit or by a commit.
 - Counts are read from the files the tools write: junit, coverage, vitest, jscpd, Playwright, and
-  for the commands of this repository a flat JSON file that `--summary` names. A file counts for every gate during whose run it was written, so
-  a gate made of gates needs no list of its own. A file that cannot be read is named in the stamp.
+  for the commands of this repository a flat JSON file that `--summary` names. A file counts for the gate that
+  writes it and for every gate made of gates during whose run it was written, so those need no list
+  of their own. The parts of a gate run side by side (ADR 0131). A file that cannot be read is named in the stamp.
 - `make status` fills the gate table of `docs/STATUS.md`. It reports a gate only when its run
   finished on a clean tree with the code of the current commit; any other gate is "not run on
   the current code". The region also holds the tree ids, so
@@ -60,7 +61,7 @@ How each gate could end with 0 without its work, and the count that shows the wo
 |---|---|---|
 | `lint` | It cannot: the wrapper stops at a commit without `src`, `web/src` and `harness`, so its tools have files | nothing |
 | `typecheck` | It cannot, for the same reason; mypy and `tsc` fail when they find no file | nothing |
-| `test-py` | every selected test skipped (pytest fails when it selects none) | tests passed |
+| `test-fast`, `test-py` | every selected test skipped (pytest fails when it selects none) | tests passed |
 | `test-web` | every test skipped or to do | tests passed |
 | `dup` | jscpd matches no file | files compared |
 | `check-fast`, `check`, `full` | every part skipped | one part passed |

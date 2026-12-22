@@ -384,6 +384,7 @@ def run_once(engine: MaintenanceEngine, request: MaintenanceRequest) -> tuple[Ou
     return outcome.kind, outcome.reason, outcome.snapshot_ids
 
 
+@pytest.mark.model
 def test_pyiceberg_engine_end_to_end_on_a_local_catalog(local: Local, tmp_path: Path) -> None:
     identifier = local.create("t")
     writer = PyIcebergWriter(local.catalog)
@@ -426,6 +427,7 @@ def test_pyiceberg_engine_end_to_end_on_a_local_catalog(local: Local, tmp_path: 
     engine.close()
 
 
+@pytest.mark.model
 def test_pyiceberg_engine_unsupported_and_failed_requests(local: Local, tmp_path: Path) -> None:
     identifier = local.create("empty")
     engine = pyiceberg_engine(local, tmp_path)
@@ -449,6 +451,7 @@ def test_pyiceberg_engine_unsupported_and_failed_requests(local: Local, tmp_path
     engine.close()
 
 
+@pytest.mark.model
 def test_the_version_is_read_once_per_sandbox_and_the_driver_starts_at_the_first_request(
     local: Local, tmp_path: Path
 ) -> None:
@@ -485,6 +488,7 @@ while read line; do sleep 3; echo '{{"status": "nothing-to-do", "detail": "slow"
 """
 
 
+@pytest.mark.model
 def test_requests_at_the_same_time_run_side_by_side_and_later_ones_reuse_the_drivers(
     local: Local, tmp_path: Path
 ) -> None:
@@ -515,6 +519,7 @@ sleep 300
 """
 
 
+@pytest.mark.model
 def test_a_driver_that_does_not_answer_is_killed_and_the_next_request_starts_another(
     local: Local, tmp_path: Path
 ) -> None:
