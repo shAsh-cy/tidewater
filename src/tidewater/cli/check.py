@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import multiprocessing
+from collections.abc import Sequence
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 from tidewater.cli.common import Subparsers, add_summary_argument, write_summary
@@ -15,7 +19,7 @@ from tidewater.harness.engine_world import ENGINES
 from tidewater.harness.machine import MachineConfig, MachineResult, run_machine
 from tidewater.harness.reference import REFERENCE_SPEC
 from tidewater.harness.run import load_factory, primary
-from tidewater.harness.scenarios import DEFAULT_SCALE, PUBLISHED_SIZING, Sizing
+from tidewater.harness.scenarios import DEFAULT_SCALE, PUBLISHED_SIZING, SCENARIOS, Sizing, scenario_named
 from tidewater.report.build import timestamp
 from tidewater.report.disclosure import PENDING_REASON, REFERENCE_ENGINE
 from tidewater.report.documents import DISCLOSURES, write_document
@@ -32,6 +36,7 @@ def register(subparsers: Subparsers) -> None:
     parser.add_argument("--seeds", type=int, default=0, help="seeded schedules to run after the scenarios (model tier)")
     parser.add_argument("--faults", action="store_true", help="inject faults in seeded schedules (model tier)")
     parser.add_argument("--out", type=Path, default=Path("out"), help="directory for reproductions and failures")
+    parser.add_argument("--workers", type=int, default=1, help="processes that share the runs (model tier)")
     add_summary_argument(parser)
     parser.add_argument("--evidence", type=Path, default=Path("evidence"), help="evidence directory")
     parser.add_argument(
@@ -94,7 +99,7 @@ def _model_tier(args: argparse.Namespace, scenarios: tuple[str, ...] | None) -> 
         target_file_size_bytes=size.target_file_size_bytes,
         faults=args.faults,
     )
-    result = run_check(None, scenarios, args.seeds, documents.Tier.MODEL, options=options)
+    result = check_in_processes(options, scenarios, args.seeds, args.workers)
     for line in model_lines(result):
         print(line)
     write_summary(args.summary, model_summary(result))
@@ -104,6 +109,41 @@ def _model_tier(args: argparse.Namespace, scenarios: tuple[str, ...] | None) -> 
     if args.machine > 0 and result.exit_code == EXIT_OK:
         return _machine(args.machine)
     return result.exit_code
+
+
+def _check(scenarios: Sequence[str] | None, seeds: int, options: CheckOptions) -> CheckResult:
+    return run_check(None, scenarios, seeds, documents.Tier.MODEL, options=options)
+
+
+def check_in_processes(options: CheckOptions, scenarios: Sequence[str] | None, seeds: int, workers: int) -> CheckResult:
+    """One check whose runs are shared by ``workers`` fresh processes.
+
+    Every run is a check of its own in the process that is free next. A run depends on its
+    seed and its profile only, and the results are put together in the order of one process.
+    """
+    if workers < 1:
+        raise UsageError("--workers must be at least 1")
+    if workers == 1:
+        return _check(scenarios, seeds, options)
+    names = [scenario.name for scenario in SCENARIOS] if scenarios is None else scenarios
+    seeded = [
+        replace(
+            options,
+            first_seed=options.first_seed + offset,
+            profiles=(options.profiles[offset % len(options.profiles)],),
+        )
+        for offset in range(seeds)
+    ]
+    with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn")) as pool:
+        futures = [pool.submit(_check, (name,), 0, options) for name in names]
+        futures += [pool.submit(_check, (), 1, one) for one in seeded]
+        parts = [future.result() for future in futures]
+    return replace(
+        parts[0],
+        # The scenario itself, not the copy from the other process: a check tells them apart by identity.
+        scenarios=[replace(run, scenario=scenario_named(run.name)) for part in parts for run in part.scenarios],
+        seeded=[run for part in parts for run in part.seeded],
+    )
 
 
 def _machine(examples: int) -> int:

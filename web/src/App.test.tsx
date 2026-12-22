@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
   bundle,
   fixture,
@@ -12,6 +12,12 @@ import {
   type Reply,
 } from "./testing/harness";
 import { canvasContext, resizeObservers, scrolledIntoView } from "./testing/setup";
+
+// The views the page loads on demand. The first test to show one would wait for its modules, and on a
+// loaded machine that takes longer than a query waits.
+beforeAll(async () => {
+  await Promise.all([import("./matrix/MatrixView"), import("./cost/CostView"), import("./teeth/TeethView")]);
+}, 60_000);
 
 async function started(
   overrides: Readonly<Record<string, Reply>> = {},

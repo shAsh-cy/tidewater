@@ -20,7 +20,7 @@ GATES := lint typecheck test-fast test-web dup check-fast test-py date-shift har
 SUBMAKE := $(MAKE)
 RUN_DIR ?= $(CURDIR)/out
 # What changes the plain gate: the variables of the command line, and these from the environment.
-SETTINGS := SEEDS MACHINE SOAK_SECONDS SOAK_STEPS
+SETTINGS := SEEDS MACHINE SOAK_SECONDS SOAK_STEPS CACHE
 # `make -i` comes first: with it make ends with 0 whatever failed.
 IGNORES_ERRORS = $(findstring i,$(filter-out --%,$(firstword -$(MAKEFLAGS))))
 OVERRIDES = $(strip $(if $(IGNORES_ERRORS),-i) $(MAKEOVERRIDES) \
@@ -62,12 +62,20 @@ fmt:
 	$(UV) run ruff check --fix .
 	cd web && $(NPM) run format
 
-# What the same input gave before is not worked out again. Prettier judges a file by itself, so its
-# cache is by file. An ESLint rule with types reads other files too, so its cache belongs to one
-# state of all of them: one changed byte, and every file is linted again.
+# What the same input gave before is not worked out again, unless CACHE is no, as it is in `check`.
+# Prettier judges a file by itself, so its cache is by file. An ESLint rule with types reads other
+# files too, so its cache belongs to one state of all of them and of the installed packages: one
+# changed byte, and every file is linted again. Ruff and import-linter go by the time of a file
+# and are quick without a cache, so they never use one. Prettier removes the cache it finds when it
+# is told to use none, so it is shown a place that has none.
+CACHE ?= yes
+CACHED = $(filter yes,$(CACHE))
 WEB_CACHE := node_modules/.cache/gates
-WEB_DIGEST := find src e2e scripts eslint *.js *.ts *.json -type f -print0 | LC_ALL=C sort -z \
-  | xargs -0 sha256sum | sha256sum | cut -c1-32
+WEB_DIGEST := find src e2e scripts eslint *.js *.ts *.json node_modules/.package-lock.json -type f -print0 \
+  | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-32
+CACHE_OF_ESLINT = --cache --cache-strategy content --cache-location "$(WEB_CACHE)/eslint/$$($(WEB_DIGEST))"
+CACHE_OF_PRETTIER = --cache --cache-strategy content --cache-location $(WEB_CACHE)/prettier
+CACHE_OF_TSC = --incremental --tsBuildInfoFile $(WEB_CACHE)/tsc.tsbuildinfo
 
 # The search for withheld details comes last: it reads the copy of the evidence that lint-web makes.
 lint.run:
@@ -75,9 +83,9 @@ lint.run:
 	$(UV) run python tools/check_disclosure.py
 
 lint-py:
-	$(UV) run ruff format --check .
-	$(UV) run ruff check .
-	$(UV) run lint-imports
+	$(UV) run ruff format --check --no-cache .
+	$(UV) run ruff check --no-cache .
+	$(UV) run lint-imports --no-cache
 	$(UV) run python tools/check_text.py
 	$(UV) run python tools/check_private_imports.py
 	$(UV) run python tools/check_determinism.py
@@ -87,12 +95,13 @@ lint-py:
 
 lint-web:
 	cd web && $(NPM) run gen
-	cd web && $(NPM) exec -- eslint . --cache --cache-strategy content --cache-location "$(WEB_CACHE)/eslint/$$($(WEB_DIGEST))"
-	cd web && $(NPM) exec -- prettier --check . --cache --cache-strategy content --cache-location $(WEB_CACHE)/prettier
+	cd web && $(NPM) exec -- eslint . $(if $(CACHED),$(CACHE_OF_ESLINT))
+	cd web && $(NPM) exec -- prettier --check . $(if $(CACHED),$(CACHE_OF_PRETTIER),--cache-location "$(RUN_DIR)/no-prettier-cache")
 
+# mypy takes a file for unchanged when its size and its time are those of the last run.
 typecheck.run:
-	$(UV) run mypy
-	cd web && $(NPM) exec -- tsc --incremental --tsBuildInfoFile $(WEB_CACHE)/tsc.tsbuildinfo
+	$(UV) run mypy $(if $(CACHED),,--cache-dir=/dev/null)
+	cd web && $(NPM) exec -- tsc $(if $(CACHED),$(CACHE_OF_TSC))
 
 # The tiers of the tests are in tests/conftest.py, with the time a test of each may take in
 # tools/check_test_times.py (docs/adr/0131).
@@ -120,8 +129,9 @@ check-fast.run:
 	@$(SIDE_BY_SIDE) -j3 test-fast test-web dup
 	@echo "check-fast: ok"
 
+# Three processes, because check runs the two long tests of date-shift beside them.
 harness-smoke.run:
-	$(UV) run tidewater check --engine tidewater --tier model --seeds $(SEEDS) --faults \
+	$(UV) run tidewater check --engine tidewater --tier model --seeds $(SEEDS) --faults --workers 3 \
 	  --out "$(RUN_DIR)/harness-smoke" --summary "$(RUN_DIR)/counts/harness-smoke.json"
 
 # The tiers check leaves out. test-engine needs the local stack (see engine-required): one process,
@@ -183,7 +193,7 @@ date-shift.run:
 # test-py takes the place of test-fast here: it runs the same tests and more. The browser tests
 # measure frame times, so nothing runs beside them.
 check.run:
-	@$(SIDE_BY_SIDE) -j2 lint typecheck
+	@$(SIDE_BY_SIDE) -j2 lint typecheck CACHE=no
 	@$(SIDE_BY_SIDE) -j3 test-py test-web dup
 	@$(SIDE_BY_SIDE) -j2 harness-smoke date-shift mutants-quick
 	@$(SIDE_BY_SIDE) engine-smoke e2e evidence-budget

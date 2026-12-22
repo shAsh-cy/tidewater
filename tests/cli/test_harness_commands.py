@@ -10,7 +10,9 @@ import pytest
 from tidewater.cli import check, mutants, soak
 from tidewater.cli.main import main
 from tidewater.core.errors import UsageError
+from tidewater.core.outcome import EXIT_INVARIANT_VIOLATION
 from tidewater.harness import documents, soak_workers
+from tidewater.harness.check import CheckOptions
 from tidewater.harness.engine_check import EngineCell, EngineCheckOptions, EngineCheckResult
 from tidewater.harness.invariants import Violation
 from tidewater.harness.machine import MachineFailure, MachineResult
@@ -25,6 +27,7 @@ from tidewater.harness.mutants import (
 from tidewater.harness.scenarios import scenario_named
 from tidewater.harness.soak import STOPPED_BY_STEPS, STOPPED_BY_TIME, Part, SeedRecord, SoakConfig, SoakResult
 from tidewater.harness.soak_workers import SoakBounds
+from tidewater.harness.workloads import PROFILES
 from tidewater.report.documents import dump_json
 from tidewater.report.validate import validate_document
 
@@ -59,6 +62,51 @@ def test_check_runs_a_scenario_against_the_reference_engine_and_publishes(
     assert text == dump_json(document), "published documents have one byte layout (docs/adr/0110)"
 
 
+SHORT_SEED = 10
+"""Steps of a seed. One of the default 60 takes 50 s of CPU. The commands are the same with a short one."""
+
+LOSING_ENGINE = "tests.harness.engines:skip_validation_engine"
+OTHER_ENGINE = "tests.harness.engines:second_engine"
+
+
+@pytest.mark.model
+def test_a_check_in_several_processes_prints_and_publishes_what_one_does(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(check, "CheckOptions", partial(CheckOptions, steps_per_seed=4))
+    told: list[tuple[str, dict[str, bytes]]] = []
+    for workers in ("1", "2"):
+        root = tmp_path / workers
+        arguments = ["check", "--scenario", "race-the-merge", "--scenario", "fragment-and-heal", "--scale", "2"]
+        arguments += ["--seeds", "3", "--faults", "--publish", "--workers", workers, "--out", str(root / "out")]
+        assert main([*arguments, "--evidence", str(root / "evidence"), "--summary", str(root / "counts.json")]) == 0
+        written = {str(path.relative_to(root)): path.read_bytes() for path in root.rglob("*.json")}
+        told.append((capsys.readouterr().out.replace(str(root), ""), written))
+    assert told[0] == told[1]
+    assert len(told[0][1]) == 3
+    seeds = [f"seed-{seed}-{sorted(PROFILES)[(seed - 1) % len(PROFILES)]}" for seed in range(1, 4)]
+    names = [line.split(":")[0].strip() for line in told[0][0].splitlines()[1:6]]
+    assert names == ["race-the-merge", "fragment-and-heal", *seeds]
+
+
+@pytest.mark.model
+def test_a_violation_in_another_process_is_reported_as_in_one(tmp_path: Path) -> None:
+    told = []
+    for workers in (1, 2):
+        out = tmp_path / str(workers)
+        options = CheckOptions(engine_specs=(LOSING_ENGINE, OTHER_ENGINE), out_dir=out, scale=1, minimize_tests=2)
+        result = check.check_in_processes(options, ["fragment-and-heal", "race-the-merge"], 0, workers)
+        assert result.exit_code == EXIT_INVARIANT_VIOLATION
+        lines = [line.replace(str(out), "") for line in check.model_lines(result)]
+        assert any("reproduction: /repro/" in line for line in lines)
+        told.append((lines, result.matrix_document("2026-01-01T00:00:00Z"), result.playbacks()))
+    assert told[0] == told[1]
+
+
+def test_a_check_needs_a_worker() -> None:
+    assert main(["check", "--workers", "0"]) == 2
+
+
 def test_mutants_only_needs_no_publish() -> None:
     arguments = argparse.Namespace(only="B01", no_publish=False, searches=1, steps=10, workers=1, quick=False)
     with pytest.raises(UsageError, match="--no-publish"):
@@ -74,6 +122,7 @@ def test_soak_worker_configs_split_steps_and_seed_ranges() -> None:
     configs = soak_workers.worker_configs(SoakBounds(100, 5.0, 3))
     assert [config.max_steps for config in configs] == [34, 34, 34]
     assert [config.first_seed for config in configs] == [1, 10_000_001, 20_000_001]
+    assert [config.steps_per_seed for config in configs] == [60, 60, 60], "the length harness-smoke runs too"
     with pytest.raises(UsageError):
         soak_workers.worker_configs(SoakBounds(100, 5.0, 0))
 
@@ -92,10 +141,6 @@ def test_soak_merged_document_uses_wall_time_and_totals() -> None:
     assert document["steps_per_second"] == 3.75
     all_steps = soak_workers.merged_document(tuple(results[:1]), 2.0, "2026-01-01T00:00:00Z")
     assert all_steps["stopped_by"] == STOPPED_BY_STEPS
-
-
-SHORT_SEED = 10
-"""Steps of a seed. One of the default 60 takes 50 s of CPU. The commands are the same with a short one."""
 
 
 @pytest.mark.model

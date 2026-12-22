@@ -204,9 +204,12 @@ class MachineResult:
 
 
 def run_machine(engines: Sequence[EngineFactory], config: MachineConfig | None = None) -> MachineResult:
-    """Run the state machine. Deterministic for a given ``config.seed``; no example database.
+    """Run the state machine. No example database: ``config.seed`` decides which examples are
+    tried, and so whether an invariant is violated.
 
-    Returns the shrunk failure when an invariant was violated, otherwise None.
+    The result holds the shrunk failure when one was, otherwise None. How far it is shrunk
+    depends on the machine too: Hypothesis stops shrinking after 300 s. Under load the failure
+    can have more operations, and the count of examples, which takes in the shrinking, differs.
     """
     chosen = config if config is not None else MachineConfig()
     holder = _Holder()

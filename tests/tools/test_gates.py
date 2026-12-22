@@ -507,6 +507,29 @@ def test_overrides_of_make_are_recorded_for_the_gate_and_its_parts(
     assert [word.partition("=")[0] for word in sorted(stamp_of("soak")["overrides"].split())] == ["NPM", "UV"]
 
 
+def test_a_check_rests_on_no_cache_and_a_check_fast_may(
+    repository: Path, make: Callable[..., subprocess.CompletedProcess[str]]
+) -> None:
+    (repository / "commands.sh").write_text('echo "$*" >> "$RUN_DIR/calls"\n', encoding="utf-8")
+    for gate, told in (("check-fast", ["mypy"]), ("check", ["mypy --cache-dir=/dev/null"])):
+        assert make(gate, path_with_npx(repository)).returncode == 0
+        calls = (GATE.RUNS / stamp_of(gate)["run"] / "calls").read_text(encoding="utf-8").splitlines()
+        assert [call.partition("run ")[2] for call in calls if "mypy" in call] == told
+    assert "CACHE=no" in stamp_of("lint")["overrides"].split()
+
+
+@pytest.mark.parametrize(("settings", "cached"), [((), True), (("CACHE=no",), False), (("CACHE=of",), False)])
+def test_no_part_of_lint_and_typecheck_takes_a_cache_when_told_so(
+    make: Callable[..., subprocess.CompletedProcess[str]], settings: tuple[str, ...], cached: bool
+) -> None:
+    lines = make("-n", "NPM=npm", "lint-py", "lint-web", "typecheck.run", *settings).stdout.splitlines()
+    commands = {tool: next(line for line in lines if tool in line) for tool in ("eslint", "prettier", "tsc", "mypy")}
+    assert [" --cache " in commands[tool] for tool in ("eslint", "prettier")] == [cached, cached]
+    assert ("--incremental" in commands["tsc"], "/dev/null" in commands["mypy"]) == (cached, not cached)
+    # These go by the time of a file, so a file put back with its old time would pass unread.
+    assert all("--no-cache" in line for line in lines if "ruff" in line or "lint-imports" in line)
+
+
 def test_a_check_says_which_part_was_skipped_and_still_passes(
     repository: Path, make: Callable[..., subprocess.CompletedProcess[str]]
 ) -> None:

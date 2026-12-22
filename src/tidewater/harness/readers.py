@@ -9,7 +9,9 @@ with ``tidewater.iceberg.scan`` or ``tidewater.iceberg.delete_index`` (docs/adr/
 from __future__ import annotations
 
 import io
-from collections.abc import Mapping, Sequence
+import threading
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -17,6 +19,12 @@ import duckdb
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
+import pyiceberg.io.pyarrow as pyiceberg_arrow
+from pyiceberg.io import InputFile, InputStream
+from pyiceberg.schema import Schema
+from pyiceberg.table import TableProperties
+from pyiceberg.table.name_mapping import NameMapping
+from pyiceberg.typedef import TableVersion
 
 from tidewater.adapters import readers as adapter_readers
 from tidewater.adapters.duck import DuckConnection, open_local_session, sql_literal
@@ -39,7 +47,7 @@ from tidewater.harness.manifests import (
 )
 from tidewater.harness.placement import Placement
 from tidewater.iceberg import compat
-from tidewater.store.fileio import StoreFileIO
+from tidewater.store.fileio import StoreFileIO, StoreInputFile
 from tidewater.store.local import local_fs_path
 
 FILE_COLUMN = "_file"
@@ -215,20 +223,79 @@ class ReferenceReader:
         return located.select(list(COLUMNS))
 
 
+class _WholeInputFile(StoreInputFile):
+    """Hands PyIceberg the whole object as an Arrow buffer. The files of the harness are small,
+    and Arrow calls back into Python for every range it reads from a Python file."""
+
+    def open(self, seekable: bool = True) -> InputStream:
+        whole: InputStream = pa.BufferReader(super().open(seekable).read())
+        return whole
+
+
+class _WholeFileIO(StoreFileIO):
+    def new_input(self, location: str) -> InputFile:
+        return _WholeInputFile(location, self.store)
+
+
+class _FileSchemas:
+    """PyIceberg's ``pyarrow_to_schema``, called once for each layout of a data file.
+
+    PyIceberg converts the Arrow schema of every file it scans. A table of the harness has
+    hundreds of files in a handful of layouts, and the conversion depends on nothing else.
+    What the files hold is still read from the store on every scan.
+    """
+
+    def __init__(self, convert: Callable[[pa.Schema, NameMapping | None, bool, TableVersion], Schema]) -> None:
+        self._convert = convert
+        self._known: dict[tuple[bytes, bool, TableVersion], Schema] = {}
+        self._lock = threading.Lock()
+
+    def __call__(
+        self,
+        schema: pa.Schema,
+        name_mapping: NameMapping | None = None,
+        downcast_ns_timestamp_to_us: bool = False,
+        format_version: TableVersion = TableProperties.DEFAULT_FORMAT_VERSION,
+    ) -> Schema:
+        if name_mapping is not None:
+            return self._convert(schema, name_mapping, downcast_ns_timestamp_to_us, format_version)
+        # Arrow schemas compare equal without their metadata, which is where the field ids are.
+        key = (schema.serialize().to_pybytes(), downcast_ns_timestamp_to_us, format_version)
+        with self._lock:
+            known = self._known.get(key)
+            if known is None:
+                known = self._known[key] = self._convert(schema, None, downcast_ns_timestamp_to_us, format_version)
+            return known
+
+    @contextmanager
+    def in_use(self) -> Iterator[None]:
+        """PyIceberg looks the function up by name in its module and takes no other."""
+        original = pyiceberg_arrow.pyarrow_to_schema
+        pyiceberg_arrow.pyarrow_to_schema = self
+        try:
+            yield
+        finally:
+            pyiceberg_arrow.pyarrow_to_schema = original
+
+
+_FILE_SCHEMAS = _FileSchemas(pyiceberg_arrow.pyarrow_to_schema)
+
+
 class PyIcebergReader:
     """PyIceberg's own scan, with file I/O through the given store."""
 
     name = "pyiceberg"
 
     def __init__(self, store: ObjectStore) -> None:
-        self._reader = adapter_readers.PyIcebergReader.for_io(StoreFileIO(store))
+        self._reader = adapter_readers.PyIcebergReader.for_io(_WholeFileIO(store))
 
     def read(self, state: TableState, snapshot_id: int | None = None) -> pa.Table:
         snapshot = _snapshot(state, snapshot_id)
         if snapshot is None:
             return empty_table()
         compat.forget_cached_manifests()
-        return self._reader.read(state, snapshot.snapshot_id)
+        with _FILE_SCHEMAS.in_use():
+            return self._reader.read(state, snapshot.snapshot_id)
 
 
 class DuckDBReader:

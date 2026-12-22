@@ -80,6 +80,8 @@ report depends on core only
   starts processes or runs a command end to end, `slow` when it takes minutes, and `engine` when
   it needs the local stack. `check-fast` runs `fast`; `check` adds `model`; `full` adds the rest.
   `tools/check_test_times.py` fails a test that takes more CPU time than its tier allows.
+- `lint` and `typecheck` use caches; `check` runs them with `CACHE=no`, and so can you. Merge on
+  a `check`, never on a `check-fast` alone.
 - Tests run on several workers and beside other runs: take ports from the system and files from
   `tmp_path`, which is in memory. Never judge a result by the time something took.
 - Tests: pytest with branch coverage, Hypothesis, vitest, Playwright. Coverage is gated in `check` at
