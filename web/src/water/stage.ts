@@ -58,7 +58,7 @@ export function createStage(width: number, height: number, headline: HeadlineBox
     aspect: width / height,
     line,
     horizon: (line + lift) * 2 - 1,
-    moon: wide ? { x: 0.24, rise: 0.4, radius: 0.17 } : { x: 0.58, rise: 0.03, radius: 0.078 },
+    moon: wide ? { x: 0.24, rise: 0.4, radius: 0.17 } : { x: 0.58, rise: 0.062, radius: 0.058 },
   };
 }
 

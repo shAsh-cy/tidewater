@@ -161,8 +161,13 @@ describe("the hero", () => {
 describe("the pause of the water", () => {
   it("stops the water, the basins and the first compaction, and is kept for the visit", () => {
     const { store, controller } = open();
+    expect(store.getSnapshot().lapse.playing).toBe(true);
     click("Pause the water");
-    expect(store.getSnapshot()).toMatchObject({ water: "still", waterPaused: true });
+    expect(store.getSnapshot()).toMatchObject({
+      water: "still",
+      waterPaused: true,
+      lapse: { playing: false },
+    });
     if (published.scenario)
       expect(controller.basinSource(published.scenario).read().reducedMotion).toBe(true);
     seconds(10);

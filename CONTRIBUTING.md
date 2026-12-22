@@ -53,7 +53,7 @@ report depends on core only
 ## TypeScript and React
 
 - Strict TypeScript, ESLint with the `typescript-eslint` strict and type-checked configs, Prettier.
-- Function components only. State lives in `web/src/state/store.ts` and is read through
+- Function components only. Each page has one store (`web/src/state/external.ts`), read through
   `useStore(selector)`, built on `useSyncExternalStore`.
 - No `useEffect` for derived data; derive in selectors. `useEffect` is only for subscriptions to
   things outside React (canvas renderer lifecycle, resize observer), and each use carries a

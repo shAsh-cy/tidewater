@@ -17,7 +17,12 @@ export default defineConfig({
   // what they measure, and no other test waits for a measurement of the machine.
   // The water specs run on their own page: src/water/testing/playwright.config.ts.
   projects: [
-    { name: "pages", testIgnore: [/budgets\.spec\.ts/, "water*.spec.ts", "frame-times.spec.ts"] },
+    {
+      name: "pages",
+      testIgnore: [/budgets\.spec\.ts/, "water*.spec.ts", "frame-times.spec.ts", "screenshots.spec.ts"],
+    },
+    // A project of its own: a filter on the titles does not reach the projects that another depends on.
+    { name: "screenshots", testMatch: "screenshots.spec.ts" },
     { name: "budgets", testMatch: /budgets\.spec\.ts/, fullyParallel: false, dependencies: ["pages"] },
     // The time between frames says something only on a quiet machine (docs/adr/0128).
     ...(process.env.TIDEWATER_FRAME_TIMES

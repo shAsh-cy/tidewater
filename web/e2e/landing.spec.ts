@@ -319,6 +319,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     test(`text over the water keeps its contrast in the ${colorScheme} theme at ${size.width}`, async ({
       page,
     }) => {
+      // It draws many frames of water and reads them back, which takes minutes on a loaded machine.
+      test.slow();
       await page.setViewportSize(size);
       await page.emulateMedia({ colorScheme });
       // An inline style sheet is how the text is hidden for the measurement.

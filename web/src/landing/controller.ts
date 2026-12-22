@@ -52,8 +52,10 @@ export class LandingController {
     this.#set({ compacted: true });
   }
 
+  /** Pauses all that moves by itself. The time-lapse has a button of its own to go on. */
   toggleWater(): void {
-    this.#set({ waterPaused: !this.#state.waterPaused });
+    const { waterPaused, lapse } = this.#state;
+    this.#set({ waterPaused: !waterPaused, lapse: { ...lapse, playing: lapse.playing && waterPaused } });
   }
 
   #lapse(patch: Partial<LapseState>): void {
