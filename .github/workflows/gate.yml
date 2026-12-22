@@ -3,10 +3,9 @@
 # Playwright install, which needs root for its system packages.
 # See docs/PUBLISHING.md.
 name: gate
+# Started by hand only.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

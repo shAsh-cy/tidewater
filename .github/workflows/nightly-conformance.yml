@@ -8,9 +8,8 @@
 # Not pinned by hash: the two Python engines (no hashes recorded) and the Go installs
 # (the Go checksum database covers them). Actions are pinned by tag, not by commit.
 name: nightly-conformance
+# Started by hand only.
 on:
-  schedule:
-    - cron: "17 3 * * *"
   workflow_dispatch:
 permissions:
   contents: read

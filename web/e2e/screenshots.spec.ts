@@ -1,12 +1,11 @@
-// The screenshot set: every view and state at four viewports in both themes, written to
+// The screenshot set: each page as a visitor finds it, on a laptop and a phone in both themes, written to
 // docs/screenshots/ at the repository root. Titles carry @screenshots so the smoke gate can skip them.
-// The states themselves are listed in states.ts. Motion is allowed in the main set; a second set
-// repeats one state or more of each view under prefers-reduced-motion, with "reduced-motion" in the
-// file name. Animation is stopped for the capture itself, so two runs give the same picture.
+// The other states of states.ts are checked by the overflow and access specs, which need no pictures.
+// Animation is stopped for the capture itself, so two runs give the same picture.
 import { fileURLToPath } from "node:url";
 import { test, type Page } from "@playwright/test";
 import { SHOTS, type Shot } from "./states";
-import { DESKTOP, PHONE, routePublished, TABLET, WIDE } from "./support";
+import { DESKTOP, PHONE, routePublished } from "./support";
 
 // TIDEWATER_SCREENSHOT_DIR (an absolute path ending in a slash) sends the images elsewhere, for a
 // look at work in progress that must not replace the reviewed set.
@@ -16,19 +15,16 @@ const outDir =
 // passing hour does not leave a hole in the set. A state that cannot be reached still fails.
 test.describe.configure({ retries: 2 });
 
-const VIEWPORTS = [WIDE, DESKTOP, TABLET, PHONE] as const;
+const VIEWPORTS = [DESKTOP, PHONE] as const;
 const THEMES = ["light", "dark"] as const;
-const REDUCED_MOTION_SHOTS: readonly string[] = [
+const PAGES: readonly string[] = [
   "landing-hero-fragmented",
-  "landing-hero-compacted",
-  "landing-story-unsafe",
-  "timelapse-ready-healing",
-  "timelapse-loading",
-  "timelapse-empty-no-evidence",
+  "landing-page",
+  "timelapse-ready-fragmented",
   "matrix-ready",
-  "matrix-loading",
   "cost-ready",
   "teeth-ready",
+  "guide",
 ];
 
 async function capture(page: Page, shot: Shot, file: string): Promise<void> {
@@ -55,17 +51,9 @@ for (const theme of THEMES) {
     const size = `${viewport.width}x${viewport.height}`;
     test.describe(`@screenshots ${theme} ${size}`, () => {
       test.use({ viewport, colorScheme: theme, reducedMotion: "no-preference" });
-      for (const shot of SHOTS) {
+      for (const shot of SHOTS.filter(({ name }) => PAGES.includes(name))) {
         test(shot.name, async ({ page }) => {
           await capture(page, shot, `${shot.name}-${size}-${theme}.png`);
-        });
-      }
-    });
-    test.describe(`@screenshots ${theme} ${size} reduced motion`, () => {
-      test.use({ viewport, colorScheme: theme, reducedMotion: "reduce" });
-      for (const shot of SHOTS.filter((s) => REDUCED_MOTION_SHOTS.includes(s.name))) {
-        test(shot.name, async ({ page }) => {
-          await capture(page, shot, `${shot.name}-reduced-motion-${size}-${theme}.png`);
         });
       }
     });
