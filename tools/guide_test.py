@@ -32,10 +32,9 @@ from pathlib import Path
 from typing import IO
 
 from tidewater.cli.common import add_summary_argument, write_summary
-from tidewater.report.tables import markdown_table, replace_regions
+from tidewater.report.tables import GUIDE_REGION, markdown_table, replace_regions
 
 GUIDE = Path("docs/BEGINNERS.md")
-TIMES_REGION = "guide-times"
 BLOCK_LIMIT_S = 1800
 STOP_LIMIT_S = 20
 """How long a command may take to end after Ctrl and C."""
@@ -284,7 +283,7 @@ def record(seconds: Mapping[str, float]) -> None:
     rows = [(heading, f"{took:.0f} s") for heading, took in seconds.items() if took >= 1 and not PROBLEM.match(heading)]
     table = markdown_table(("Part of the guide", "Time of its commands"), rows)
     text = GUIDE.read_text(encoding="utf-8")
-    GUIDE.write_text(replace_regions(text, lambda name: table if name == TIMES_REGION else None), encoding="utf-8")
+    GUIDE.write_text(replace_regions(text, lambda name: table if name == GUIDE_REGION else None), encoding="utf-8")
 
 
 def main(argv: Sequence[str]) -> int:

@@ -9,6 +9,7 @@ disclosure of its own document does not count.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Collection, Mapping
@@ -34,6 +35,10 @@ _VIOLATED = ("finding", "observed")
 _KEPT = ("engine", "scenario", "tier", "status")
 _RUN_NAME = re.compile(r"(?<![a-z])cell\d{4,}")
 """The warehouse of one run of the engine matrix. Its number counts the runs of every cell before it."""
+_TIMED_ID = re.compile(
+    r"(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-([89ab])[0-9a-f]{3}-[0-9a-f]{12}(?![0-9a-f])"
+)
+"""A UUID of version 7 begins with the time it was made."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,8 +82,15 @@ def withhold(
 
 
 def _without_run_numbers(document: Mapping[str, Any]) -> dict[str, Any]:
-    neutral: dict[str, Any] = json.loads(_RUN_NAME.sub("cell", json.dumps(document)))
+    text = _RUN_NAME.sub("cell", json.dumps(document))
+    neutral: dict[str, Any] = json.loads(_TIMED_ID.sub(_untimed, text))
     return neutral
+
+
+def _untimed(found: re.Match[str]) -> str:
+    """An id of the same form without a time in it. The same id gives the same one in every document."""
+    drawn = hashlib.sha256(found[0].encode()).hexdigest()
+    return f"{drawn[:8]}-{drawn[8:12]}-8{drawn[12:15]}-{found[1]}{drawn[15:18]}-{drawn[18:30]}"
 
 
 def _matrix(matrix: Mapping[str, Any], public: Collection[Finding]) -> tuple[dict[str, Any], tuple[Withheld, ...]]:

@@ -155,7 +155,15 @@ const LANDING_SHOTS: readonly Shot[] = [
       await expect(page.locator(".water")).toHaveAttribute("data-view", "deep");
     },
   },
-  { name: "landing-page", address: "/", arrange: (page) => seeHeading(page, "Run it on your machine") },
+  {
+    name: "landing-page",
+    address: "/",
+    // The basins and the water are drawn only while they can be seen, so the page is read once first.
+    arrange: async (page) => {
+      await toLandingMoment(page, 15);
+      await seeHeading(page, "Run it on your machine");
+    },
+  },
 ];
 
 /** A view of the explorer. */

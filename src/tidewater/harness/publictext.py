@@ -22,6 +22,11 @@ def public_text(text: str, home: Path | None = None) -> str:
     if len(prefix) <= 1:
         return text
     text = text.replace(prefix, "~")
+    # Cut inside the prefix: a few letters of it are left, at the beginning of the captured output. One
+    # letter counts only before a hidden directory: "7/9" is a count.
+    ends = "|".join(re.escape(prefix[start:]) for start in range(1, len(prefix)))
+    long = "|".join(re.escape(prefix[start:]) for start in range(1, len(prefix) - 1))
+    text = re.sub(rf"(?:^|(?<=['\"]))(?:(?:{ends})(?=/\.)|(?:{long})(?=/))", "~", text)
     if len(directory.name) < _MIN_NAME:
         return text
     return re.sub(rf"[^\s\"']*/{re.escape(directory.name)}(?=/)", "~", text)

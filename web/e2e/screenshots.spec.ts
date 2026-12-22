@@ -20,6 +20,7 @@ const THEMES = ["light", "dark"] as const;
 const PAGES: readonly string[] = [
   "landing-hero-fragmented",
   "landing-page",
+  "landing-footer",
   "timelapse-ready-fragmented",
   "matrix-ready",
   "cost-ready",

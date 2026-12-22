@@ -1,0 +1,44 @@
+{
+ "generated_at": "2026-12-22T23:18:36Z",
+ "kind": "summary",
+ "metrics": [
+  {
+   "id": "seeds_explored",
+   "label": "Seeds explored",
+   "source": "soak.json",
+   "unit": "seeds",
+   "value": 16
+  },
+  {
+   "id": "scenarios_run",
+   "label": "Scenarios run",
+   "source": "matrix.json",
+   "unit": "scenarios",
+   "value": 7
+  },
+  {
+   "id": "engines_tested",
+   "label": "Engines tested",
+   "source": "matrix.json",
+   "unit": "engines",
+   "value": 4
+  },
+  {
+   "id": "mutants_caught",
+   "label": "Injected mistakes caught",
+   "of": 27,
+   "source": "mutants.json",
+   "unit": "mutants",
+   "value": 21
+  },
+  {
+   "id": "compaction_vs_floor",
+   "label": "Rewrite time over the measured floor",
+   "source": "benchmarks.json",
+   "unit": "x floor",
+   "value": 1.895343402857943
+  }
+ ],
+ "schema_version": "1.0",
+ "tidewater_version": "0.1.0"
+}

@@ -20,6 +20,9 @@ from tidewater.report.documents import SINGLE_DOCUMENTS, Evidence, load_evidence
 NOT_AVAILABLE = "n/a"
 GATES_REGION = "gates"
 """The region ``tools/gate_status.py`` fills from the gate stamps. It has no evidence document."""
+GUIDE_REGION = "guide-times"
+"""The region ``tools/guide_test.py`` fills with the times of the guide's commands."""
+OTHER_TOOLS = (GATES_REGION, GUIDE_REGION)
 _REGION = re.compile(r"(<!-- generated:([a-z0-9-]+) -->)(.*?)(<!-- /generated:\2 -->)", re.DOTALL)
 _OPENING = re.compile(r"<!-- generated:([a-z0-9-]+) -->")
 _STAGE_ORDER = ("plan", "read", "decode_delete_encode", "upload", "validate", "manifest_write", "commit", "cleanup")
@@ -525,7 +528,7 @@ def render_region(name: str, evidence: Evidence) -> str:
 def refresh_markdown(path: Path, evidence: Evidence) -> bool:
     """Fill every generated region of one markdown file. Returns whether the file changed."""
     before = path.read_text(encoding="utf-8")
-    after = replace_regions(before, lambda name: None if name == GATES_REGION else render_region(name, evidence))
+    after = replace_regions(before, lambda name: None if name in OTHER_TOOLS else render_region(name, evidence))
     if after == before:
         return False
     path.write_text(after, encoding="utf-8")
