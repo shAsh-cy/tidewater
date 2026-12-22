@@ -530,6 +530,19 @@ def test_a_run_that_ignores_errors_is_not_stamped_as_a_plain_pass(
     assert stamp_of("typecheck")["result"] != "pass"
 
 
+def test_each_soak_has_its_progress_in_the_directory_of_its_run(
+    repository: Path, make: Callable[..., subprocess.CompletedProcess[str]]
+) -> None:
+    """Progress that an earlier soak left can neither be added to nor end the gate at once."""
+    (repository / "commands.sh").write_text('echo "$@" >> out/commands.txt\n', encoding="utf-8")
+    for _ in range(2):
+        assert make("soak").returncode == 0
+    lines = (repository / "out" / "commands.txt").read_text(encoding="utf-8").splitlines()
+    progress = [Path(line.partition(" --out ")[2].split()[0]) for line in lines]
+    assert len(set(progress)) == 2
+    assert {path.parent.parent for path in progress} == {repository / GATE.RUNS}
+
+
 def test_a_damaged_stamp_is_a_gate_that_has_not_run(repository: Path) -> None:
     (repository / "docs").mkdir()
     STATUS.STATUS.write_text("<!-- generated:gates -->\n<!-- /generated:gates -->\n", encoding="utf-8")

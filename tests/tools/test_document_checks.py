@@ -31,6 +31,47 @@ def test_links_and_named_documents_have_to_exist(counts: Path, capsys: pytest.Ca
     assert "README.md: broken link docs/C.md" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[c](C.md "the title (of it)")',
+        "[c](C.md 'title')",
+        "[c](<C.md>)",
+        "[c][ref]\n\n[ref]: C.md",
+        '[ref]\n\n[ref]: <C.md#part> "title"',
+        "`docs/C.md#part`",
+        "`docs/C.md:12`",
+        "`./docs/C.md`",
+        "```\ncode\n```\n[c](C.md)",
+        "```one line``` of code\n[c](C.md)",
+    ],
+)
+def test_every_way_to_write_a_link_is_read(counts: Path, text: str) -> None:
+    Path("docs").mkdir()
+    Path("docs/A.md").write_text(f"{text}\n", encoding="utf-8")
+    assert LINKS.main([]) == 1
+    Path("docs/C.md").write_text("It exists.\n", encoding="utf-8")
+    assert LINKS.main(["--summary", str(counts)]) == 0
+    assert json.loads(counts.read_text(encoding="utf-8")) == {"links": 1}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "```md\n[c](C.md) `docs/C.md`\n[ref]: C.md\n```",
+        "- item\n\n  ~~~\n  [c](C.md)\n  ~~~",
+        "````\n```\n[c](C.md)\n```\n````",
+        "```\n[c](C.md)",
+        "[^1]: a footnote",
+    ],
+)
+def test_a_link_in_a_code_fence_is_no_link(counts: Path, text: str) -> None:
+    Path("docs").mkdir()
+    Path("docs/A.md").write_text(f"{text}\n", encoding="utf-8")
+    assert LINKS.main(["--summary", str(counts)]) == 0
+    assert json.loads(counts.read_text(encoding="utf-8")) == {"links": 0}
+
+
 def test_nothing_to_check_is_counted_as_nothing(counts: Path) -> None:
     assert LINKS.main(["--summary", str(counts)]) == 0
     assert json.loads(counts.read_text(encoding="utf-8")) == {"links": 0}
