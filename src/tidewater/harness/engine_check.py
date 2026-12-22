@@ -53,7 +53,8 @@ from tidewater.harness.scenarios import (
 from tidewater.harness.timeline import Lane
 from tidewater.harness.world import WorldConfig
 from tidewater.meter.meter import RequestMeter
-from tidewater.report.documents import write_document
+from tidewater.report.disclosure import PENDING, disclosure, public_findings, withhold
+from tidewater.report.documents import keep_withheld, write_document
 from tidewater.stack.config import BinariesMissingError, StackConfig, find_binaries
 from tidewater.stack.stack import Stack
 from tidewater.store.clock import SystemClock
@@ -245,11 +246,26 @@ class EngineCheckResult:
             if cell.result is not None
         }
 
-    def publish(self, evidence_dir: Path, generated_at: str | None = None) -> Path:
-        """Write ``matrix.json`` and ``playbacks/<engine>-<scenario>.json``."""
+    def pending(self, cell: EngineCell) -> bool:
+        """Whether the details of the violation in ``cell`` are withheld (docs/adr/0125)."""
+        if cell.status not in (documents.CellStatus.FINDING, documents.CellStatus.OBSERVED):
+            return False
+        version = self.versions.get(cell.engine, VERSION_UNKNOWN)
+        return disclosure((cell.engine, version, cell.scenario.name), public_findings()) == PENDING
+
+    def keep_withheld(self, disclosures: Path) -> None:
+        """Write the full records of the pending violations and publish nothing."""
+        for document in (*self.playbacks().values(), self.matrix_document()):
+            keep_withheld(disclosures, withhold(document, public_findings())[1])
+
+    def publish(self, evidence_dir: Path, disclosures: Path, generated_at: str | None = None) -> Path:
+        """Write ``matrix.json`` and ``playbacks/<engine>-<scenario>.json``.
+
+        The full records of pending violations go to ``disclosures``.
+        """
         for name, document in self.playbacks().items():
-            write_document(evidence_dir / "playbacks" / f"{name}.json", document)
-        return write_document(evidence_dir / "matrix.json", self.matrix_document(generated_at))
+            write_document(evidence_dir / "playbacks" / f"{name}.json", document, disclosures=disclosures)
+        return write_document(evidence_dir / "matrix.json", self.matrix_document(generated_at), disclosures=disclosures)
 
 
 @contextmanager

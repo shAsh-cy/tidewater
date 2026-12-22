@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from tidewater.core.errors import UsageError
+from tidewater.report.disclosure import PENDING
 from tidewater.report.documents import SINGLE_DOCUMENTS, Evidence, load_evidence
 
 NOT_AVAILABLE = "n/a"
@@ -71,8 +72,10 @@ def _ratio(value: float | None) -> str:
 def _matrix_cell(cells: Sequence[Mapping[str, Any]]) -> str:
     parts = []
     for cell in sorted(cells, key=lambda found: str(found["tier"]), reverse=True):
-        invariant = f" {cell['invariant']}" if cell.get("invariant") else ""
-        parts.append(f"{cell['status']}{invariant} ({cell['tier']})")
+        detail = f" {cell['invariant']}" if cell.get("invariant") else ""
+        if cell.get("disclosure") == PENDING:
+            detail = f", {cell['reason']}"
+        parts.append(f"{cell['status']}{detail} ({cell['tier']})")
     return ", ".join(parts) if parts else "not_run"
 
 

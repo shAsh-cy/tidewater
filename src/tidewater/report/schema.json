@@ -17,6 +17,7 @@
   "definitions": {
     "SchemaVersion": { "type": "string", "enum": ["1.0"] },
     "Tier": { "type": "string", "enum": ["model", "engine"] },
+    "Disclosure": { "type": "string", "enum": ["public", "pending"], "description": "Whether the details of a violation may be published. Written by the evidence writer (docs/adr/0125)." },
     "InvariantId": { "type": "string", "enum": ["I1", "I2", "I3", "I4", "I5", "I6", "I7", "I8", "I9", "reader-disagreement"] },
     "Stat": {
       "type": "object",
@@ -175,6 +176,7 @@
         "status": { "type": "string", "enum": ["pass", "finding", "observed", "not_exercised", "unsupported", "not_run"], "description": "observed: a violation that did not repeat; its playback is kept. not_exercised: no violation, but the scenario's declared subject did not occur. Neither is a pass." },
         "reason": { "type": "string" },
         "invariant": { "anyOf": [{ "$ref": "#/definitions/InvariantId" }, { "type": "null" }] },
+        "disclosure": { "$ref": "#/definitions/Disclosure", "description": "On a finding or an observed violation. A pending cell holds its engine, scenario, tier and status only." },
         "finding_status": { "type": ["string", "null"], "description": "For findings: pending report, reported, fixed." },
         "seeds": { "type": "integer" },
         "playback": { "type": ["string", "null"], "description": "File name under evidence/playbacks/ without extension." },
@@ -257,6 +259,7 @@
         "tier": { "$ref": "#/definitions/Tier" },
         "seed": { "type": "integer" },
         "steps": { "type": "array", "items": { "$ref": "#/definitions/Step" } },
+        "disclosure": { "$ref": "#/definitions/Disclosure", "description": "On a playback with a violation. A pending one is not published." },
         "violation": { "anyOf": [{ "$ref": "#/definitions/Violation" }, { "type": "null" }] }
       }
     },

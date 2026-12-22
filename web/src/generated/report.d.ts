@@ -166,6 +166,10 @@ export interface Cell {
   reason: string;
   invariant?: InvariantId | null;
   /**
+   * On a finding or an observed violation. A pending cell holds its engine, scenario, tier and status only.
+   */
+  disclosure?: "public" | "pending";
+  /**
    * For findings: pending report, reported, fixed.
    */
   finding_status?: string | null;
@@ -209,6 +213,10 @@ export interface Playback {
   tier: Tier;
   seed?: number;
   steps: Step[];
+  /**
+   * On a playback with a violation. A pending one is not published.
+   */
+  disclosure?: "public" | "pending";
   violation: Violation | null;
 }
 export interface Violation {

@@ -18,7 +18,7 @@ depend on it wait.
 | P1 | Rewrite time and memory | not started | | | | | |
 | P2 | Gate times | not started | | | | | |
 | S1 | Spark reader and baseline, v3, partition spec, CI | not started | | | | | |
-| W1 | Water engine | round 2: six medium and four low faults being fixed | | | | | |
+| W1 | Water engine | round 2 built, ten faults fixed; being confirmed | | | | | |
 | W2 | Landing page | not started | | | | | |
 | W3 | Explorer | not started | | | | | |
 | W4 | Guide page and shared shell | not started | | | | | |

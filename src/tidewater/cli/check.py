@@ -17,10 +17,10 @@ from tidewater.harness.reference import REFERENCE_SPEC
 from tidewater.harness.run import load_factory, primary
 from tidewater.harness.scenarios import DEFAULT_SCALE, PUBLISHED_SIZING, Sizing
 from tidewater.report.build import timestamp
+from tidewater.report.disclosure import PENDING_REASON, REFERENCE_ENGINE
 from tidewater.report.documents import write_document
 from tidewater.store.clock import SystemClock
 
-REFERENCE_ENGINE = "tidewater"
 ALL_ENGINES = "all"
 
 
@@ -33,6 +33,12 @@ def register(subparsers: Subparsers) -> None:
     parser.add_argument("--faults", action="store_true", help="inject faults in seeded schedules (model tier)")
     parser.add_argument("--out", type=Path, default=Path("out"), help="directory for reproductions and failures")
     parser.add_argument("--evidence", type=Path, default=Path("evidence"), help="evidence directory")
+    parser.add_argument(
+        "--disclosures",
+        type=Path,
+        default=Path("local/disclosures"),
+        help="engine tier: directory for the full records of violations whose report is pending; not published",
+    )
     parser.add_argument("--publish", action="store_true", help="write the results under the evidence directory")
     parser.add_argument("--scale", type=int, default=DEFAULT_SCALE, help="how many operations a scenario has")
     parser.add_argument("--row-factor", type=int, default=1, help="multiplies the rows of every append")
@@ -147,12 +153,20 @@ def _engine_tier(args: argparse.Namespace, names: tuple[str, ...], scenarios: tu
     for line in engine_lines(result):
         print(line)
     if args.publish:
-        print(f"wrote {result.publish(args.evidence, timestamp(SystemClock().now_ms()))}")
+        print(f"wrote {result.publish(args.evidence, args.disclosures, timestamp(SystemClock().now_ms()))}")
+    else:
+        result.keep_withheld(args.disclosures)
+    if any(result.pending(cell) for cell in result.cells):
+        print(f"details of pending violations are under {args.disclosures}")
     return result.gate_exit_code(reference_only=args.gate_reference_only)
 
 
 def engine_lines(result: EngineCheckResult) -> list[str]:
-    lines = [f"  {cell.engine} / {cell.scenario.name}: {cell.status} ({cell.reason})" for cell in result.cells]
+    lines = [
+        f"  {cell.engine} / {cell.scenario.name}: {cell.status} "
+        f"({PENDING_REASON if result.pending(cell) else cell.reason})"
+        for cell in result.cells
+    ]
     lines.append(f"{len(result.findings)} of {len(result.cells)} cells are findings")
     for status in (documents.CellStatus.OBSERVED, documents.CellStatus.NOT_EXERCISED):
         count = sum(1 for cell in result.cells if cell.status == status)

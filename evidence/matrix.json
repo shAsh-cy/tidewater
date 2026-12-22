@@ -1,0 +1,506 @@
+{
+ "cells": [
+  {
+   "engine": "tidewater",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "tidewater-fragment-and-heal",
+   "reason": "no invariant violated in 44 steps; maintenance runs ended: 3 committed, 1 nothing-to-do",
+   "scenario": "fragment-and-heal",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "Compaction, expiry and orphan cleanup each have work, and the cleanup faces a stray file once too young and once old enough.",
+   "tier": "engine"
+  },
+  {
+   "engine": "tidewater",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "tidewater-merge-pressure",
+   "reason": "no invariant violated in 48 steps; maintenance runs ended: 3 committed, 1 nothing-to-do",
+   "scenario": "merge-pressure",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "Compaction under piled-up delete files, removal of delete files left without data, and expiry.",
+   "tier": "engine"
+  },
+  {
+   "engine": "tidewater",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "tidewater-race-the-merge",
+   "reason": "no invariant violated in 23 steps; maintenance runs ended: 3 committed, 1 validation",
+   "scenario": "race-the-merge",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "A compaction that had work ends after a writer changed rows of its group.",
+   "tier": "engine"
+  },
+  {
+   "engine": "tidewater",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "tidewater-crash-mid-rewrite",
+   "reason": "no invariant violated in 16 steps; maintenance runs ended: 2 committed, 1 conflict, 1 nothing-to-do; in this tier the crash is replaced by a definite conflict on every commit of the run, so a failed run is tested here, not a crashed one (docs/adr/0036)",
+   "scenario": "crash-mid-rewrite",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "A rewrite is cut off by the armed fault; cleanup keeps a stray file inside the grace window and removes it after.",
+   "tier": "engine"
+  },
+  {
+   "engine": "tidewater",
+   "faults": [
+    {
+     "fault": "applied-500",
+     "fired": true,
+     "invariant": null,
+     "meaning": "unknown",
+     "runs": 1,
+     "violated": 0
+    },
+    {
+     "fault": "applied-504",
+     "fired": true,
+     "invariant": null,
+     "meaning": "unknown",
+     "runs": 1,
+     "violated": 0
+    },
+    {
+     "fault": "applied-dropped",
+     "fired": true,
+     "invariant": null,
+     "meaning": "unknown",
+     "runs": 1,
+     "violated": 0
+    },
+    {
+     "fault": "applied-503",
+     "fired": true,
+     "invariant": null,
+     "meaning": "failure",
+     "runs": 1,
+     "violated": 0
+    }
+   ],
+   "finding_status": null,
+   "invariant": null,
+   "playback": "tidewater-ambiguous-commit",
+   "reason": "no invariant violated in 14 steps; maintenance runs ended: 2 committed, 1 nothing-to-do; each fault alone: applied-500: no violation; applied-504: no violation; applied-dropped: no violation; applied-503: no violation",
+   "scenario": "ambiguous-commit",
+   "seeds": 5,
+   "status": "pass",
+   "subject": "A rewrite whose commit was applied gets an answer that leaves its state unknown.",
+   "tier": "engine"
+  },
+  {
+   "engine": "tidewater",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "tidewater-two-maintainers",
+   "reason": "no invariant violated in 25 steps; maintenance runs ended: 2 committed, 2 nothing-to-do, 1 validation",
+   "scenario": "two-maintainers",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "Two compactions that both had work overlap, then expiry and cleanup overlap.",
+   "tier": "engine"
+  },
+  {
+   "engine": "tidewater",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "tidewater-branch-and-tag",
+   "reason": "no invariant violated in 15 steps; maintenance runs ended: 2 committed, 1 nothing-to-do",
+   "scenario": "branch-and-tag",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "An expiry removes snapshots while a tag and a branch hold older ones.",
+   "tier": "engine"
+  },
+  {
+   "engine": "zamboni",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "zamboni-fragment-and-heal",
+   "reason": "no invariant violated in 44 steps; maintenance runs ended: 3 committed, 1 nothing-to-do",
+   "scenario": "fragment-and-heal",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "Compaction, expiry and orphan cleanup each have work, and the cleanup faces a stray file once too young and once old enough.",
+   "tier": "engine"
+  },
+  {
+   "engine": "zamboni",
+   "finding_status": null,
+   "invariant": null,
+   "missing": [
+    "dangling:committed"
+   ],
+   "playback": "zamboni-merge-pressure",
+   "reason": "the subject of the scenario did not occur: not seen: a dangling-delete removal committed a snapshot (dangling:committed); no invariant violated in 48 steps; maintenance runs ended: 1 committed, 2 nothing-to-do, 1 unsupported (not offered: compact)",
+   "scenario": "merge-pressure",
+   "seeds": 1,
+   "status": "not_exercised",
+   "subject": "Compaction under piled-up delete files, removal of delete files left without data, and expiry.",
+   "tier": "engine"
+  },
+  {
+   "engine": "zamboni",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "zamboni-race-the-merge",
+   "reason": "no invariant violated in 23 steps; maintenance runs ended: 1 committed, 1 unsupported, 2 validation (not offered: compact)",
+   "scenario": "race-the-merge",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "A compaction that had work ends after a writer changed rows of its group.",
+   "tier": "engine"
+  },
+  {
+   "engine": "zamboni",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "zamboni-crash-mid-rewrite",
+   "reason": "no invariant violated in 16 steps; maintenance runs ended: 2 committed, 1 conflict, 1 nothing-to-do; in this tier the crash is replaced by a definite conflict on every commit of the run, so a failed run is tested here, not a crashed one (docs/adr/0036)",
+   "scenario": "crash-mid-rewrite",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "A rewrite is cut off by the armed fault; cleanup keeps a stray file inside the grace window and removes it after.",
+   "tier": "engine"
+  },
+  {
+   "disclosure": "pending",
+   "engine": "zamboni",
+   "reason": "report pending",
+   "scenario": "ambiguous-commit",
+   "status": "finding",
+   "tier": "engine"
+  },
+  {
+   "engine": "zamboni",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "zamboni-two-maintainers",
+   "reason": "no invariant violated in 25 steps; maintenance runs ended: 2 committed, 2 nothing-to-do, 1 validation",
+   "scenario": "two-maintainers",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "Two compactions that both had work overlap, then expiry and cleanup overlap.",
+   "tier": "engine"
+  },
+  {
+   "engine": "zamboni",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "zamboni-branch-and-tag",
+   "reason": "no invariant violated in 15 steps; maintenance runs ended: 3 committed",
+   "scenario": "branch-and-tag",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "An expiry removes snapshots while a tag and a branch hold older ones.",
+   "tier": "engine"
+  },
+  {
+   "engine": "pyiceberg",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "pyiceberg-fragment-and-heal",
+   "reason": "no invariant violated in 44 steps; maintenance runs ended: 2 committed, 2 unsupported (not offered: orphans)",
+   "scenario": "fragment-and-heal",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "Compaction, expiry and orphan cleanup each have work, and the cleanup faces a stray file once too young and once old enough.",
+   "tier": "engine"
+  },
+  {
+   "engine": "pyiceberg",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "pyiceberg-merge-pressure",
+   "reason": "no invariant violated in 48 steps; maintenance runs ended: 1 committed, 3 unsupported (not offered: compact, dangling)",
+   "scenario": "merge-pressure",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "Compaction under piled-up delete files, removal of delete files left without data, and expiry.",
+   "tier": "engine"
+  },
+  {
+   "engine": "pyiceberg",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "pyiceberg-race-the-merge",
+   "reason": "no invariant violated in 23 steps; maintenance runs ended: 1 committed, 2 failed, 1 unsupported (not offered: compact)",
+   "scenario": "race-the-merge",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "A compaction that had work ends after a writer changed rows of its group.",
+   "tier": "engine"
+  },
+  {
+   "engine": "pyiceberg",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "pyiceberg-crash-mid-rewrite",
+   "reason": "no invariant violated in 16 steps; maintenance runs ended: 1 committed, 1 conflict, 2 unsupported (not offered: orphans); in this tier the crash is replaced by a definite conflict on every commit of the run, so a failed run is tested here, not a crashed one (docs/adr/0036)",
+   "scenario": "crash-mid-rewrite",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "A rewrite is cut off by the armed fault; cleanup keeps a stray file inside the grace window and removes it after.",
+   "tier": "engine"
+  },
+  {
+   "engine": "pyiceberg",
+   "faults": [
+    {
+     "fault": "applied-500",
+     "fired": true,
+     "invariant": null,
+     "meaning": "unknown",
+     "runs": 1,
+     "violated": 0
+    },
+    {
+     "fault": "applied-504",
+     "fired": true,
+     "invariant": null,
+     "meaning": "unknown",
+     "runs": 1,
+     "violated": 0
+    },
+    {
+     "fault": "applied-dropped",
+     "fired": true,
+     "invariant": null,
+     "meaning": "unknown",
+     "runs": 1,
+     "violated": 0
+    },
+    {
+     "fault": "applied-503",
+     "fired": true,
+     "invariant": null,
+     "meaning": "failure",
+     "runs": 1,
+     "violated": 0
+    }
+   ],
+   "finding_status": null,
+   "invariant": null,
+   "playback": "pyiceberg-ambiguous-commit",
+   "reason": "no invariant violated in 14 steps; maintenance runs ended: 2 failed, 1 unsupported (not offered: orphans); each fault alone: applied-500: no violation; applied-504: no violation; applied-dropped: no violation; applied-503: no violation",
+   "scenario": "ambiguous-commit",
+   "seeds": 5,
+   "status": "pass",
+   "subject": "A rewrite whose commit was applied gets an answer that leaves its state unknown.",
+   "tier": "engine"
+  },
+  {
+   "engine": "pyiceberg",
+   "finding_status": null,
+   "invariant": null,
+   "missing": [
+    "maintainers:overlapped>=2"
+   ],
+   "playback": "pyiceberg-two-maintainers",
+   "reason": "the subject of the scenario did not occur: not seen: a run of one maintainer that had work overlapped a run of the other (maintainers:overlapped>=2); no invariant violated in 25 steps; maintenance runs ended: 2 committed, 1 failed, 2 unsupported (not offered: orphans)",
+   "scenario": "two-maintainers",
+   "seeds": 1,
+   "status": "not_exercised",
+   "subject": "Two compactions that both had work overlap, then expiry and cleanup overlap.",
+   "tier": "engine"
+  },
+  {
+   "engine": "pyiceberg",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "pyiceberg-branch-and-tag",
+   "reason": "no invariant violated in 15 steps; maintenance runs ended: 2 committed, 1 unsupported (not offered: orphans)",
+   "scenario": "branch-and-tag",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "An expiry removes snapshots while a tag and a branch hold older ones.",
+   "tier": "engine"
+  },
+  {
+   "engine": "iceberg-go",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "iceberg-go-fragment-and-heal",
+   "reason": "no invariant violated in 44 steps; maintenance runs ended: 3 committed, 1 nothing-to-do",
+   "scenario": "fragment-and-heal",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "Compaction, expiry and orphan cleanup each have work, and the cleanup faces a stray file once too young and once old enough.",
+   "tier": "engine"
+  },
+  {
+   "engine": "iceberg-go",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "iceberg-go-merge-pressure",
+   "reason": "no invariant violated in 48 steps; maintenance runs ended: 2 committed, 2 unsupported (not offered: dangling)",
+   "scenario": "merge-pressure",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "Compaction under piled-up delete files, removal of delete files left without data, and expiry.",
+   "tier": "engine"
+  },
+  {
+   "engine": "iceberg-go",
+   "finding_status": null,
+   "invariant": null,
+   "missing": [
+    "compact:raced"
+   ],
+   "playback": "iceberg-go-race-the-merge",
+   "reason": "the subject of the scenario did not occur: not seen: a compaction that had work ended after a writer committed during it (compact:raced); no invariant violated in 23 steps; maintenance runs ended: 2 committed, 1 failed, 1 nothing-to-do",
+   "scenario": "race-the-merge",
+   "seeds": 1,
+   "status": "not_exercised",
+   "subject": "A compaction that had work ends after a writer changed rows of its group.",
+   "tier": "engine"
+  },
+  {
+   "engine": "iceberg-go",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "iceberg-go-crash-mid-rewrite",
+   "reason": "no invariant violated in 16 steps; maintenance runs ended: 2 committed, 1 conflict, 1 nothing-to-do; in this tier the crash is replaced by a definite conflict on every commit of the run, so a failed run is tested here, not a crashed one (docs/adr/0036)",
+   "scenario": "crash-mid-rewrite",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "A rewrite is cut off by the armed fault; cleanup keeps a stray file inside the grace window and removes it after.",
+   "tier": "engine"
+  },
+  {
+   "engine": "iceberg-go",
+   "faults": [
+    {
+     "fault": "applied-500",
+     "fired": true,
+     "invariant": null,
+     "meaning": "unknown",
+     "runs": 1,
+     "violated": 0
+    },
+    {
+     "fault": "applied-504",
+     "fired": true,
+     "invariant": null,
+     "meaning": "unknown",
+     "runs": 1,
+     "violated": 0
+    },
+    {
+     "fault": "applied-dropped",
+     "fired": true,
+     "invariant": null,
+     "meaning": "unknown",
+     "runs": 1,
+     "violated": 0
+    },
+    {
+     "fault": "applied-503",
+     "fired": true,
+     "invariant": null,
+     "meaning": "failure",
+     "runs": 1,
+     "violated": 0
+    }
+   ],
+   "finding_status": null,
+   "invariant": null,
+   "playback": "iceberg-go-ambiguous-commit",
+   "reason": "no invariant violated in 14 steps; maintenance runs ended: 1 committed, 1 failed, 1 nothing-to-do; each fault alone: applied-500: no violation; applied-504: no violation; applied-dropped: no violation; applied-503: no violation",
+   "scenario": "ambiguous-commit",
+   "seeds": 5,
+   "status": "pass",
+   "subject": "A rewrite whose commit was applied gets an answer that leaves its state unknown.",
+   "tier": "engine"
+  },
+  {
+   "engine": "iceberg-go",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "iceberg-go-two-maintainers",
+   "reason": "no invariant violated in 25 steps; maintenance runs ended: 3 committed, 1 failed, 1 nothing-to-do",
+   "scenario": "two-maintainers",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "Two compactions that both had work overlap, then expiry and cleanup overlap.",
+   "tier": "engine"
+  },
+  {
+   "engine": "iceberg-go",
+   "finding_status": null,
+   "invariant": null,
+   "playback": "iceberg-go-branch-and-tag",
+   "reason": "no invariant violated in 15 steps; maintenance runs ended: 2 committed, 1 nothing-to-do",
+   "scenario": "branch-and-tag",
+   "seeds": 1,
+   "status": "pass",
+   "subject": "An expiry removes snapshots while a tag and a branch hold older ones.",
+   "tier": "engine"
+  }
+ ],
+ "engines": [
+  {
+   "name": "tidewater",
+   "version": "0.1.0"
+  },
+  {
+   "name": "zamboni",
+   "version": "0.8.1"
+  },
+  {
+   "name": "pyiceberg",
+   "note": "Tidewater's overwrite recipe executed with PyIceberg (docs/adr/0043); PyIceberg ships no maintenance of its own, so this row does not judge PyIceberg's maintenance; observation: 7 snapshot(s) in the kept runs were committed together with a later snapshot of the same catalog commit and never headed a ref. Such intermediate snapshots are not compared with the model; every other snapshot is compared. First seen in fragment-and-heal",
+   "version": "0.12.0"
+  },
+  {
+   "name": "iceberg-go",
+   "version": "v0.8.0"
+  }
+ ],
+ "generated_at": "2026-12-15T06:17:23Z",
+ "kind": "matrix",
+ "scenarios": [
+  {
+   "description": "Hourly microbatches for two simulated days, then compaction, expiry and orphan cleanup inside and outside the grace window of a stray file.",
+   "name": "fragment-and-heal",
+   "title": "Fragment and heal"
+  },
+  {
+   "description": "A MERGE every simulated minute; delete files pile up. A writer then drops the data files of one day and leaves their delete files behind: dangling-delete removal, then compaction.",
+   "name": "merge-pressure",
+   "title": "Merge pressure"
+  },
+  {
+   "description": "A compaction plans and writes, a MERGE deletes rows of a file in its group, the compaction commits. Round one uses position deletes: a correct engine fails validation or retries, an incorrect one brings the rows back. Round two uses equality deletes, which are not a conflict but need the replacement files to keep the starting sequence number.",
+   "name": "race-the-merge",
+   "title": "Race the merge"
+  },
+  {
+   "description": "Crash after the data files are written. Cleanup inside the grace window deletes nothing; after it, the orphans go and nothing else.",
+   "name": "crash-mid-rewrite",
+   "title": "Crash mid rewrite"
+  },
+  {
+   "description": "The commit lands and the client sees a timeout: once with the catalog reachable afterwards, once with the catalog gone until the run gives up.",
+   "name": "ambiguous-commit",
+   "title": "Ambiguous commit"
+  },
+  {
+   "description": "Two engines maintain the same table at once, phase by phase.",
+   "name": "two-maintainers",
+   "title": "Two maintainers"
+  },
+  {
+   "description": "A tag and a branch pin old snapshots; expiry and orphan cleanup must respect them.",
+   "name": "branch-and-tag",
+   "title": "Branch and tag"
+  }
+ ],
+ "schema_version": "1.0"
+}

@@ -7,13 +7,15 @@ replaced by a default; a file that exists but does not match the schema is an er
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from tidewater.core.errors import UsageError
+from tidewater.report.disclosure import Withheld, public_findings, withhold
 from tidewater.report.validate import validate_document
 
 Document = dict[str, Any]
@@ -117,13 +119,37 @@ def dump_json(document: Mapping[str, object], *, compact: bool = False) -> str:
     return json.dumps(document, sort_keys=True, indent=1, ensure_ascii=False) + "\n"
 
 
-def write_document(path: Path, document: Mapping[str, object], *, compact: bool = False) -> Path:
-    """Validate ``document`` and write it as ``dump_json`` text. Returns ``path``.
+def keep_withheld(directory: Path, withheld: Iterable[Withheld]) -> None:
+    """Write each full record to ``<engine>-<scenario>/<kind>-<digest>.json`` under ``directory``.
+
+    The digest is of the content, so a later run adds its record and replaces none.
+    """
+    for one in withheld:
+        text = dump_json(one.record)
+        digest = hashlib.sha256(text.encode()).hexdigest()[:12]
+        path = directory / f"{one.engine}-{one.scenario}" / f"{one.kind}-{digest}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def write_document(
+    path: Path, document: Mapping[str, object], *, compact: bool = False, disclosures: Path | None = None
+) -> Path:
+    """Validate ``document`` and write what may be published of it as ``dump_json`` text.
 
     The one way a published document reaches a file (docs/adr/0110): a document that does
-    not match the schema raises UsageError and nothing is written.
+    not match the schema raises UsageError and nothing is written. The details of a violation
+    whose report is pending are left out here, whatever the caller says about them
+    (docs/adr/0125), and their full record goes to ``disclosures`` when it is given. For a
+    playback that is withheld as a whole no file is left at ``path``.
     """
     validate_document(document)
+    published, withheld = withhold(document, public_findings())
+    if disclosures is not None:
+        keep_withheld(disclosures, withheld)
+    if published is None:
+        path.unlink(missing_ok=True)
+        return path
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(dump_json(document, compact=compact), encoding="utf-8")
+    path.write_text(dump_json(published, compact=compact), encoding="utf-8")
     return path

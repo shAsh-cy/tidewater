@@ -11,6 +11,11 @@ type SchemaVersion = Literal["1.0"]
 type Tier = Literal["model", "engine"]
 
 
+# Whether the details of a violation may be published. Written by the evidence writer
+# (docs/adr/0125).
+type Disclosure = Literal["public", "pending"]
+
+
 type InvariantId = Literal["I1", "I2", "I3", "I4", "I5", "I6", "I7", "I8", "I9", "reader-disagreement"]
 
 
@@ -168,6 +173,9 @@ class Cell(TypedDict):
     status: Literal["pass", "finding", "observed", "not_exercised", "unsupported", "not_run"]
     reason: str
     invariant: NotRequired[InvariantId | None]
+    # On a finding or an observed violation. A pending cell holds its engine, scenario, tier and
+    # status only.
+    disclosure: NotRequired[Disclosure]
     # For findings: pending report, reported, fixed.
     finding_status: NotRequired[str | None]
     seeds: NotRequired[int]
@@ -221,6 +229,8 @@ class Playback(TypedDict):
     tier: Tier
     seed: NotRequired[int]
     steps: list[Step]
+    # On a playback with a violation. A pending one is not published.
+    disclosure: NotRequired[Disclosure]
     violation: Violation | None
 
 
