@@ -51,6 +51,7 @@ _STATUS_KINDS: Mapping[str, OutcomeKind] = {
     "committed": OutcomeKind.COMMITTED,
     "nothing-to-do": OutcomeKind.NOTHING_TO_DO,
     "conflict": OutcomeKind.CONFLICT,
+    "validation": OutcomeKind.VALIDATION,
     "unsupported": OutcomeKind.UNSUPPORTED,
     "failed": OutcomeKind.FAILED,
 }

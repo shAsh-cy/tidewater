@@ -106,10 +106,18 @@ PARK_WAIT_S = 300.0
 RUN_TIMEOUT_S = 900.0
 REFUSE_EVERY_COMMIT = 1000
 READ_ATTEMPTS = 2
-NOT_HELD_APART = (
-    "a run did not stay parked until its release: its process ended or gave up, or its hold ran out, "
-    "so the runs were not held apart and nothing is concluded from this run"
-)
+SETTLE_LIMIT_S = 30.0
+"""How long the store may take to answer the requests that are under way when a step is read."""
+LAST_STEPS = 3
+"""How many steps a run that could not be judged is reported with."""
+STEP_REASON_CHARS = 160
+LAST_WORDS_CHARS = 300
+"""How much of the end of an engine's outcome is told: an error stands at the end of its output."""
+_LEFT_BECAUSE: Mapping[HoldEnd, str] = {
+    HoldEnd.DISCARDED: "its process ended",
+    HoldEnd.ABANDONED: "its client gave the parked request up and did not send it again",
+    HoldEnd.EXPIRED: f"its hold ran out after {HOLD_TIMEOUT_S:g} s",
+}
 UNKNOWN_STATE_STATUS = 500
 """The REST specification's "commit state is unknown" answers are 500, 502 and 504 (docs/adr/0039)."""
 FACT_CRASH_AS_CONFLICT = "engine-tier:crash-as-conflict"
@@ -245,15 +253,28 @@ class GatedRun:
 
         What it did in the meantime cannot be told from the work of the run being observed.
         """
-        return self._hold.request is not None and self._hold.ended in (HoldEnd.DISCARDED, HoldEnd.EXPIRED)
+        return self._hold.request is not None and not self._hold.stands() and self._hold.ended in _LEFT_BECAUSE
+
+    def require_held(self) -> None:
+        """Refuse to go on when the run left its gate, and say how."""
+        if not self.left_its_gate or self._hold.ended is None:
+            return
+        ended = "it still ran"
+        if self._error is not None:
+            ended = f"it ended with {type(self._error).__name__}: {str(self._error)[-LAST_WORDS_CHARS:]}"
+        elif self._outcome is not None:
+            ended = f"it ended as {self._outcome.kind.value}: {self._outcome.reason[-LAST_WORDS_CHARS:]}"
+        raise EnvironmentProblemError(
+            f"{self._hold.client} did not stay parked until its release: {_LEFT_BECAUSE[self._hold.ended]}; {ended}. "
+            "The runs were not held apart, so nothing is concluded from this run"
+        )
 
     def step(self) -> Phase | None:
         self._calls += 1
         if self.running and not self.left_its_gate and self._calls <= HELD_STEPS:
             return self._phase
         self._hold.release()
-        if self.left_its_gate:
-            raise EnvironmentProblemError(NOT_HELD_APART)
+        self.require_held()
         if not self._ended.wait(RUN_TIMEOUT_S):
             raise EnvironmentProblemError(f"the engine did not finish within {RUN_TIMEOUT_S:g} s of its release")
         if self._error is not None:
@@ -440,23 +461,30 @@ class EngineWorld(World):
     def _end_engines(self) -> None:
         """End the runs still in flight and the processes that outlive a run.
 
-        A run is cut off from the catalog and the store first, so it can only fail.
+        A run is cut off from the catalog and the store first, so it can only fail. When that
+        does not succeed the processes are ended all the same.
         """
         gated = list(self._links.launched.values())
         for run in gated:
             run.give_up()
-        self._close_clients()
-        ended = [run.join(RUN_TIMEOUT_S) for run in gated]
-        for maintainer in self._maintainers:
-            if isinstance(maintainer.engine, PyIcebergEngine):
-                maintainer.engine.close()
+        try:
+            self._close_clients()
+        finally:
+            ended = [run.join(RUN_TIMEOUT_S) for run in gated]
+            for maintainer in self._maintainers:
+                if isinstance(maintainer.engine, PyIcebergEngine):
+                    maintainer.engine.close()
         if not all(ended):
             raise EnvironmentProblemError(f"an engine still ran {RUN_TIMEOUT_S:g} s after it was cut off")
 
     def _close_clients(self) -> None:
+        """Close every maintainer's listeners, also when one of them reports a problem."""
         clients = self._links.clients
-        while clients:
-            self._stack.close_client(clients.pop())
+        if clients:
+            try:
+                self._stack.close_client(clients.pop())
+            finally:
+                self._close_clients()
 
     def _drop(self) -> None:
         """Give back the listeners, the connections of the harness's own clients and the warehouse."""
@@ -486,7 +514,10 @@ class EngineWorld(World):
         """Bring the journal and the request tallies up to date with the S3 proxy's records."""
         links = self._links
         proxy = links.stack.s3_proxy
-        proxy.settle()
+        if not proxy.settle(SETTLE_LIMIT_S):
+            raise EnvironmentProblemError(
+                f"the object store left a request unanswered for {SETTLE_LIMIT_S:g} s, so the step cannot be judged"
+            )
         self._tick()
         records = proxy.records()
         bucket = links.warehouse.bucket
@@ -594,6 +625,7 @@ class EngineWorld(World):
 
     def _settle(self, run: Run) -> None:
         """The run's process has ended: what it still had under way ends with it."""
+        self._require_held_apart()
         if isinstance(run.run, GatedRun) and run.run.running:
             raise EnvironmentProblemError(f"{run.maintainer.label} still runs after its time was up")
         self._stack.hang_up(run.maintainer.label)
@@ -665,9 +697,8 @@ class EngineWorld(World):
         """Refuse to attribute anything when a run in flight did not stay parked: a
         snapshot it committed would be counted as the work of the run being observed."""
         for other in self._runs.values():
-            gated = other.run
-            if isinstance(gated, GatedRun) and gated.left_its_gate:
-                raise EnvironmentProblemError(NOT_HELD_APART)
+            if isinstance(other.run, GatedRun):
+                other.run.require_held()
 
     def _lists_snapshots(self, engine: MaintenanceEngine) -> bool:
         return engine.name == TIDEWATER
@@ -681,10 +712,19 @@ class EngineWorld(World):
         super()._finished(run, outcome, effect, state)
 
 
+def _last_steps(world: World) -> str:
+    """The maintainers' last steps on record, for a run that has no playback."""
+    steps = [step for step in world.steps if step["lane"] == Lane.MAINTAINER]
+    told = [f"{step['op']} {step['outcome']} ({step['reason'][:STEP_REASON_CHARS]})" for step in steps[-LAST_STEPS:]]
+    return "; ".join(told) or "none"
+
+
 def run_engine_script(world: EngineWorld, script: Script) -> RunResult:
     """Let ``script`` drive the engine world, drop its warehouse, return the result."""
     try:
         script(world)
         return result_of(world)
+    except EnvironmentProblemError as err:
+        raise EnvironmentProblemError(f"{err}. Last maintenance steps: {_last_steps(world)}") from err
     finally:
         world.close()

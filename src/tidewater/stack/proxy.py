@@ -18,8 +18,11 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import os
 import re
+import select
 import signal
+import socket
 import sys
 import threading
 from collections.abc import Callable, Mapping, Sequence
@@ -67,6 +70,8 @@ _STAGES: Mapping[StoreOp, Stage] = {
     StoreOp.LIST: Stage.LIST,
     StoreOp.DELETE: Stage.DELETE,
 }
+REPEAT_WAIT_S = 5.0
+"""How long a client that closed its parked request may take to send it again."""
 _WRITE_OPS: frozenset[StoreOp] = frozenset({StoreOp.PUT, StoreOp.COPY, StoreOp.MULTIPART})
 _DELETE_KEY = re.compile(r"<Key>([^<]*)</Key>")
 _DROP = Decision(Action.DROP)
@@ -154,8 +159,11 @@ def classify(request: ProxiedRequest) -> Classified:
 
 @dataclass(frozen=True, slots=True)
 class S3Record:
-    """One forwarded S3 request as the proxy saw it. Kept in memory for the harness.
+    """One S3 request the store answered, as the proxy saw it. Kept in memory for the harness.
 
+    ``status`` is the store's own answer: what took effect there is on record even when the
+    client was gone before the answer. ``client_status`` is what the client was sent, 0 when
+    it did not get the whole answer.
     ``bytes_in`` and ``bytes_out`` are body bytes on the wire. ``payload_bytes`` is the object
     data a write carried: the ``x-amz-decoded-content-length`` header when the client used the
     ``aws-chunked`` framing, otherwise ``bytes_in``. ``upload_id`` ties the requests of one
@@ -170,6 +178,7 @@ class S3Record:
     bucket: str
     key: str
     status: int
+    client_status: int
     bytes_in: int
     bytes_out: int
     latency_ns: int
@@ -184,21 +193,27 @@ def multi_delete_keys(body: bytes) -> tuple[str, ...]:
 
 
 class HoldEnd(StrEnum):
-    """How a hold ended: opened by the test, given up with its process, or run out of time."""
+    """How a hold ended: opened by the test, given up with its process, given up by the client
+    whose request was parked, or run out of time."""
 
     RELEASED = "released"
     DISCARDED = "discarded"
+    ABANDONED = "abandoned"
     EXPIRED = "expired"
 
 
 class Hold:
     """Parks the first matching request of one listener, and every repeat of that request.
 
-    A client that gets no answer sends the request again (seen after 3 s for a delete and
-    10 s for an upload). The repeats wait with the first one: a repeat that went through
-    would let the client go on while the test takes it for parked. ``release`` forwards what
-    is parked, ``discard`` drops it unforwarded; whichever comes first counts, and after it
-    the hold parks nothing.
+    A client that gets no answer closes its connection and sends the request again (seen
+    after 3 s for a delete and 10 s for an upload). The repeats wait like the first one: a
+    repeat that went through would let the client go on while the test takes it for parked.
+    A request whose client has left is dropped. When the last one has left and no repeat
+    comes within ``REPEAT_WAIT_S``, the client has given up and may be doing something else:
+    the hold ends as abandoned.
+
+    ``release`` forwards what is parked, ``discard`` drops it unforwarded. The first end
+    counts, and after it the hold parks nothing.
     """
 
     def __init__(self, client: str, predicate: Callable[[ProxiedRequest], bool], timeout_s: float) -> None:
@@ -207,6 +222,9 @@ class Hold:
         self._predicate = predicate
         self._changed = threading.Condition()
         self._request: ProxiedRequest | None = None
+        self._parked: dict[int, ProxiedRequest] = {}
+        self._bells: set[int] = set()
+        """One event descriptor per waiting thread, rung when the hold ends."""
         self._ended: HoldEnd | None = None
 
     def takes(self, request: ProxiedRequest) -> bool:
@@ -214,20 +232,49 @@ class Hold:
         with self._changed:
             if self._ended is not None or request.client != self.client:
                 return False
-            if self._request is not None:
-                return (request.method, request.target) == (self._request.method, self._request.target)
-            if not self._predicate(request):
+            if self._request is None and self._predicate(request):
+                self._request = request
+            first = self._request
+            if first is None or (request.method, request.target) != (first.method, first.target):
                 return False
-            self._request = request
+            self._parked[id(request)] = request
             self._changed.notify_all()
             return True
 
-    def park(self) -> bool:
-        """Called on the request's thread: wait for the end. True when the request is to be forwarded."""
+    def park(self, request: ProxiedRequest) -> bool:
+        """Called on the thread of a request taken here: wait for the end of the hold or for
+        the client to leave. True when the request is to be forwarded."""
+        bell = os.eventfd(0)
+        try:
+            with self._changed:
+                self._bells.add(bell)
+                if self._ended is not None:
+                    os.eventfd_write(bell, 1)
+            events = _events(request.connection, self.timeout_s, bell)
+        finally:
+            with self._changed:
+                self._bells.discard(bell)
+            os.close(bell)
         with self._changed:
-            if not self._changed.wait_for(lambda: self._ended is not None, self.timeout_s):
+            if not events:
                 self._end(HoldEnd.EXPIRED)
-            return self._ended is not HoldEnd.DISCARDED
+            if request.connection is not None and request.connection.fileno() in events:
+                self._client_left(request)
+                return False
+            return self._ended in (HoldEnd.RELEASED, HoldEnd.EXPIRED)
+
+    def _client_left(self, request: ProxiedRequest) -> None:
+        """Stay until the client has sent its request again, and end the hold when it does not."""
+        del self._parked[id(request)]
+        self._changed.notify_all()
+        if not self._changed.wait_for(lambda: self._parked or self._ended is not None, REPEAT_WAIT_S):
+            self._end(HoldEnd.ABANDONED)
+
+    def _decided(self) -> bool:
+        """False between a client's leaving and its repeat, when it may as well have given up."""
+        if self._ended is not None or self._request is None:
+            return True
+        return any(not _events(request.connection, 0) for request in self._parked.values())
 
     def wait_reached(self, timeout: float) -> bool:
         """True once a request is (or was) parked here. Returns early when the hold has ended."""
@@ -235,14 +282,24 @@ class Hold:
             self._changed.wait_for(lambda: self._request is not None or self._ended is not None, timeout)
             return self._request is not None
 
+    def stands(self) -> bool:
+        """Whether the hold has not ended. A client that has just left is given the time to repeat."""
+        with self._changed:
+            self._changed.wait_for(self._decided)
+            return self._ended is None
+
     def _end(self, how: HoldEnd) -> None:
         with self._changed:
             if self._ended is None:
                 self._ended = how
+                for bell in self._bells:
+                    os.eventfd_write(bell, 1)
                 self._changed.notify_all()
 
     def release(self) -> None:
-        self._end(HoldEnd.RELEASED)
+        """Forward what is parked. A client that has given up is not released: see ``stands``."""
+        if self.stands():
+            self._end(HoldEnd.RELEASED)
 
     def discard(self) -> None:
         self._end(HoldEnd.DISCARDED)
@@ -261,6 +318,17 @@ class Hold:
     def expired(self) -> bool:
         """True when the request went on because the hold timed out, not because of ``release``."""
         return self._ended is HoldEnd.EXPIRED
+
+
+def _events(connection: socket.socket | None, timeout_s: float, bell: int | None = None) -> frozenset[int]:
+    """The descriptors on which something happened: ``bell`` was rung, or the client closed
+    ``connection``. A request body that waits to be read there is not an event."""
+    poller = select.poll()
+    if bell is not None:
+        poller.register(bell, select.POLLIN)
+    if connection is not None:
+        poller.register(connection, select.POLLRDHUP)
+    return frozenset(descriptor for descriptor, _event in poller.poll(timeout_s * 1000))
 
 
 class S3Proxy:
@@ -342,7 +410,7 @@ class S3Proxy:
         with self._lock:
             self._labels[id(request)] = self._operations.get(request.client, request.client)
             hold = next((h for h in self._holds if h.takes(request)), None)
-        if hold is not None and not hold.park():
+        if hold is not None and not hold.park(request):
             return _DROP
         if request.method == "POST" and "delete" in request.query:
             return _FORWARD_AND_CAPTURE
@@ -367,7 +435,8 @@ class S3Proxy:
                     op=op,
                     bucket=bucket,
                     key=key,
-                    status=exchange.status,
+                    status=exchange.upstream_status,
+                    client_status=exchange.status,
                     bytes_in=exchange.bytes_in,
                     bytes_out=exchange.bytes_out,
                     latency_ns=exchange.latency_ns,

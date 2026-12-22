@@ -25,13 +25,25 @@ driven last, or whichever committed first.
   listener is of the process that runs now, and a hold belongs to one process.
 - `Hold` parks the first matching request and every repeat of it (same method and target). It
   ends once: released (what is parked is forwarded), discarded (it is dropped without reaching
-  the store, and is not counted) or expired. The end of a run, `hang_up`, closing a listener and
-  stopping the proxy discard. A run that was parked and ended or went on without a release was
-  not held: the cell is `not_run` with that reason, as in ADR 0098.
+  the store, and is not counted), abandoned or expired. The end of a run, `hang_up`, closing a
+  listener and stopping the proxy discard.
+- A hold watches the connections of what it parks. A request whose client closed its connection
+  is dropped. When the last client has left and does not repeat the request within 5 s, it has
+  given up and may be doing something else, and the hold is abandoned. A release between a
+  client's leaving and its repeat waits for one of the two. Zamboni repeats after 0.2 to 0.9 s.
+- A run that was parked and ended or went on without a release was not held: the cell is
+  `not_run`, as in ADR 0098, and the reason names the maintainer, how it left, what became of
+  it and the last maintenance steps.
+- A record of the S3 proxy has the store's own status, and the status the client was sent apart
+  from it. A request the store carried out is on record, in the tallies and in the journal also
+  when its client was cut off or left before the answer. The catalog's record has both as well.
+- A step is read when the requests under way at that moment are on record. A store that does not
+  answer them within 30 s is an environment problem, and the cell is `not_run`.
 - Request tallies, deletes and commit faults go by the listener. A fault is aimed at the
   maintainer the operation names and is cleared when a run of that maintainer ends.
 - Closing a world discards the holds, closes the maintainers' listeners, waits for the runs in
-  flight, which can only fail from then on, stops the drivers that outlive a run, cuts the
+  flight, which can only fail from then on, stops the drivers that outlive a run, also when a
+  listener could not be closed, cuts the
   connections of the harness's own readers and writers and drops the warehouse. An interrupted
   run ends the same way.
 - The quiet wait is removed. `tests/harness/test_held_runs.py` fails when one of the modules
@@ -54,7 +66,7 @@ The listener `engine` stays for the benchmarks and the smoke check, which drive 
   two listeners need to stop accepting (median 49 ms for one, 40 measurements).
 - How long a run can stay parked is up to its client. Zamboni 0.8.1 gave up a parked delete
   after 12 s and a parked upload after 30 to 38 s, PyIceberg 0.12.0 an upload after 29 s: their
-  S3 client ends a request that moves no byte for 3 s and repeats it a few times. iceberg-go
+  S3 client ends a request when no data flows and repeats it a few times. iceberg-go
   0.8.0 still waited after 240 s (one to three measurements each). On a slow machine the other
   run can take longer than that to start, and the cell is then `not_run`. `two-maintainers` on
   Zamboni ended so in 1 of 25 runs, and in 1 of 10 with the shared listener, at a load average
@@ -64,4 +76,6 @@ The listener `engine` stays for the benchmarks and the smoke check, which drive 
   full remedy and changes the client under test, so it is left out.
 - The other uploads of a parked engine may arrive at any moment. They pass, and they are counted
   for the maintainer that sent them, also while the other one is driven.
+- A client that gives a request up, keeps its connection open and goes on cannot be told from one
+  that waits. PyIceberg keeps the connection open, but the failed upload ends its run.
 - Published documents keep their form: the journal always named `engine0` and `engine1`.

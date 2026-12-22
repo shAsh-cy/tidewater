@@ -261,7 +261,7 @@ def test_a_hold_takes_one_request_of_its_own_client_and_its_repeats(events: list
             first = target
     assert hold.wait_reached(0) == (first is not None)
     if end is not None:
-        assert hold.park() == (end == "release")
+        assert hold.park(parse_request("engine0", "PUT", "/b/data/x", {})) == (end == "release")
 
 
 def test_hold_ignores_other_clients_and_expires(proxy: S3Proxy) -> None:

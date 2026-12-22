@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import http.client
+import socket
 import threading
 from collections import Counter
 from collections.abc import Callable, Iterator
@@ -233,3 +234,66 @@ def test_every_request_is_stored_once_for_its_sender_or_dropped_with_its_hold(ev
         assert s3.settle()
         assert sorted((record.client, record.key) for record in s3.records()) == sorted(model.stored)
         assert sorted(upstream.targets()) == sorted(f"PUT /b/{key}" for _client, key in model.stored)
+
+
+def cut_off_while_the_store_works(
+    upstream: Upstream, proxy: S3Proxy | CatalogProxy, request: tuple[str, str, bytes]
+) -> None:
+    """Send ``request`` as engine0, and end its run after the store has it and before the store answers."""
+    method, target, body = request
+    upstream.may_answer.clear()
+    with socket.create_connection(("127.0.0.1", proxy.ports["engine0"]), timeout=10) as engine:
+        engine.sendall(f"{method} {target} HTTP/1.1\r\nHost: x\r\nContent-Length: {len(body)}\r\n\r\n".encode() + body)
+        assert upstream.arrived.acquire(timeout=10)
+        ending = threading.Thread(target=proxy.hang_up, args=("engine0",), daemon=True)
+        ending.start()
+        with contextlib.suppress(ConnectionError):
+            assert engine.recv(1) == b""
+        upstream.may_answer.set()
+        ending.join(10)
+        assert not ending.is_alive()
+    assert upstream.targets() == [f"{method} {target}"]
+
+
+@pytest.mark.parametrize(
+    ("request_sent", "api"),
+    [
+        (("PUT", "/b/wh/data/a.parquet", b"rows"), "PutObject"),
+        (("DELETE", "/b/wh/data/a.parquet", b""), "DeleteObject"),
+        (("POST", "/b?delete", b"<Delete><Object><Key>wh/data/a.parquet</Key></Object></Delete>"), "DeleteObjects"),
+    ],
+)
+def test_a_request_the_store_carried_out_is_recorded_when_its_run_ends_before_the_answer(
+    s3: S3Proxy, upstream: Upstream, request_sent: tuple[str, str, bytes], api: str
+) -> None:
+    """A late write or delete that took effect must be in the evidence: the proxy is all the
+    harness knows of a black box."""
+    cut_off_while_the_store_works(upstream, s3, request_sent)
+    (record,) = s3.records()
+    assert (record.client, record.api, record.status, record.client_status) == ("engine0", api, 200, 0)
+    assert record.bytes_in == len(request_sent[2])
+
+
+def test_settling_waits_for_the_requests_under_way_and_not_for_those_that_follow(
+    s3: S3Proxy, upstream: Upstream
+) -> None:
+    """A parked engine goes on sending. A wait for a moment without any request might not end."""
+    upstream.may_answer.clear()
+    asked = Sending(s3.ports["engine0"], "PUT", "/b/wh/data/asked.parquet")
+    assert upstream.arrived.acquire(timeout=10)
+    assert not s3.settle(0.05)
+    settled: list[bool] = []
+    waiting = threading.Thread(target=lambda: settled.append(s3.settle(10)), daemon=True)
+    waiting.start()
+    upstream.may_answer.set()
+    assert asked.status() == 200
+    waiting.join(10)
+    assert settled == [True]
+
+
+def test_a_commit_the_catalog_applied_is_recorded_as_applied_when_its_run_ends_before_the_answer(
+    catalog: CatalogProxy, upstream: Upstream
+) -> None:
+    cut_off_while_the_store_works(upstream, catalog, ("POST", COMMIT, b"{}"))
+    (record,) = catalog.records()
+    assert (record.client, record.status, record.upstream_status) == ("engine0", 0, 200)

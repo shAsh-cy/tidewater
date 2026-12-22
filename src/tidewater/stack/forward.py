@@ -16,6 +16,7 @@ from __future__ import annotations
 import contextlib
 import http.client
 import io
+import itertools
 import select
 import socket
 import threading
@@ -49,6 +50,8 @@ class ProxiedRequest:
     path: str
     query: Mapping[str, tuple[str, ...]]
     headers: Mapping[str, str]
+    connection: socket.socket | None = field(default=None, compare=False, repr=False)
+    """The client's connection, for a hook that parks the request and has to know that the client left."""
 
 
 class Action(StrEnum):
@@ -87,9 +90,13 @@ FORWARD = Decision()
 
 @dataclass(frozen=True, slots=True)
 class Exchange:
-    """How one request ended. ``status`` is what the client was sent, 0 when nothing was.
+    """How one request ended, at the upstream and at the client.
 
-    ``upstream_status`` is 0 when the upstream was not contacted or did not answer.
+    ``upstream_status`` is what the upstream answered, 0 when it was not contacted or did not
+    answer. It stands whether or not the client took the answer: what the upstream carried
+    out is a fact of its own. ``status`` is what the client was sent, 0 when it did not get a
+    whole answer. ``bytes_in`` counts the body bytes sent upstream, ``bytes_out`` those passed
+    on to the client, with the last piece of an answer that was cut off.
     ``latency_ns`` runs from the decision to the last byte written and excludes the time
     the hooks spent deciding (which is where a hold gate parks the request).
     """
@@ -113,25 +120,41 @@ class ForwardingHooks(Protocol):
         ...
 
 
+@dataclass(slots=True)
+class _Progress:
+    """What has happened to a request so far. The fields are those of ``Exchange``."""
+
+    status: int = 0
+    upstream_status: int = 0
+    bytes_in: int = 0
+    bytes_out: int = 0
+
+
 class _InFlight:
-    """Counts requests between the hooks' decision and their ``completed`` call."""
+    """The requests between the hooks' decision and their ``completed`` call."""
 
     def __init__(self) -> None:
         self._changed = threading.Condition()
-        self._count = 0
+        self._numbers = itertools.count()
+        self._requests: set[int] = set()
 
-    def enter(self) -> None:
+    def enter(self) -> int:
+        """The number to ``leave`` with."""
         with self._changed:
-            self._count += 1
+            number = next(self._numbers)
+            self._requests.add(number)
+            return number
 
-    def leave(self) -> None:
+    def leave(self, number: int) -> None:
         with self._changed:
-            self._count -= 1
+            self._requests.remove(number)
             self._changed.notify_all()
 
-    def wait_idle(self, timeout: float) -> bool:
+    def wait_settled(self, timeout: float) -> bool:
+        """Wait for the requests in flight now. Those that arrive meanwhile are not waited for."""
         with self._changed:
-            return self._changed.wait_for(lambda: self._count == 0, timeout)
+            waited_for = frozenset(self._requests)
+            return self._changed.wait_for(lambda: not waited_for & self._requests, timeout)
 
 
 @dataclass(slots=True)
@@ -201,7 +224,9 @@ class _Server(ThreadingHTTPServer):
         del request, client_address
 
 
-def parse_request(client: str, method: str, target: str, headers: Mapping[str, str]) -> ProxiedRequest:
+def parse_request(
+    client: str, method: str, target: str, headers: Mapping[str, str], connection: socket.socket | None = None
+) -> ProxiedRequest:
     """Split a raw request target into a decoded path and query parameters."""
     parts = urlsplit(target)
     query = {key: tuple(values) for key, values in parse_qs(parts.query, keep_blank_values=True).items()}
@@ -212,6 +237,7 @@ def parse_request(client: str, method: str, target: str, headers: Mapping[str, s
         path=unquote(parts.path),
         query=query,
         headers={key.lower(): value for key, value in headers.items()},
+        connection=connection,
     )
 
 
@@ -249,6 +275,7 @@ class _Handler(BaseHTTPRequestHandler):
     server: _Server
     _capture_limit = 0
     _captured: bytearray
+    _progress: _Progress
     _upstream: http.client.HTTPConnection | None = None
 
     def setup(self) -> None:
@@ -279,35 +306,43 @@ class _Handler(BaseHTTPRequestHandler):
         if not self.server.serves(self.connection):
             self.close_connection = True
             return
-        request = parse_request(context.client, self.command, self.path, dict(self.headers.items()))
+        request = parse_request(context.client, self.command, self.path, dict(self.headers.items()), self.connection)
         decision = context.hooks.decide(request)
         self._capture_limit = decision.capture_request_bytes
         self._captured = bytearray()
-        context.in_flight.enter()
+        progress = self._progress = _Progress()
+        number = context.in_flight.enter()
         started = time.perf_counter_ns()
-        status = upstream_status = bytes_in = bytes_out = 0
         try:
             if decision.action is Action.RESPOND:
-                bytes_in = sum(len(chunk) for chunk in self._request_body())
-                status, bytes_out = self._send_local(decision)
+                progress.bytes_in = sum(len(chunk) for chunk in self._request_body())
+                self._send_local(decision)
             elif decision.action is Action.DROP:
                 self._hang_up()
             else:
-                status, upstream_status, bytes_in, bytes_out = self._forward(decision)
+                self._forward(decision)
         except (OSError, http.client.HTTPException, ValueError):
             self.close_connection = True
         finally:
             latency = time.perf_counter_ns() - started
             try:
                 context.hooks.completed(
-                    Exchange(request, status, upstream_status, bytes_in, bytes_out, latency, bytes(self._captured))
+                    Exchange(
+                        request,
+                        progress.status,
+                        progress.upstream_status,
+                        progress.bytes_in,
+                        progress.bytes_out,
+                        latency,
+                        bytes(self._captured),
+                    )
                 )
             finally:
-                context.in_flight.leave()
+                context.in_flight.leave(number)
 
     do_GET = do_PUT = do_POST = do_DELETE = do_HEAD = do_OPTIONS = do_PATCH = _serve  # noqa: N815 (names fixed by the base class)
 
-    def _send_local(self, decision: Decision) -> tuple[int, int]:
+    def _send_local(self, decision: Decision) -> None:
         self.send_response_only(decision.status)
         self.send_header("Content-Type", decision.content_type)
         self.send_header("Content-Length", str(len(decision.body)))
@@ -315,7 +350,7 @@ class _Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(decision.body)
         self.wfile.flush()
-        return decision.status, len(decision.body)
+        self._progress.status, self._progress.bytes_out = decision.status, len(decision.body)
 
     def _hang_up(self) -> None:
         """Close the client connection without an answer."""
@@ -340,8 +375,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._upstream.close()
             self._upstream = None
 
-    def _send_upstream(self) -> tuple[http.client.HTTPResponse, int]:
-        """Send the request upstream, streaming its body. Returns the response and body bytes sent."""
+    def _send_upstream(self) -> http.client.HTTPResponse:
+        """Send the request upstream, streaming its body."""
         dropped = self.server.context.drop_request_headers
         upstream = self._upstream_connection()
         upstream.putrequest(self.command, self.path, skip_host=True, skip_accept_encoding=True)
@@ -352,15 +387,14 @@ class _Handler(BaseHTTPRequestHandler):
         if chunked:
             upstream.putheader("Transfer-Encoding", "chunked")
         upstream.endheaders()
-        sent = 0
         for chunk in self._request_body():
             upstream.send(b"%x\r\n%b\r\n" % (len(chunk), chunk) if chunked else chunk)
-            sent += len(chunk)
+            self._progress.bytes_in += len(chunk)
         if chunked:
             upstream.send(b"0\r\n\r\n")
-        return upstream.getresponse(), sent
+        return upstream.getresponse()
 
-    def _send_with_retry(self) -> tuple[http.client.HTTPResponse, int]:
+    def _send_with_retry(self) -> http.client.HTTPResponse:
         """Send upstream; repeat once on a fresh connection when a reused one turned out dead.
 
         Only a request without a body is repeated, because a streamed body cannot be replayed.
@@ -375,37 +409,35 @@ class _Handler(BaseHTTPRequestHandler):
             self._drop_upstream()
             return self._send_upstream()
 
-    def _forward(self, decision: Decision) -> tuple[int, int, int, int]:
+    def _forward(self, decision: Decision) -> None:
         try:
-            response, bytes_in = self._send_with_retry()
+            response = self._send_with_retry()
         except ConnectionRefusedError:
-            status, bytes_out = self._send_local(Decision(Action.RESPOND, 502, b'{"error":"upstream unreachable"}'))
-            return status, 0, 0, bytes_out
+            self._send_local(Decision(Action.RESPOND, 502, b'{"error":"upstream unreachable"}'))
+            return
         except BaseException:
             self._drop_upstream()
             raise
+        self._progress.upstream_status = response.status  # on record before the client is told
         try:
             if decision.action is Action.FORWARD and decision.rewrite_response is None:
-                status, bytes_out = response.status, self._relay(response)
+                self._relay(response)
             else:
-                body = response.read()
-                status, bytes_out = self._answer_after_forward(decision, response, body)
+                self._answer_after_forward(decision, response, response.read())
         except BaseException:
             self._drop_upstream()
             raise
         if response.will_close:
             self._drop_upstream()
-        return status, response.status, bytes_in, bytes_out
 
-    def _answer_after_forward(
-        self, decision: Decision, response: http.client.HTTPResponse, body: bytes
-    ) -> tuple[int, int]:
-        """Answer a request whose upstream response was read whole. Returns (status, bytes sent)."""
+    def _answer_after_forward(self, decision: Decision, response: http.client.HTTPResponse, body: bytes) -> None:
+        """Answer a request whose upstream response was read whole."""
         if decision.action is Action.FORWARD_THEN_RESPOND:
-            return self._send_local(decision)
+            self._send_local(decision)
+            return
         if decision.action is Action.FORWARD_THEN_DROP:
             self._hang_up()
-            return 0, 0
+            return
         if decision.rewrite_response is not None:
             body = decision.rewrite_response(body)
         self.send_response_only(response.status, response.reason)
@@ -417,9 +449,9 @@ class _Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
         self.wfile.flush()
-        return response.status, len(body)
+        self._progress.status, self._progress.bytes_out = response.status, len(body)
 
-    def _relay(self, response: http.client.HTTPResponse) -> int:
+    def _relay(self, response: http.client.HTTPResponse) -> None:
         """Send the upstream response to the client, streaming the body."""
         has_body = self.command != "HEAD" and response.status >= 200 and response.status not in _BODILESS_STATUS
         sized = response.getheader("Content-Length") is not None
@@ -434,15 +466,14 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header("Connection", "close")
             self.close_connection = True
         self.end_headers()
-        sent = 0
         while chunk := response.read(CHUNK_BYTES):
             if has_body:
+                self._progress.bytes_out += len(chunk)
                 self.wfile.write(b"%x\r\n%b\r\n" % (len(chunk), chunk) if rechunk else chunk)
-                sent += len(chunk)
         if rechunk:
             self.wfile.write(b"0\r\n\r\n")
         self.wfile.flush()
-        return sent
+        self._progress.status = response.status
 
 
 def _closed_by_peer(sock: socket.socket | None) -> bool:
@@ -573,13 +604,13 @@ class ForwardingServer:
             return {client: listener.port for client, listener in self._listeners.items()}
 
     def settle(self, timeout: float = 5.0) -> bool:
-        """Wait until no request is between its decision and its ``completed`` call.
+        """Wait until every request in flight now has had its ``completed`` call.
 
         A client can read the last byte of a response slightly before the hooks are told the
         request completed. Call this before reading counts that must include every answered
         request. Requests parked by the hooks while deciding are not waited for.
         """
-        return self._in_flight.wait_idle(timeout)
+        return self._in_flight.wait_settled(timeout)
 
     def stop(self) -> None:
         """Stop every listener and close every open client connection."""

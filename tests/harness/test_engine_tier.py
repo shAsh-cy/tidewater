@@ -2,32 +2,36 @@
 
 from __future__ import annotations
 
+import contextlib
 import gc
 import os
 import signal
 import threading
+import time
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from tests.stack.live import Live, live_stack
+from tidewater.adapters.sandbox import BlackBoxRun
 from tidewater.core.errors import EnvironmentProblemError
+from tidewater.core.outcome import Outcome, OutcomeKind
+from tidewater.core.protocols import MaintenanceRequest, MaintenanceRun, ObjectStore
 from tidewater.core.types import OpKind
-from tidewater.harness import documents, ops
+from tidewater.harness import documents, engine_world, ops
 from tidewater.harness.engine_check import EngineCheckOptions, EngineCheckResult, run_engine_check
 from tidewater.harness.engine_world import ENGINES, EngineWorld, run_engine_script
 from tidewater.harness.scenarios import Driver, guarded
-from tidewater.harness.world import World, WorldConfig
+from tidewater.harness.world import TABLE, World, WorldConfig
 from tidewater.report.validate import validate_document
+from tidewater.stack import forward
 from tidewater.stack.proxy import split_path
 
 pytestmark = pytest.mark.engine
 MAINTAINERS = ("engine0", "engine1")
-VERDICT = {"pyiceberg": documents.CellStatus.NOT_EXERCISED}
-"""What two-maintainers ends with where it is not a pass. The second PyIceberg run ends with a
-ValidationException, which its driver reports as a failure, so the overlap is not counted."""
 
 
 @pytest.fixture(scope="module")
@@ -90,8 +94,9 @@ def test_each_maintainer_uses_its_own_listeners_and_nothing_goes_past_the_proxy(
     catalog.clear_records()
     asked = gateway_requests(live)
     (cell,) = two_maintainers(live, engine, tmp_path).cells
-    assert cell.status == VERDICT.get(engine, documents.CellStatus.PASS), cell.reason
-    assert cell.violated == 0
+    assert cell.status == documents.CellStatus.PASS, cell.reason
+    assert cell.result is not None
+    assert cell.result.facts["maintainers:overlapped"] >= 2
     assert s3.settle()
     assert catalog.settle()
     records = s3.records()
@@ -126,8 +131,69 @@ def test_an_interrupted_run_leaves_nothing_and_the_next_one_passes(live: Live, e
         run_engine_script(open_world(live, engine, tmp_path / "interrupted"), interrupted)
     nothing_is_left(live, tmp_path)
     (cell,) = two_maintainers(live, engine, tmp_path / "next").cells
-    assert cell.status == VERDICT.get(engine, documents.CellStatus.PASS), cell.reason
+    assert cell.status == documents.CellStatus.PASS, cell.reason
     assert cell.violated == 0
+
+
+class LateDeleter:
+    """An orphan cleanup that says it did nothing and ends while the store deletes a live file."""
+
+    name = "late-deleter"
+    version = "0"
+
+    def __init__(self, store: ObjectStore, live_files: list[str], carried_out: threading.Event) -> None:
+        self._store = store
+        self._live_files = live_files
+        self._carried_out = carried_out
+
+    def capabilities(self) -> frozenset[OpKind]:
+        return frozenset({OpKind.ORPHANS})
+
+    def start(self, request: MaintenanceRequest) -> MaintenanceRun:
+        def execute() -> Outcome:
+            threading.Thread(target=self._delete, daemon=True).start()
+            assert self._carried_out.wait(60)
+            return Outcome(request.op, OutcomeKind.NOTHING_TO_DO)
+
+        return BlackBoxRun(execute)
+
+    def _delete(self) -> None:
+        with contextlib.suppress(Exception):  # it is cut off, as a process that ends is
+            self._store.delete(self._live_files[0])
+
+
+def test_a_live_file_deleted_as_the_last_act_of_a_run_is_a_violation(
+    live: Live, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The store has carried the delete out and the run is over before the proxy passes the answer on."""
+    live_files: list[str] = []
+    carried_out = threading.Event()
+    relay = forward._Handler._relay
+
+    def held_back(handler: Any, response: Any) -> None:
+        if handler.command == "DELETE" and handler.server.context.client == "engine0" and not carried_out.is_set():
+            carried_out.set()
+            while handler.server.serves(handler.connection):
+                time.sleep(0.01)
+        relay(handler, response)
+
+    monkeypatch.setattr(forward._Handler, "_relay", held_back)
+    monkeypatch.setattr(
+        engine_world, "ENGINES", {"late": lambda setup: LateDeleter(setup.handles.store, live_files, carried_out)}
+    )
+
+    def script(driver: Driver) -> None:
+        driver.append(4)
+        tasks = world.raw_catalog.load_table(TABLE).scan().plan_files()
+        live_files.extend(task.file.file_path for task in tasks)
+        driver.maintain(OpKind.ORPHANS)
+
+    config = WorldConfig(seed=1, sample_every=1)
+    world = EngineWorld(live.stack, "late", ["late"], config, sandbox=tmp_path)
+    result = run_engine_script(world, guarded(script))
+    assert {violation.invariant for violation in result.violations} >= {"I4", "I8"}
+    first = next(deletion for deletion in world.journal.deletions if deletion.path == live_files[0])
+    assert (first.by, first.created_ms is not None) == ("engine0", True)
 
 
 def test_three_maintainers_are_held_apart_and_worlds_in_a_row_do_not_pile_up(live: Live, tmp_path: Path) -> None:

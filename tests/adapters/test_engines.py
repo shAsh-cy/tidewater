@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ast
+import inspect
 import io
 import json
 import sys
@@ -8,8 +10,9 @@ import time
 from pathlib import Path
 
 import pytest
-from pyiceberg.exceptions import CommitFailedException
+from pyiceberg.exceptions import CommitFailedException, ValidationException
 from pyiceberg.table import Table
+from pyiceberg.table.update import snapshot, validate
 
 from tests.adapters.conftest import Local, rows
 from tidewater.adapters import iceberg_go, pyiceberg_driver
@@ -332,6 +335,7 @@ def test_zamboni_discovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
         ),
         (finished(0, 'noise\n{"status": "nothing-to-do", "detail": "empty"}\n'), OutcomeKind.NOTHING_TO_DO),
         (finished(0, '{"status": "conflict", "detail": "CommitFailedException"}'), OutcomeKind.CONFLICT),
+        (finished(0, '{"status": "validation", "detail": "ValidationException"}'), OutcomeKind.VALIDATION),
         (finished(0, '{"status": "unsupported", "detail": "equality deletes"}'), OutcomeKind.UNSUPPORTED),
         (finished(0, '{"status": "failed", "detail": "bad"}'), OutcomeKind.FAILED),
         (finished(0, '{"status": "mystery"}'), OutcomeKind.FAILED),
@@ -578,6 +582,60 @@ def test_driver_maps_engine_errors(local: Local, monkeypatch: pytest.MonkeyPatch
     assert (report["status"], "equality deletes" in report["detail"]) == ("unsupported", True)
     failing(ValueError("something else"))
     assert pyiceberg_driver.run(driver_request(local, "compact", identifier))["status"] == "failed"
+
+
+CONFLICTING_CHANGE = [
+    "Added data files were found matching the filter for snapshots {7}!",
+    "Deleted data files were found matching the filter for snapshots {7}!",
+    "Data files were concurrently deleted: ['s3://b/data/a.parquet']",
+    "Found new conflicting delete files that can apply to records matching AlwaysTrue(): ['s3://b/d.parquet']",
+    "Cannot commit, found new delete for replace data file DataFile[file_path='s3://b/data/a.parquet']",
+]
+OTHER_REFUSALS = [
+    "Missing required files to delete: s3://b/data/a.parquet",
+    "No summary found for snapshot 7!",
+    "No matching snapshot found.",
+    "Cannot find starting snapshot 7",
+]
+
+
+@pytest.mark.parametrize(
+    ("text", "status"),
+    [
+        *((text, "validation") for text in CONFLICTING_CHANGE),
+        *((text, "crashed") for text in [*OTHER_REFUSALS, "a text of a later version", ""]),
+    ],
+)
+def test_only_a_refusal_because_of_another_change_is_a_validation(
+    local: Local, monkeypatch: pytest.MonkeyPatch, text: str, status: str
+) -> None:
+    def overwrite(self: Table, *args: object, **kwargs: object) -> None:
+        raise ValidationException(text)
+
+    monkeypatch.setattr(Table, "overwrite", overwrite)
+    request = driver_request(local, "compact", local.create("t", rows(0, 10)))
+    report = pyiceberg_driver.answer(json.dumps(request))
+    assert report["status"] == status
+    if status == "validation":
+        assert report["detail"] == f"ValidationException: {text}"
+
+
+def test_every_validation_text_of_this_pyiceberg_is_sorted() -> None:
+    """A new version with a new or changed text fails here before it is reported wrongly."""
+    begins = []
+    for module in (validate, snapshot):
+        for node in ast.walk(ast.parse(inspect.getsource(module))):
+            if isinstance(node, ast.Call) and ast.unparse(node.func) == "ValidationException":
+                (text,) = node.args
+                first = text.values[0] if isinstance(text, ast.JoinedStr) else text
+                assert isinstance(first, ast.Constant)
+                begins.append(str(first.value))
+    assert {begin for begin in begins if begin.startswith(pyiceberg_driver.ANOTHER_CHANGE)} == set(
+        pyiceberg_driver.ANOTHER_CHANGE
+    )
+    others = {begin for begin in begins if not begin.startswith(pyiceberg_driver.ANOTHER_CHANGE)}
+    assert all(any(text.startswith(begin) for text in OTHER_REFUSALS) for begin in others)
+    assert len(others) == len(OTHER_REFUSALS)
 
 
 def test_driver_main_answers_one_json_line_per_request_line(

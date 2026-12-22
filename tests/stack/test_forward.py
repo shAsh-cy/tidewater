@@ -332,6 +332,16 @@ def test_request_body_prefix_can_be_captured(hooks: Recorder, port: int) -> None
     assert hooks.last().request_body == b""
 
 
+def test_a_download_the_client_breaks_off_keeps_the_answer_of_the_upstream(hooks: Recorder, port: int) -> None:
+    size = 50_000_000
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as client:
+        client.sendall(f"GET /big/{size} HTTP/1.1\r\nHost: x\r\n\r\n".encode())
+        assert client.recv(1)
+    exchange = hooks.last()
+    assert (exchange.status, exchange.upstream_status) == (0, 200)
+    assert 0 < exchange.bytes_out < size
+
+
 def test_drop_closes_without_asking_the_upstream(upstream: Upstream, hooks: Recorder, port: int) -> None:
     hooks.decision = Decision(Action.DROP)
     with pytest.raises((http.client.HTTPException, ConnectionError)):
