@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 
 import pytest
 from bench.engines import (
@@ -24,13 +26,18 @@ from bench.raw import RawLog
 from bench.suite import Options
 
 from bench import engines
+from tests.stack.fake_upstream import Sending, fake_upstream
+from tests.stack.test_own_listeners import store_proxy
 from tidewater.adapters.config import CatalogConfig
-from tidewater.core.errors import StoreError
+from tidewater.core.errors import EnvironmentProblemError, StoreError
 from tidewater.core.outcome import Outcome, OutcomeKind
 from tidewater.core.plan import Requests
 from tidewater.core.types import OpKind
+from tidewater.meter.meter import RequestMeter
 from tidewater.report.documents import load_evidence
+from tidewater.stack import proxy
 from tidewater.stack.config import BinariesMissingError, find_binaries
+from tidewater.stack.stack import Stack
 
 
 def sample(wall: float, class_a: int, query_after: float, reason: str = "") -> EngineSample:
@@ -205,3 +212,24 @@ def test_quick_engine_comparison_through_the_stack(tmp_path: Path) -> None:
     assert benchmarks is not None
     assert len(benchmarks["engines"]) == 6
     assert list((tmp_path / "work" / "engines" / "stack" / "run").glob("*.pid")) == []
+
+
+def test_nothing_is_measured_while_a_request_is_still_under_way(monkeypatch: pytest.MonkeyPatch) -> None:
+    """It would be missing in the count of one engine and could be added to that of the next."""
+    monkeypatch.setattr(proxy, "SETTLE_LIMIT_S", 0.05)
+    monkeypatch.setattr(engines.Clients, "counts", lambda *_args: Counts(1, 0, 1))
+    with fake_upstream() as upstream, store_proxy(upstream) as s3:
+        clients = object.__new__(engines.Clients)
+        clients.stack, clients.meter = cast(Stack, SimpleNamespace(s3_proxy=s3)), RequestMeter()
+        upstream.may_answer.clear()
+
+        def compact() -> Outcome:
+            Sending(s3.ports["engine0"], "DELETE", "/b/wh/data/a.parquet")
+            assert upstream.arrived.acquire(timeout=10)
+            return Outcome(OpKind.COMPACT, OutcomeKind.COMMITTED)
+
+        with pytest.raises(EnvironmentProblemError, match="left a request unanswered"):
+            clients.metered("x", compact)
+        with pytest.raises(EnvironmentProblemError, match="left a request unanswered"):
+            clients.reads_per_file("ns.t")
+        upstream.may_answer.set()

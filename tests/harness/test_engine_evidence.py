@@ -15,11 +15,11 @@ from tidewater.core.deterministic import ManualClock
 from tidewater.core.errors import EnvironmentProblemError
 from tidewater.core.outcome import Outcome, OutcomeKind
 from tidewater.core.types import ObjectInfo, OpKind
-from tidewater.harness import engine_world
 from tidewater.harness.engine_world import EngineWorld, run_engine_script
 from tidewater.harness.invariants import ObservedRun, i4_orphan_safety, i8_honest_outcome
 from tidewater.harness.journal import RequestTally, StorageJournal
 from tidewater.harness.timeline import Lane
+from tidewater.stack import proxy
 from tidewater.stack.proxy import S3Proxy
 
 NOW = 1_800_000_000_000
@@ -73,7 +73,7 @@ def test_a_late_delete_whose_client_was_cut_off_reaches_the_journal_and_the_inva
 
 
 def test_a_store_that_does_not_settle_is_an_environment_problem(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(engine_world, "SETTLE_LIMIT_S", 0.05)
+    monkeypatch.setattr(proxy, "SETTLE_LIMIT_S", 0.05)
     with fake_upstream() as upstream, store_proxy(upstream) as s3:
         upstream.may_answer.clear()
         slow = Sending(s3.ports["engine0"], "DELETE", "/b/wh/data/a.parquet")
@@ -120,8 +120,6 @@ def test_a_run_that_cannot_be_judged_is_reported_with_its_last_steps(tmp_path: P
     with pytest.raises(EnvironmentProblemError) as raised:
         run_engine_script(world, script)
     told = str(raised.value)
-    assert told.startswith("engine0 did not stay parked. Last maintenance steps: op2 ok (rrr")
-    assert "op1" not in told
-    assert "append" not in told
-    assert len(told) < 800
+    # What an engine printed may tell of a pending finding, so no reason of a step is quoted (ADR 0125).
+    assert told == "engine0 did not stay parked. Last maintenance steps: op2 ok; op3 ok; op4 ok"
     assert ended == [True]

@@ -11,6 +11,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from tests.stack.fake_upstream import Reply, Sending, Upstream, call, fake_upstream
+from tidewater.core.deterministic import ManualClock
 from tidewater.core.errors import UsageError
 from tidewater.core.protocols import Stage, StoreOp
 from tidewater.meter.meter import RequestMeter
@@ -246,7 +247,7 @@ ARRIVALS = st.tuples(CLIENTS, st.sampled_from(["PUT", "DELETE"]), st.sampled_fro
 
 @given(st.lists(st.one_of(ARRIVALS, st.sampled_from(["release", "discard"])), max_size=30))
 def test_a_hold_takes_one_request_of_its_own_client_and_its_repeats(events: list[tuple[str, str, str] | str]) -> None:
-    hold = Hold("engine0", under("data/", method="PUT"), 1.0)
+    hold = Hold("engine0", under("data/", method="PUT"), 1.0, ManualClock())
     first: str | None = None
     end: str | None = None
     for event in events:

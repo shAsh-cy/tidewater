@@ -6,6 +6,10 @@ Faults are armed by the harness and consumed by table commit requests (section 5
   either loses its connection or receives an error status instead of the answer;
 - definite failure: the client receives 409 and the catalog never sees the request.
 
+A fault has fired only when that is what happened. A commit that did not arrive whole, or that
+the catalog refused, leaves the fault armed for the next one, and the client gets the catalog's
+own answer.
+
 Each listener carries a client label, so the harness can aim a fault at one client and
 tell the clients' requests apart afterwards.
 """
@@ -20,7 +24,15 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from tidewater.core.errors import UsageError
-from tidewater.stack.forward import FORWARD, Action, Decision, Exchange, ForwardingServer, ProxiedRequest
+from tidewater.stack.forward import (
+    FORWARD,
+    Action,
+    Decision,
+    Exchange,
+    ForwardingServer,
+    ProxiedRequest,
+    succeeded,
+)
 
 _TABLE_COMMIT = re.compile(r"/v1/(?:.+/)?namespaces/(?P<namespace>[^/]+)/tables/(?P<table>[^/]+)$")
 _TRANSACTION_COMMIT = re.compile(r"/v1/(?:.+/)?transactions/commit$")
@@ -49,6 +61,7 @@ def commit_target(request: ProxiedRequest) -> str | None:
     return "" if _TRANSACTION_COMMIT.search(request.path) else None
 
 
+CONFLICT_STATUS = 409
 _STATUS_ERROR_TYPES: Mapping[int, str] = {
     500: "InternalServerError",
     502: "BadGatewayException",
@@ -72,24 +85,36 @@ class Fault:
         self.status = status
         self._remaining = count
         self._fired = 0
+        self._cancelled = False
         self._changed = threading.Condition()
 
     def take(self, client: str, target: str) -> bool:
-        """Consume one application if this fault applies to the commit. Thread-safe."""
+        """Consume one application if this fault applies to the commit. ``conclude`` tells what became
+        of it. Thread-safe."""
         with self._changed:
-            applies = self._remaining > 0 and client == self.client and self.table in (None, target)
+            armed = self._remaining > 0 and not self._cancelled
+            applies = armed and client == self.client and self.table in (None, target)
             if applies:
                 self._remaining -= 1
             return applies
 
-    def mark_fired(self) -> None:
+    def conclude(self, exchange: Exchange) -> bool:
+        """Whether the fault happened to the commit it was taken for. If not, it is armed again."""
+        if self.kind is FaultKind.DEFINITE_CONFLICT:
+            happened = exchange.status == CONFLICT_STATUS
+        else:
+            happened = succeeded(exchange.upstream_status)
         with self._changed:
-            self._fired += 1
-            self._changed.notify_all()
+            if happened:
+                self._fired += 1
+                self._changed.notify_all()
+            else:
+                self._remaining += 1
+        return happened
 
     def cancel(self) -> None:
         with self._changed:
-            self._remaining = 0
+            self._cancelled = True
 
     @property
     def fired(self) -> int:
@@ -108,8 +133,10 @@ class Fault:
             kind = _STATUS_ERROR_TYPES.get(self.status, "InternalServerError")
             body = _error_body(self.status, kind, "injected: response withheld after commit")
             return Decision(Action.FORWARD_THEN_RESPOND, self.status, body)
-        body = _error_body(409, "CommitFailedException", "injected: commit rejected before reaching the catalog")
-        return Decision(Action.RESPOND, 409, body)
+        body = _error_body(
+            CONFLICT_STATUS, "CommitFailedException", "injected: commit rejected before reaching the catalog"
+        )
+        return Decision(Action.RESPOND, CONFLICT_STATUS, body)
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,7 +145,8 @@ class CatalogRecord:
 
     ``status`` is what the client received (0 when the connection was dropped) and
     ``upstream_status`` what the catalog answered (0 when it was not asked).
-    ``commit_target`` is ``None`` for requests that are not commits.
+    ``commit_target`` is ``None`` for requests that are not commits. ``fault`` is the fault that
+    happened to the commit.
     """
 
     seq: int
@@ -222,6 +250,8 @@ class CatalogProxy:
         request = exchange.request
         with self._lock:
             fault = self._in_flight.pop(id(request), None)
+            if fault is not None and not fault.conclude(exchange):
+                fault = None
             self._records.append(
                 CatalogRecord(
                     seq=len(self._records),
@@ -235,8 +265,6 @@ class CatalogProxy:
                     fault=fault.kind if fault is not None else None,
                 )
             )
-        if fault is not None:
-            fault.mark_fired()
 
     def records(self, *, client: str | None = None) -> tuple[CatalogRecord, ...]:
         with self._lock:

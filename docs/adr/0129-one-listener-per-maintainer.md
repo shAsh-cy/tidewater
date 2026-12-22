@@ -31,12 +31,18 @@ driven last, or whichever committed first.
   is dropped. When the last client has left and does not repeat the request within 5 s, it has
   given up and may be doing something else, and the hold is abandoned. A release between a
   client's leaving and its repeat waits for one of the two. Zamboni repeats after 0.2 to 0.9 s.
+  The limit of a hold runs once, from its first request, however often that is repeated.
 - A run that was parked and ended or went on without a release was not held: the cell is
   `not_run`, as in ADR 0098, and the reason names the maintainer, how it left, what became of
   it and the last maintenance steps.
+- A violation seen in an earlier run of such a cell is told in its reason, with the number of
+  runs. The cell carries the invariant, so for another engine the writer withholds all of it
+  (ADR 0125).
 - A record of the S3 proxy has the store's own status, and the status the client was sent apart
   from it. A request the store carried out is on record, in the tallies and in the journal also
   when its client was cut off or left before the answer. The catalog's record has both as well.
+- A request whose client left before its end does not reach the store: the end of a connection
+  ends no request head and no chunked body.
 - A step is read when the requests under way at that moment are on record. A store that does not
   answer them within 30 s is an environment problem, and the cell is `not_run`.
 - Request tallies, deletes and commit faults go by the listener. A fault is aimed at the

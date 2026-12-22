@@ -29,6 +29,11 @@ three faults, armed per client and optionally per table, for a number of commits
 - `definite-conflict`: the commit is not forwarded, the client receives a 409 in the
   catalog's error format.
 
+A fault has fired only when that happened: for an ambiguous one the catalog answered the commit
+with a 2xx status, for a conflict the client was sent the 409. A commit that did not arrive whole
+or that the catalog refused leaves the fault armed for the next commit, and the client gets the
+catalog's own answer.
+
 A multi-table `transactions/commit` matches only a fault armed without a table, because
 its body is not parsed. Faults aimed at a DuckDB client are therefore armed per client.
 

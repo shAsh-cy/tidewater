@@ -112,8 +112,9 @@ uv run tidewater apply --help     # deletes nothing without --allow-delete
   marker that PyIceberg draws at random (ADR 0090). The engine tier runs on the real clock
   and on real services, and is not deterministic. Its results are repeated three times
   before a violation is called a finding.
-- In the engine tier, two overlapping maintainers are held apart by timing on one shared
-  proxy listener (ADR 0098). A run in which that fails is reported as not run.
+- In the engine tier, a run is parked by leaving one of its requests unanswered. An engine
+  whose client gives such a request up ends before its release when the machine is slow.
+  The run is then reported as not run (ADR 0129).
 - The harness's world is one large class (ADR 0095), and concurrent object-store requests
   were left out to keep the model tier's request order fixed (ADR 0104).
 - The CI workflows under `.github/workflows/` and the deployment steps in

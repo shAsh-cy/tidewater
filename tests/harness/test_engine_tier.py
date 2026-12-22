@@ -221,6 +221,7 @@ def test_three_maintainers_are_held_apart_and_worlds_in_a_row_do_not_pile_up(liv
         nothing_is_left(live, tmp_path)
         del world, result
         gc.collect()
+        live.stack.s3_proxy.hang_up("catalog")  # the catalog server opens as many connections as it likes
         used.append((threading.active_count(), len(list(Path("/proc/self/fd").iterdir()))))
     assert used[2] <= used[0], used
 

@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import contextlib
 import http.client
 import json
 from collections.abc import Iterator
 
 import pytest
 
-from tests.stack.fake_upstream import Upstream, call, fake_upstream
+from tests.stack.fake_upstream import Sending, Upstream, call, fake_upstream
 from tidewater.core.errors import UsageError
 from tidewater.stack.catalog_proxy import CatalogProxy, FaultKind, commit_target
 from tidewater.stack.forward import parse_request
@@ -117,6 +118,41 @@ def test_transaction_commit_is_hit_by_an_untargeted_fault(proxy: CatalogProxy) -
 def test_a_cancelled_fault_is_disarmed(proxy: CatalogProxy) -> None:
     fault = proxy.arm("engine", FaultKind.DEFINITE_CONFLICT)
     fault.cancel()
+    assert call(proxy.ports["engine"], "POST", COMMIT, b"{}").status == 200
+    assert fault.fired == 0
+
+
+@pytest.mark.parametrize("kind", [FaultKind.AMBIGUOUS_STATUS, FaultKind.AMBIGUOUS_DROP])
+@pytest.mark.parametrize("refusal", [409, 500])
+def test_a_commit_the_catalog_refused_leaves_the_fault_armed(
+    proxy: CatalogProxy, upstream: Upstream, kind: FaultKind, refusal: int
+) -> None:
+    """The client gets the catalog's own answer, and the next commit that is applied meets the fault."""
+    fault = proxy.arm("engine", kind, status=504)
+    refused = f"/status/v1/wh/namespaces/ns/tables/{refusal}"
+    assert call(proxy.ports["engine"], "POST", refused, b"{}").status == refusal
+    assert proxy.settle()
+    assert fault.fired == 0
+    with contextlib.suppress(http.client.HTTPException, ConnectionError):
+        assert call(proxy.ports["engine"], "POST", COMMIT, b"{}").status == 504
+    assert fault.wait_fired(5)
+    assert call(proxy.ports["engine"], "POST", COMMIT, b"{}").status == 200
+    assert proxy.settle()
+    assert [(record.upstream_status, record.fault) for record in proxy.records()] == [
+        (refusal, None),
+        (200, kind),
+        (200, None),
+    ]
+
+
+def test_a_fault_cancelled_while_its_commit_is_refused_stays_cancelled(proxy: CatalogProxy, upstream: Upstream) -> None:
+    upstream.may_answer.clear()
+    fault = proxy.arm("engine", FaultKind.AMBIGUOUS_STATUS)
+    refused = Sending(proxy.ports["engine"], "POST", "/status/v1/wh/namespaces/ns/tables/409")
+    assert upstream.arrived.acquire(timeout=10)
+    fault.cancel()
+    upstream.may_answer.set()
+    assert refused.status() == 409
     assert call(proxy.ports["engine"], "POST", COMMIT, b"{}").status == 200
     assert fault.fired == 0
 

@@ -264,31 +264,28 @@ class Clients:
     def metered(self, label: str, call: Callable[[], Outcome]) -> Metered:
         """Run ``call`` with the engine listener labelled; return its time, outcome and requests."""
         proxy = self.stack.s3_proxy
-        proxy.settle()
+        seen = len(proxy.settled_records(client="engine"))
         mark = self.meter.mark()
-        seen = len(proxy.records(client="engine"))
         proxy.set_operation("engine", label)
         try:
             seconds, outcome = timed(call)
         finally:
-            proxy.settle()
             proxy.set_operation("engine", None)
+        records = proxy.settled_records(client="engine")[seen:]
         events = [event for event in self.meter.events_since(mark) if event.operation == f"engine:{label}"]
         requests = requests_from_events(events, default_price_tables()[0])
-        return Metered(seconds, outcome, requests, proxy.records(client="engine")[seen:])
+        return Metered(seconds, outcome, requests, records)
 
     def reads_per_file(self, table: str) -> float:
         """Reader requests on data and delete files during one full scan, per live file."""
         proxy = self.stack.s3_proxy
         counts = self.counts(table)
-        proxy.settle()
-        seen = len(proxy.records(client="reader"))
+        seen = len(proxy.settled_records(client="reader"))
         with closing(open_session(self.configs["reader"], attach=True)) as session:
             session.execute(queries(table, self.workload)["full_scan"]).fetchall()
-        proxy.settle()
         reads = [
             record
-            for record in proxy.records(client="reader")[seen:]
+            for record in proxy.settled_records(client="reader")[seen:]
             if record.op in (StoreOp.GET, StoreOp.HEAD) and DATA_KEY_PART in record.key
         ]
         return len(reads) / max(1, counts.data_files + counts.delete_files)

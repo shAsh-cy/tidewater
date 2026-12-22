@@ -34,6 +34,7 @@ from tidewater.harness.engine_world import (
     EngineWorld,
     run_engine_script,
 )
+from tidewater.harness.invariants import Violation
 from tidewater.harness.run import RunResult, Script
 from tidewater.harness.scenarios import (
     COMMIT_FAULTS,
@@ -132,13 +133,11 @@ class FaultRuns:
         }
 
     def line(self) -> str:
-        if not self.fired:
-            return f"{self.fault.name}: the fault did not fire"
-        if self.violated == 0:
-            return f"{self.fault.name}: no violation"
+        told = [] if self.fired else ["the fault did not fire"]
         violation = self.judgement.shown.violation
-        invariant = violation.invariant if violation is not None else "?"
-        return f"{self.fault.name}: {invariant} in {self.violated} of {self.runs} run(s)"
+        if violation is not None:
+            told.insert(0, f"{violation.invariant} in {self.violated} of {self.runs} run(s)")
+        return f"{self.fault.name}: {', '.join(told) or 'no violation'}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -352,7 +351,7 @@ def judge_fault(runs: FaultRuns) -> tuple[documents.CellStatus, str]:
     unknown. After an answer the client may read as a failure it is an observation.
     """
     status = runs.judgement.status
-    if not runs.fired and status in (documents.CellStatus.PASS, documents.CellStatus.NOT_EXERCISED):
+    if not runs.fired and runs.violated == 0:
         return documents.CellStatus.NOT_EXERCISED, runs.line()
     if status == documents.CellStatus.FINDING and runs.fault.meaning != MEANING_UNKNOWN:
         return (
@@ -383,42 +382,82 @@ class _Matrix:
         world = EngineWorld(self._stack, name, [engine, engine], config, sandbox=self._work_dir / name)
         return run_engine_script(world, script)
 
-    def _series(self, engine: str, script: Script) -> list[RunResult]:
-        """One run, and as many more as it takes to see whether a violation repeats."""
-        results = [self._once(engine, script)]
-        violation = results[0].violation
-        while violation is not None and len(results) < self._options.reproductions:
+    def _series(self, engine: str, script: Script, ran: list[RunResult]) -> list[RunResult]:
+        """One run, and as many more as it takes to see whether a violation repeats.
+
+        Each is added to ``ran`` when it has ended, so a later run that cannot be judged hides none.
+        """
+        results: list[RunResult] = []
+        while len(results) < self._options.reproductions:
             results.append(self._once(engine, script))
-            if results[-1].violation is None or results[-1].violation.invariant != violation.invariant:
+            ran.append(results[-1])
+            first, last = results[0].violation, results[-1].violation
+            if first is None or last is None or last.invariant != first.invariant:
                 break
         return results
 
-    def _fault(self, engine: str, fault: CommitFault) -> FaultRuns:
+    def _fault(self, engine: str, fault: CommitFault, ran: list[RunResult]) -> FaultRuns:
         results = self._series(
-            engine, guarded(partial(_fault_body, fault, self._options.sizing.scale), self._options.sizing)
+            engine, guarded(partial(_fault_body, fault, self._options.sizing.scale), self._options.sizing), ran
         )
         judgement = judge(results, (), self._options.reproductions)
         fired = any(result.facts.get(fault.fact, 0) > 0 for result in results)
-        violated = sum(1 for result in results if result.violation is not None)
-        return FaultRuns(fault, fired, len(results), violated, judgement)
+        return FaultRuns(fault, fired, len(results), len(_violating(results)), judgement)
 
     def cell(self, engine: str, scenario: Scenario) -> EngineCell:
         started = time.perf_counter_ns()
-        try:
-            results = self._series(engine, scenario.script(self._options.sizing))
-        except EnvironmentProblemError as err:
-            return EngineCell(engine, scenario, documents.CellStatus.NOT_RUN, f"the engine could not be run: {err}")
-        judgement = judge(results, supported_needs(scenario, results[0]), self._options.reproductions)
+        ran: list[RunResult] = []
         faults: tuple[FaultRuns, ...] = ()
-        if scenario.name == FAULTS_SEPARATELY and judgement.status != documents.CellStatus.UNSUPPORTED:
-            faults = tuple(self._fault(engine, fault) for fault in COMMIT_FAULTS)
+        try:
+            results = self._series(engine, scenario.script(self._options.sizing), ran)
+            judgement = judge(results, supported_needs(scenario, results[0]), self._options.reproductions)
+            if scenario.name == FAULTS_SEPARATELY and judgement.status != documents.CellStatus.UNSUPPORTED:
+                faults = tuple(self._fault(engine, fault, ran) for fault in COMMIT_FAULTS)
+        except EnvironmentProblemError as err:
+            return _not_judged(engine, scenario, ran, err)
         status, reason, shown, invariant = _combined(judgement, faults)
         seconds = round((time.perf_counter_ns() - started) / 1e9, 1)
-        every = [*results, *(None for runs in faults for _ in range(runs.runs))]
-        violated = sum(1 for result in results if result.violation is not None) + sum(f.violated for f in faults)
         return EngineCell(
-            engine, scenario, status, reason, shown, len(every), violated, seconds, invariant, judgement.missing, faults
+            engine,
+            scenario,
+            status,
+            reason,
+            shown,
+            len(ran),
+            len(_violating(ran)),
+            seconds,
+            invariant,
+            judgement.missing,
+            faults,
         )
+
+
+def _violating(ran: Sequence[RunResult]) -> list[Violation]:
+    return [result.violation for result in ran if result.violation is not None]
+
+
+def _not_judged(
+    engine: str, scenario: Scenario, ran: Sequence[RunResult], problem: EnvironmentProblemError
+) -> EngineCell:
+    """The cell when one of its runs could not be judged. A violation seen before that is told, and
+    the cell carries its invariant: that is what the writer withholds it by (docs/adr/0125)."""
+    reason = f"the engine could not be run: {problem}"
+    seen = _violating(ran)
+    if seen:
+        reason += (
+            f"; before that {seen[0].invariant} was violated, and {len(seen)} of {len(ran)} judged run(s) "
+            f"had a violation: {seen[0].summary}"
+        )
+    invariant = seen[0].invariant if seen else None
+    return EngineCell(
+        engine,
+        scenario,
+        documents.CellStatus.NOT_RUN,
+        reason,
+        runs=len(ran),
+        violated=len(seen),
+        invariant=invariant,
+    )
 
 
 def _combined(
@@ -474,5 +513,5 @@ def _fill(result: EngineCheckResult, matrix: _Matrix, scenarios: Sequence[Scenar
             result.cells.append(cell)
             if cell.result is not None:
                 result.versions[engine] = cell.result.engine_version
-            elif engine not in result.versions:
+            elif engine not in result.versions and cell.invariant is None:
                 result.notes[engine] = cell.reason

@@ -30,11 +30,12 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from tidewater.core.errors import UsageError
-from tidewater.core.protocols import Meter, Stage, StoreOp
+from tidewater.core.errors import EnvironmentProblemError, UsageError
+from tidewater.core.protocols import Clock, Meter, Stage, StoreOp
 from tidewater.core.units import MIB
 from tidewater.meter.meter import RequestMeter
 from tidewater.stack.forward import FORWARD, Action, Decision, Exchange, ForwardingServer, ProxiedRequest
+from tidewater.store.clock import SystemClock
 
 Query = Mapping[str, tuple[str, ...]]
 Classified = tuple[StoreOp, str]
@@ -70,6 +71,8 @@ _STAGES: Mapping[StoreOp, Stage] = {
     StoreOp.LIST: Stage.LIST,
     StoreOp.DELETE: Stage.DELETE,
 }
+SETTLE_LIMIT_S = 30.0
+"""How long the store may take to answer the requests under way when they are to be counted."""
 REPEAT_WAIT_S = 5.0
 """How long a client that closed its parked request may take to send it again."""
 _WRITE_OPS: frozenset[StoreOp] = frozenset({StoreOp.PUT, StoreOp.COPY, StoreOp.MULTIPART})
@@ -213,13 +216,18 @@ class Hold:
     the hold ends as abandoned.
 
     ``release`` forwards what is parked, ``discard`` drops it unforwarded. The first end
-    counts, and after it the hold parks nothing.
+    counts, and after it the hold parks nothing. ``timeout_s`` runs once, from the first
+    request: a repeat does not start it again.
     """
 
-    def __init__(self, client: str, predicate: Callable[[ProxiedRequest], bool], timeout_s: float) -> None:
+    def __init__(
+        self, client: str, predicate: Callable[[ProxiedRequest], bool], timeout_s: float, clock: Clock
+    ) -> None:
         self.client = client
-        self.timeout_s = timeout_s
+        self._timeout_s = timeout_s
         self._predicate = predicate
+        self._clock = clock
+        self._ends_at_ms = 0
         self._changed = threading.Condition()
         self._request: ProxiedRequest | None = None
         self._parked: dict[int, ProxiedRequest] = {}
@@ -234,6 +242,7 @@ class Hold:
                 return False
             if self._request is None and self._predicate(request):
                 self._request = request
+                self._ends_at_ms = self._clock.now_ms() + round(self._timeout_s * 1000)
             first = self._request
             if first is None or (request.method, request.target) != (first.method, first.target):
                 return False
@@ -250,7 +259,8 @@ class Hold:
                 self._bells.add(bell)
                 if self._ended is not None:
                     os.eventfd_write(bell, 1)
-            events = _events(request.connection, self.timeout_s, bell)
+            left_ms = max(0, self._ends_at_ms - self._clock.now_ms())
+            events = _events(request.connection, left_ms, bell)
         finally:
             with self._changed:
                 self._bells.discard(bell)
@@ -320,7 +330,7 @@ class Hold:
         return self._ended is HoldEnd.EXPIRED
 
 
-def _events(connection: socket.socket | None, timeout_s: float, bell: int | None = None) -> frozenset[int]:
+def _events(connection: socket.socket | None, timeout_ms: int, bell: int | None = None) -> frozenset[int]:
     """The descriptors on which something happened: ``bell`` was rung, or the client closed
     ``connection``. A request body that waits to be read there is not an event."""
     poller = select.poll()
@@ -328,14 +338,22 @@ def _events(connection: socket.socket | None, timeout_s: float, bell: int | None
         poller.register(bell, select.POLLIN)
     if connection is not None:
         poller.register(connection, select.POLLRDHUP)
-    return frozenset(descriptor for descriptor, _event in poller.poll(timeout_s * 1000))
+    return frozenset(descriptor for descriptor, _event in poller.poll(timeout_ms))
 
 
 class S3Proxy:
     """Counting S3 proxy: classification, metering, per-client records and the hold gate."""
 
-    def __init__(self, upstream: tuple[str, int], meter: Meter, *, upstream_timeout_s: float = 120.0) -> None:
+    def __init__(
+        self,
+        upstream: tuple[str, int],
+        meter: Meter,
+        *,
+        clock: Clock | None = None,
+        upstream_timeout_s: float = 120.0,
+    ) -> None:
         self._meter = meter
+        self._clock = clock or SystemClock()
         self._server = ForwardingServer(upstream, self, upstream_timeout_s=upstream_timeout_s)
         self._lock = threading.Lock()
         self._records: list[S3Record] = []
@@ -400,7 +418,7 @@ class S3Proxy:
             raise UsageError("hold timeout must be positive")
         if client not in self.ports:
             raise UsageError(f"cannot hold requests of {client!r}: it has no listener")
-        hold = Hold(client, predicate, timeout_s)
+        hold = Hold(client, predicate, timeout_s, self._clock)
         with self._lock:
             self._holds = [standing for standing in self._holds if standing.ended is None]
             self._holds.append(hold)
@@ -454,6 +472,14 @@ class S3Proxy:
         with self._lock:
             snapshot = tuple(self._records)
         return snapshot if client is None else tuple(r for r in snapshot if r.client == client)
+
+    def settled_records(self, *, client: str | None = None) -> tuple[S3Record, ...]:
+        """``records`` once every request under way now is on record, for whoever judges or counts by them."""
+        if not self.settle(SETTLE_LIMIT_S):
+            raise EnvironmentProblemError(
+                f"the object store left a request unanswered for {SETTLE_LIMIT_S:g} s, so what was done is not known"
+            )
+        return self.records(client=client)
 
     def clear_records(self) -> None:
         with self._lock:

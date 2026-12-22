@@ -27,6 +27,7 @@ from tidewater.core.protocols import DeleteMode, TableState, WriteResult
 from tidewater.meter.meter import RequestMeter
 from tidewater.meter.prices import load_price_table
 from tidewater.stack.catalog_proxy import FaultKind
+from tidewater.stack.forward import succeeded
 from tidewater.stack.proxy import under
 from tidewater.stack.stack import Stack, Warehouse
 
@@ -129,7 +130,7 @@ def check_counts_match_disk(stack: Stack, warehouse: Warehouse) -> dict[str, int
     expected: dict[str, int] = {}
     parts: dict[str, int] = {}
     for record in stack.s3_proxy.records():
-        if record.bucket != warehouse.bucket or not 200 <= record.status < 300 or record.key.endswith("/"):
+        if record.bucket != warehouse.bucket or not succeeded(record.status) or record.key.endswith("/"):
             continue
         if record.api == "UploadPart":
             parts[record.upload_id] = parts.get(record.upload_id, 0) + record.payload_bytes

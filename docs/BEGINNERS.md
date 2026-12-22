@@ -906,10 +906,10 @@ Then put broom on the list of engines, in `src/tidewater/harness/engine_world.py
 diff --git a/src/tidewater/harness/engine_world.py b/src/tidewater/harness/engine_world.py
 --- a/src/tidewater/harness/engine_world.py
 +++ b/src/tidewater/harness/engine_world.py
-@@ -36,1 +36,2 @@
+@@ -38,1 +38,2 @@
 +from tidewater.adapters.broom import BroomEngine
  from tidewater.adapters.iceberg_go import IcebergGoEngine
-@@ -163,2 +164,3 @@
+@@ -164,2 +165,3 @@
      "iceberg-go": lambda setup: IcebergGoEngine.discover(setup.config, setup.sandbox, setup.clock),
 +    "broom": lambda setup: BroomEngine.discover(setup.config, setup.sandbox, setup.clock),
  }

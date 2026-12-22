@@ -88,7 +88,7 @@ from tidewater.iceberg.catalog import PyIcebergCatalog
 from tidewater.meter.null import NullMeter
 from tidewater.stack.catalog_proxy import Fault
 from tidewater.stack.catalog_proxy import FaultKind as ProxyFault
-from tidewater.stack.forward import ProxiedRequest
+from tidewater.stack.forward import ProxiedRequest, succeeded
 from tidewater.stack.proxy import Hold, HoldEnd, split_path
 from tidewater.stack.stack import Endpoints, Stack, Warehouse
 from tidewater.store.clock import SystemClock
@@ -106,13 +106,10 @@ PARK_WAIT_S = 300.0
 RUN_TIMEOUT_S = 900.0
 REFUSE_EVERY_COMMIT = 1000
 READ_ATTEMPTS = 2
-SETTLE_LIMIT_S = 30.0
-"""How long the store may take to answer the requests that are under way when a step is read."""
 LAST_STEPS = 3
-"""How many steps a run that could not be judged is reported with."""
-STEP_REASON_CHARS = 160
-LAST_WORDS_CHARS = 300
-"""How much of the end of an engine's outcome is told: an error stands at the end of its output."""
+"""How many steps a run that could not be judged is reported with. Neither they nor its end quote what an
+engine printed: the reason of such a run is published, and the text may tell of a finding whose report is
+pending (docs/adr/0125)."""
 _LEFT_BECAUSE: Mapping[HoldEnd, str] = {
     HoldEnd.DISCARDED: "its process ended",
     HoldEnd.ABANDONED: "its client gave the parked request up and did not send it again",
@@ -261,9 +258,9 @@ class GatedRun:
             return
         ended = "it still ran"
         if self._error is not None:
-            ended = f"it ended with {type(self._error).__name__}: {str(self._error)[-LAST_WORDS_CHARS:]}"
+            ended = f"it ended with {type(self._error).__name__}"
         elif self._outcome is not None:
-            ended = f"it ended as {self._outcome.kind.value}: {self._outcome.reason[-LAST_WORDS_CHARS:]}"
+            ended = f"it ended as {self._outcome.kind.value}"
         raise EnvironmentProblemError(
             f"{self._hold.client} did not stay parked until its release: {_LEFT_BECAUSE[self._hold.ended]}; {ended}. "
             "The runs were not held apart, so nothing is concluded from this run"
@@ -513,13 +510,8 @@ class EngineWorld(World):
     def _sync(self) -> None:
         """Bring the journal and the request tallies up to date with the S3 proxy's records."""
         links = self._links
-        proxy = links.stack.s3_proxy
-        if not proxy.settle(SETTLE_LIMIT_S):
-            raise EnvironmentProblemError(
-                f"the object store left a request unanswered for {SETTLE_LIMIT_S:g} s, so the step cannot be judged"
-            )
+        records = links.stack.s3_proxy.settled_records()
         self._tick()
-        records = proxy.records()
         bucket = links.warehouse.bucket
         maintainers = {maintainer.label: maintainer for maintainer in self._maintainers}
         for record in records[links.records_seen :]:
@@ -528,7 +520,7 @@ class EngineWorld(World):
             maintainer = maintainers.get(record.client)
             if maintainer is not None:
                 maintainer.tally.record(record.op, record.key, record.payload_bytes or record.bytes_out, 0)
-            if not 200 <= record.status < 300:
+            if not succeeded(record.status):
                 continue
             keys = (record.key,) if record.api == "DeleteObject" else record.deleted_keys
             for key in keys:
@@ -715,7 +707,7 @@ class EngineWorld(World):
 def _last_steps(world: World) -> str:
     """The maintainers' last steps on record, for a run that has no playback."""
     steps = [step for step in world.steps if step["lane"] == Lane.MAINTAINER]
-    told = [f"{step['op']} {step['outcome']} ({step['reason'][:STEP_REASON_CHARS]})" for step in steps[-LAST_STEPS:]]
+    told = [f"{step['op']} {step['outcome']}" for step in steps[-LAST_STEPS:]]
     return "; ".join(told) or "none"
 
 

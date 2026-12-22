@@ -13,6 +13,8 @@ import pytest
 
 from tests.stack.fake_upstream import Sending, Upstream, call, fake_upstream
 from tests.stack.test_own_listeners import DATA_PUT, store_proxy
+from tidewater.core.deterministic import ManualClock
+from tidewater.meter.null import NullMeter
 from tidewater.stack import proxy
 from tidewater.stack.proxy import Hold, HoldEnd, S3Proxy
 
@@ -161,6 +163,21 @@ def test_a_hold_stands_while_one_of_several_repeats_is_still_waiting(s3: S3Proxy
     hold.release()
     assert waiting.status() == 200
     assert stored_as_recorded(s3, upstream) == {f"PUT {TARGET}": 1}
+
+
+def test_a_repeat_does_not_start_the_time_of_its_hold_again(upstream: Upstream) -> None:
+    """The repeat comes when the time is up, so it goes on at once. With a limit of its own it would wait."""
+    clock = ManualClock()
+    s3 = S3Proxy(("127.0.0.1", upstream.port), NullMeter(), clock=clock)
+    s3.add_listener("engine0")
+    try:
+        hold = s3.hold("engine0", DATA_PUT, timeout_s=60)
+        with parked(s3, "engine0", hold):
+            clock.advance(60_000)
+        assert call(s3.ports["engine0"], "PUT", TARGET, b"rows").status == 200
+        assert hold.ended is HoldEnd.EXPIRED
+    finally:
+        s3.stop()
 
 
 def test_a_client_that_gives_up_does_not_end_the_hold_of_the_other_maintainer(

@@ -219,7 +219,7 @@ class Stack:
                 raise EnvironmentProblemError(f"lakekeeper bootstrap failed with status {status}: {body}")
 
     def _start_proxies(self, ports: StackPorts) -> None:
-        self._s3_proxy = S3Proxy((LOCALHOST, ports.s3), self._meter)
+        self._s3_proxy = S3Proxy((LOCALHOST, ports.s3), self._meter, clock=self._clock)
         self._catalog_proxy = CatalogProxy((LOCALHOST, ports.lakekeeper))
         self._s3_proxy.add_listener(_CATALOG, ports.s3_proxy[_CATALOG])
         for client in CATALOG_CLIENTS:

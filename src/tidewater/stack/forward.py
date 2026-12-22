@@ -69,8 +69,9 @@ class Decision:
     ``RESPOND`` answers with ``status`` and ``body`` without contacting the upstream.
     ``FORWARD_THEN_RESPOND`` lets the upstream handle the request, discards its answer and
     sends ``status`` and ``body`` instead. ``FORWARD_THEN_DROP`` lets the upstream handle
-    the request and then closes the client connection without any answer. ``DROP`` closes the
-    client connection without contacting the upstream.
+    the request and then closes the client connection without any answer. Both withhold only
+    the answer to a request that was carried out: a refusal is passed on as it is. ``DROP``
+    closes the client connection without contacting the upstream.
     ``capture_request_bytes`` asks for a copy of the first bytes of the request body in the
     ``Exchange`` (the body is still streamed; only this prefix is kept).
     ``rewrite_response`` (with ``FORWARD``) reads the whole upstream response body, passes it
@@ -86,6 +87,11 @@ class Decision:
 
 
 FORWARD = Decision()
+
+
+def succeeded(status: int) -> bool:
+    """Whether the upstream answered that it carried the request out."""
+    return 200 <= status < 300
 
 
 @dataclass(frozen=True, slots=True)
@@ -241,13 +247,23 @@ def parse_request(
     )
 
 
+class _RequestStream(io.BufferedReader):
+    """What a client sends. A line that the end of the connection cut short is not a line: the
+    head of a request and a chunked body end with an empty one, never with the connection."""
+
+    def readline(self, size: int | None = -1, /) -> bytes:
+        line = super().readline(size)
+        if not line.endswith(b"\n") and len(line) != size:
+            raise ConnectionError("client closed the connection inside a line")
+        return line
+
+
 def _read_chunked(stream: io.BufferedIOBase) -> Iterator[bytes]:
     """Yield the data of a chunked request body, consuming trailers."""
     while True:
-        size_line = stream.readline(65537)
-        size = int(size_line.split(b";", 1)[0].strip() or b"0", 16)
+        size = int(stream.readline(65537).split(b";", 1)[0], 16)
         if size == 0:
-            while stream.readline(65537) not in (b"\r\n", b"\n", b""):
+            while stream.readline(65537) not in (b"\r\n", b"\n"):
                 pass
             return
         remaining = size
@@ -281,6 +297,7 @@ class _Handler(BaseHTTPRequestHandler):
     def setup(self) -> None:
         super().setup()
         self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.rfile = _RequestStream(self.rfile.detach())
 
     def finish(self) -> None:
         self._drop_upstream()
@@ -432,10 +449,11 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _answer_after_forward(self, decision: Decision, response: http.client.HTTPResponse, body: bytes) -> None:
         """Answer a request whose upstream response was read whole."""
-        if decision.action is Action.FORWARD_THEN_RESPOND:
+        carried_out = succeeded(response.status)
+        if carried_out and decision.action is Action.FORWARD_THEN_RESPOND:
             self._send_local(decision)
             return
-        if decision.action is Action.FORWARD_THEN_DROP:
+        if carried_out and decision.action is Action.FORWARD_THEN_DROP:
             self._hang_up()
             return
         if decision.rewrite_response is not None:

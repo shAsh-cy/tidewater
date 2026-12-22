@@ -273,6 +273,19 @@ class TestFaultsAlone:
             "invariant": None,
         }
 
+    def test_a_fault_that_never_fired_never_makes_a_pass(self) -> None:
+        """Also when the engine offers nothing the fault could have met."""
+        idle = result_with([step("maintainer", "compact", "unsupported")])
+        fault = fault_runs("applied-500", [idle], fired=False)
+        assert judge_fault(fault)[0] == documents.CellStatus.NOT_EXERCISED
+        whole = judge([result_with(COMMITTED)], (), 3)
+        assert engine_check._combined(whole, [fault])[0] == documents.CellStatus.NOT_EXERCISED
+
+    def test_a_violation_without_the_fault_is_told(self) -> None:
+        bad = result_with(COMMITTED, BROKEN)
+        line = judge_fault(fault_runs("applied-500", [bad, bad, bad], fired=False))[1]
+        assert line == "applied-500: I1 in 3 of 3 run(s), the fault did not fire"
+
     def test_the_cell_takes_the_most_serious_status_and_shows_that_run(self) -> None:
         clean = result_with(COMMITTED, facts={"compact:committed": 1})
         bad = result_with(COMMITTED, BROKEN)

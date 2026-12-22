@@ -22,6 +22,7 @@ from tidewater.harness import engine_check, engine_world
 from tidewater.harness.engine_world import HELD_STEPS, GatedRun, first_write
 from tidewater.meter.null import NullMeter
 from tidewater.stack import catalog_proxy, forward, proxy, stack
+from tidewater.stack.forward import ProxiedRequest
 from tidewater.stack.proxy import Hold, HoldEnd, S3Proxy
 
 DONE = Outcome(op=OpKind.COMPACT, kind=OutcomeKind.COMMITTED, reason="done")
@@ -215,20 +216,30 @@ def test_a_run_that_gave_up_its_parked_request_and_went_on_was_not_held(s3: S3Pr
     assert upstream.targets() == ["PUT /bucket/wh/t/data/other.parquet"]
 
 
-def test_a_run_whose_client_repeats_its_parked_request_stays_held(s3: S3Proxy, upstream: Upstream) -> None:
+def test_a_run_whose_client_repeats_its_parked_request_stays_held(
+    s3: S3Proxy, upstream: Upstream, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """What a client does that hears nothing. Only the last try is still waiting: it alone is forwarded."""
 
     def execute() -> Outcome:
         for _ in range(3):
             with socket.create_connection(("127.0.0.1", s3.ports["engine0"]), timeout=10) as given_up:
                 given_up.sendall(f"PUT {UPLOAD} HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n".encode())
-                assert run_hold.wait_reached(10)
+                # One that comes after the release would be a request like any other.
+                assert parked.acquire(timeout=10)
         tried.set()
         call(s3.ports["engine0"], "PUT", UPLOAD, b"rows")
         return DONE
 
-    tried = threading.Event()
+    def takes(request: ProxiedRequest) -> bool:
+        taken = hold_takes(request)
+        parked.release()
+        return taken
+
+    tried, parked = threading.Event(), threading.Semaphore(0)
     run_hold = held(s3, "engine0")
+    hold_takes = run_hold.takes
+    monkeypatch.setattr(run_hold, "takes", takes)
     run = launch(execute, run_hold)
     assert tried.wait(10)
     step_to_the_end(run)
@@ -247,9 +258,10 @@ def test_a_run_that_ended_while_parked_is_reported_with_its_outcome(s3: S3Proxy)
     run = launch(execute, hold)
     assert run.join(10)
     with pytest.raises(
-        EnvironmentProblemError, match=r"engine1 did not .* its process ended; it ended as committed: done"
-    ):
+        EnvironmentProblemError, match=r"engine1 did not .* its process ended; it ended as committed\. "
+    ) as told:
         run.step()
+    assert DONE.reason not in str(told.value), "what an engine printed may tell of a pending finding"
 
 
 def test_a_proxy_that_dies_ends_the_held_run_without_forwarding(s3: S3Proxy, upstream: Upstream) -> None:
@@ -308,7 +320,6 @@ WAITS = {
         "self._thread.join(limit_s)": "the engine returns",
         "run.join(RUN_TIMEOUT_S)": "the engine returns",
         "gated.wait_parked()": "the run parks or ends",
-        "proxy.settle(SETTLE_LIMIT_S)": "the requests in flight are on record",
     },
     engine_check: {},
     stack: {
@@ -325,8 +336,9 @@ WAITS = {
             "the client that left repeats its request"
         ),
         "self._changed.wait_for(self._decided)": "the client that left repeats its request or the hold ends",
-        "poller.poll(timeout_s * 1000)": "the hold ends or the client leaves",
+        "poller.poll(timeout_ms)": "the hold ends or the client leaves",
         "self._server.settle(timeout)": "the answered requests are on record",
+        "self.settle(SETTLE_LIMIT_S)": "the requests in flight are on record",
         "stop.wait()": "the command is stopped",
     },
     catalog_proxy: {
