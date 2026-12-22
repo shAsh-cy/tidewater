@@ -10,6 +10,7 @@ disclosure of its own document does not count.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from functools import cache
@@ -31,6 +32,8 @@ Finding = tuple[str, str, str]
 _VIOLATED = ("finding", "observed")
 """Cell statuses that rest on a violation. The same defect can be either from run to run."""
 _KEPT = ("engine", "scenario", "tier", "status")
+_RUN_NAME = re.compile(r"(?<![a-z])cell\d{4,}")
+"""The warehouse of one run of the engine matrix. Its number counts the runs of every cell before it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,14 +69,16 @@ def withhold(
     document: Mapping[str, Any], public: Collection[Finding]
 ) -> tuple[dict[str, Any] | None, tuple[Withheld, ...]]:
     """``document`` as it may be published, or None, and the full records of what was left out."""
-    kind = document["kind"]
-    if kind == "matrix":
-        return _matrix(document, public)
-    if kind == "bundle":
-        return _bundle(document, public)
-    if kind in ("playback", "scenario"):
-        return _run(document, public)
-    return dict(document), ()
+    rule = {"matrix": _matrix, "bundle": _bundle, "playback": _run, "scenario": _run}.get(document["kind"])
+    if rule is None:
+        return dict(document), ()
+    published, withheld = rule(document, public)
+    return (None if published is None else _without_run_numbers(published)), withheld
+
+
+def _without_run_numbers(document: Mapping[str, Any]) -> dict[str, Any]:
+    neutral: dict[str, Any] = json.loads(_RUN_NAME.sub("cell", json.dumps(document)))
+    return neutral
 
 
 def _matrix(matrix: Mapping[str, Any], public: Collection[Finding]) -> tuple[dict[str, Any], tuple[Withheld, ...]]:
@@ -106,13 +111,22 @@ def _violates(run: Mapping[str, Any]) -> bool:
     return run.get("violation") is not None or any(step.get("violation") for step in steps)
 
 
+def _from_its_start(run: Mapping[str, Any]) -> dict[str, Any]:
+    """A playback with times counted from its first step. The gap to the next one tells of the runs between."""
+    if run["kind"] != "playback" or not run["steps"] or "sim_time_ms" not in run["steps"][0]:
+        return dict(run)
+    start = run["steps"][0]["sim_time_ms"]
+    steps = [{**step, "sim_time_ms": step["sim_time_ms"] - start} for step in run["steps"]]
+    return {**run, "steps": steps}
+
+
 def _run(run: Mapping[str, Any], public: Collection[Finding]) -> tuple[dict[str, Any] | None, tuple[Withheld, ...]]:
     if not _violates(run):
-        return dict(run), ()
+        return _from_its_start(run), ()
     scenario = run["scenario"] if run["kind"] == "playback" else run["name"]
     if disclosure((run["engine"], run.get("engine_version", ""), scenario), public) == PENDING:
         return None, (Withheld(run["engine"], scenario, run["kind"], run),)
-    return ({**run, "disclosure": PUBLIC} if run["kind"] == "playback" else dict(run)), ()
+    return _from_its_start({**run, "disclosure": PUBLIC} if run["kind"] == "playback" else run), ()
 
 
 def _bundle(bundle: Mapping[str, Any], public: Collection[Finding]) -> tuple[dict[str, Any], tuple[Withheld, ...]]:

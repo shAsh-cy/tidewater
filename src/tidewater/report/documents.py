@@ -84,7 +84,7 @@ def _read_publishable(path: Path, kind: str, disclosures: Path | None) -> Docume
     """
     document = read_document(path, kind)
     published, withheld = withhold(document, public_findings())
-    if withheld and disclosures is not None:
+    if disclosures is not None and (withheld or published != document):
         write_document(path, document, disclosures=disclosures)
     return published
 

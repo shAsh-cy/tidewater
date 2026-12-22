@@ -59,13 +59,13 @@ lint.run:
 	$(UV) run ruff check .
 	$(UV) run lint-imports
 	$(UV) run python tools/check_text.py
-	$(UV) run python tools/check_disclosure.py
 	$(UV) run python tools/check_private_imports.py
 	$(UV) run python tools/check_determinism.py
 	$(UV) run python tools/check_function_length.py
 	$(UV) run vulture src bench tools --min-confidence 80
 	$(UV) run python tools/gen_report_types.py --check
 	cd web && $(NPM) run gen && $(NPM) run lint
+	$(UV) run python tools/check_disclosure.py
 
 typecheck.run:
 	$(UV) run mypy

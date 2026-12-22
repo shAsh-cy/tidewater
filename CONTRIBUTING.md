@@ -10,6 +10,7 @@ make setup      # uv sync, npm ci, generated types, git hook
 make check-fast # lint, types, unit tests, coverage, duplication
 make check      # check-fast plus harness smoke, quick mutants, engine smoke, Playwright smoke
 make full       # everything, including benchmarks and the full mutant suite
+make status     # which gates ran on the current code, from their stamps
 ```
 
 ## Layout and dependency direction
@@ -87,7 +88,9 @@ report depends on core only
 ## Text
 
 README, docs, commit messages, code comments and UI copy are plain and factual. No em dashes,
-no emojis, no marketing words. `tools/check_text.py` checks tracked files as part of `make lint`.
+no emojis, no marketing words. `tools/check_text.py` checks tracked files as part of `make lint`,
+and rejects the path of a home directory. The details of a finding whose report is pending stay
+out of every tracked file; `tools/check_disclosure.py` searches for them in the same gate (ADR 0125).
 
 ## Git
 

@@ -8,6 +8,21 @@
 /** @type {readonly { hook: string, file: string, reason: string }[]} */
 export const HOOK_ALLOW_LIST = [
   {
+    hook: "useRenderer",
+    file: "*",
+    reason: "The shared renderer hook: connects an element to code that draws, outside React.",
+  },
+  {
+    hook: "useCallback",
+    file: "src/water/useRenderer.ts",
+    reason: "The body of useRenderer: keeps the ref callback, so that React attaches a renderer only once.",
+  },
+  {
+    hook: "useProgram",
+    file: "src/water/gpu.ts",
+    reason: "Not a hook: the WebGL call that selects a shader program, which the rule takes for one.",
+  },
+  {
     hook: "useController",
     file: "*",
     reason: "Reads the one controller from context. It holds no state and derives nothing.",
