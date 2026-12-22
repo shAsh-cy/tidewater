@@ -223,3 +223,57 @@ def test_no_timed_wait_in_the_code(module: ModuleType) -> None:
     assert not {name for name in called if "sleep" in name or "quiet" in name}
     if module in (engine_world, proxy, catalog_proxy):
         assert not hasattr(module, "time")
+
+
+WAITS = {
+    engine_world: {
+        "self._hold.wait_reached(PARK_WAIT_S)": "the run parks or ends",
+        "self._ended.wait(RUN_TIMEOUT_S)": "the engine returns",
+        "self._thread.join(limit_s)": "the engine returns",
+        "run.join(RUN_TIMEOUT_S)": "the engine returns",
+        "gated.wait_parked()": "the run parks or ends",
+        "proxy.settle()": "the answered requests are on record",
+    },
+    engine_check: {},
+    stack: {
+        "wait_until(self._clock, self.config.startup_timeout_s, lambda: healthy() or not service.running())": (
+            "a service answers"
+        )
+    },
+    proxy: {
+        "self._changed.wait_for(lambda: self._ended is not None, self.timeout_s)": "the hold ends",
+        "self._changed.wait_for(lambda: self._request is not None or self._ended is not None, timeout)": (
+            "the hold is reached or ends"
+        ),
+        "self._server.settle(timeout)": "the answered requests are on record",
+        "stop.wait()": "the command is stopped",
+    },
+    catalog_proxy: {
+        "self._changed.wait_for(lambda: self._fired >= times, timeout)": "the fault has fired",
+        "self._server.settle(timeout)": "the answered requests are on record",
+    },
+    forward: {
+        "self._changed.wait_for(lambda: self._count == 0, timeout)": "no request is in flight",
+        "self._in_flight.wait_idle(timeout)": "no request is in flight",
+        "self._thread.join()": "the listener has stopped",
+        "thread.join(max(0.0, deadline - time.monotonic()))": "a connection that was cut has ended",
+        "select.select([sock], [], [], 0)": "nothing: it asks once, with a limit of 0",
+    },
+}
+"""Every call that can wait in the modules of a held run, and the event that ends it."""
+
+
+@pytest.mark.parametrize("module", list(WAITS))
+def test_every_wait_in_the_code_is_for_a_known_event(module: ModuleType) -> None:
+    """A pause can be written without a sleep: a wait for an event nobody sets, a join of a
+    thread that goes on. A new wait has to say here what ends it."""
+    waiting = set()
+    for node in ast.walk(ast.parse(inspect.getsource(module))):
+        if not isinstance(node, ast.Call):
+            continue
+        name = ast.unparse(node.func)
+        last = name.rpartition(".")[2]
+        joins_text = isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Constant)
+        if (last in ("join", "settle", "select") and not joins_text) or last.startswith("wait") or "sleep" in last:
+            waiting.add(ast.unparse(node))
+    assert waiting == set(WAITS[module])

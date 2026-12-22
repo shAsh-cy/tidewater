@@ -56,10 +56,12 @@ The listener `engine` stays for the benchmarks and the smoke check, which drive 
   after 12 s and a parked upload after 30 to 38 s, PyIceberg 0.12.0 an upload after 29 s: their
   S3 client ends a request that moves no byte for 3 s and repeats it a few times. iceberg-go
   0.8.0 still waited after 240 s (one to three measurements each). On a slow machine the other
-  run can take longer than that to start, and the cell is then `not_run`. This happened in 1 of
-  20 runs of `two-maintainers` on Zamboni, at a load average of about 25 on 6 cores, and in 1
-  of 5 with the shared listener. A longer request timeout for the engine would avoid it and
-  would change what is tested, so it is left out here.
+  run can take longer than that to start, and the cell is then `not_run`. `two-maintainers` on
+  Zamboni ended so in 1 of 25 runs, and in 1 of 10 with the shared listener, at a load average
+  of 20 to 30. The runs do not show which request was given up, nor that the rate changed.
+- A request timeout of 600 s for Zamboni kept a parked delete waiting for the 120 s it was
+  watched, but a parked upload was still given up after 32 s (one measurement each). It is no
+  full remedy and changes the client under test, so it is left out.
 - The other uploads of a parked engine may arrive at any moment. They pass, and they are counted
   for the maintainer that sent them, also while the other one is driven.
 - Published documents keep their form: the journal always named `engine0` and `engine1`.

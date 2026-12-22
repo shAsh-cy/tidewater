@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import os
 import signal
 import threading
@@ -127,6 +128,35 @@ def test_an_interrupted_run_leaves_nothing_and_the_next_one_passes(live: Live, e
     (cell,) = two_maintainers(live, engine, tmp_path / "next").cells
     assert cell.status == VERDICT.get(engine, documents.CellStatus.PASS), cell.reason
     assert cell.violated == 0
+
+
+def test_three_maintainers_are_held_apart_and_worlds_in_a_row_do_not_pile_up(live: Live, tmp_path: Path) -> None:
+    """Every maintainer has listeners of its own, however many there are, and gives them back."""
+    order = [2, 0, 1]
+
+    def three(driver: Driver) -> None:
+        driver.append(24, days=[0, 1], files=10)
+        runs = [driver.start(OpKind.COMPACT, engine=index) for index in range(3)]
+        assert len({*live.stack.s3_proxy.ports} - {"engine", "writer", "reader", "catalog"}) == 3
+        for index in order:
+            driver.do(ops.finish(runs[index]))
+        driver.do(ops.read())
+
+    used = []
+    for turn in range(3):
+        engines = ["tidewater"] * 3
+        config = WorldConfig(seed=1, sample_every=1)
+        world = EngineWorld(live.stack, f"three-{turn}", engines, config, sandbox=tmp_path / str(turn))
+        result = run_engine_script(world, guarded(three))
+        assert result.violation is None
+        ended = [step["outcome"] for step in result.steps if step["op"] == "compact" and step["outcome"] != "ok"]
+        assert ended == ["committed", "validation", "validation"]
+        assert result.facts["maintainers:overlapped"] == 3
+        nothing_is_left(live, tmp_path)
+        del world, result
+        gc.collect()
+        used.append((threading.active_count(), len(list(Path("/proc/self/fd").iterdir()))))
+    assert used[2] <= used[0], used
 
 
 @pytest.mark.parametrize("engine", ["zamboni", "iceberg-go", "pyiceberg"])

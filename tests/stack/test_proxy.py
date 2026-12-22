@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import contextlib
 import gzip
-import http.client
 import json
 import threading
 from collections.abc import Iterator
@@ -12,7 +10,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from tests.stack.fake_upstream import Reply, Upstream, call, fake_upstream
+from tests.stack.fake_upstream import Reply, Sending, Upstream, call, fake_upstream
 from tidewater.core.errors import UsageError
 from tidewater.core.protocols import Stage, StoreOp
 from tidewater.meter.meter import RequestMeter
@@ -166,31 +164,6 @@ def test_hold_parks_the_first_matching_request(proxy: S3Proxy, upstream: Upstrea
     assert proxy.settle()
     held = next(r for r in proxy.records(client="engine") if r.key == "wh/data/new.parquet")
     assert held.latency_ns < 5_000_000_000
-
-
-class Sending:
-    """One request on its own thread, as a process that waits for its answer."""
-
-    def __init__(self, port: int, method: str, target: str, start: threading.Barrier | None = None) -> None:
-        self._answer: int | None = None
-        self._thread = threading.Thread(target=self._send, args=(port, method, target, start), daemon=True)
-        self._thread.start()
-
-    def _send(self, port: int, method: str, target: str, start: threading.Barrier | None) -> None:
-        if start is not None:
-            start.wait(10)
-        with contextlib.suppress(OSError, http.client.HTTPException):
-            self._answer = call(port, method, target, b"rows").status
-
-    @property
-    def waiting(self) -> bool:
-        return self._thread.is_alive()
-
-    def status(self) -> int | None:
-        """The status received, or None when the connection was closed without an answer."""
-        self._thread.join(10)
-        assert not self._thread.is_alive()
-        return self._answer
 
 
 def test_the_same_request_of_two_processes_at_the_same_moment_meets_each_its_own_hold(

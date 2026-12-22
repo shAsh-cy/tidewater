@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import http.client
 import json
@@ -27,6 +28,13 @@ class Upstream:
     port: int
     seen: list[Seen] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
+    arrived: threading.Semaphore = field(default_factory=lambda: threading.Semaphore(0))
+    """Released once per request that was received whole."""
+    may_answer: threading.Event = field(default_factory=threading.Event)
+    """Cleared by a test that needs a request to be applied and not answered yet."""
+
+    def __post_init__(self) -> None:
+        self.may_answer.set()
 
     def targets(self) -> list[str]:
         with self.lock:
@@ -64,6 +72,8 @@ class _Handler(BaseHTTPRequestHandler):
         )
         with self.upstream.lock:
             self.upstream.seen.append(seen)
+        self.upstream.arrived.release()
+        self.upstream.may_answer.wait(20)
         path = self.path.split("?", 1)[0]
         if path.startswith("/status/"):
             self._reply(int(path.rsplit("/", 1)[1]), b"")
@@ -158,3 +168,28 @@ def call(
         return Reply(response.status, {k.lower(): v for k, v in response.getheaders()}, response.read())
     finally:
         connection.close()
+
+
+class Sending:
+    """One request on its own thread, as a process that waits for its answer."""
+
+    def __init__(self, port: int, method: str, target: str, start: threading.Barrier | None = None) -> None:
+        self._answer: int | None = None
+        self._thread = threading.Thread(target=self._send, args=(port, method, target, start), daemon=True)
+        self._thread.start()
+
+    def _send(self, port: int, method: str, target: str, start: threading.Barrier | None) -> None:
+        if start is not None:
+            start.wait(10)
+        with contextlib.suppress(OSError, http.client.HTTPException):
+            self._answer = call(port, method, target, b"rows").status
+
+    @property
+    def waiting(self) -> bool:
+        return self._thread.is_alive()
+
+    def status(self) -> int | None:
+        """The status received, or None when the connection was closed without an answer."""
+        self._thread.join(10)
+        assert not self._thread.is_alive()
+        return self._answer
