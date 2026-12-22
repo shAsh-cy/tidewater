@@ -82,7 +82,9 @@ def test_a_killed_gate_leaves_no_result(repository: Path, number: signal.Signals
     assert GATE.main(["lint", *python("")]) == 0
     kill_the_wrapper = f"import os; os.kill(os.getppid(), {int(number)})"
     tool = REPOSITORY / "tools" / "run_gate.py"
-    ended = subprocess.run([sys.executable, str(tool), "lint", *python(kill_the_wrapper)], check=False)
+    wrapped = [sys.executable, str(tool), "lint", *python(kill_the_wrapper)]
+    # A script that starts the tests in the background makes them ignore SIGINT, and children inherit that.
+    ended = subprocess.run(wrapped, check=False, preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
     assert ended.returncode == -number
     assert stamp_of("lint")["result"] == "interrupted"
 

@@ -1,0 +1,454 @@
+{
+  "schema_version": "1.0",
+  "kind": "matrix",
+  "generated_at": "2026-12-01T00:00:00Z",
+  "engines": [
+    {
+      "name": "tidewater",
+      "version": "0.0.0-sample",
+      "note": "Reference engine. Sample data."
+    },
+    {
+      "name": "engine-a",
+      "version": "1.2.3-sample",
+      "note": "Invented engine for interface tests."
+    },
+    {
+      "name": "engine-b",
+      "version": "4.5.6-sample",
+      "note": "Invented engine for interface tests."
+    },
+    {
+      "name": "engine-c",
+      "version": "0.9.0-sample",
+      "note": "Invented engine for interface tests."
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "fragment-and-heal",
+      "title": "Fragment and heal (sample data)",
+      "description": "Hourly microbatches for two simulated days, then compaction and expiry."
+    },
+    {
+      "name": "merge-pressure",
+      "title": "Merge pressure (sample data)",
+      "description": "A MERGE every simulated minute; delete files pile up."
+    },
+    {
+      "name": "race-the-merge",
+      "title": "Race the merge (sample data)",
+      "description": "A compaction plans, a MERGE adds position deletes, the compaction commits."
+    },
+    {
+      "name": "crash-mid-rewrite",
+      "title": "Crash mid rewrite (sample data)",
+      "description": "Crash after data write; orphans appear and are cleaned after the grace window."
+    },
+    {
+      "name": "ambiguous-commit",
+      "title": "Ambiguous commit (sample data)",
+      "description": "The commit lands but the client times out."
+    },
+    {
+      "name": "two-maintainers",
+      "title": "Two maintainers (sample data)",
+      "description": "Two engines maintain the same table concurrently."
+    },
+    {
+      "name": "branch-and-tag",
+      "title": "Branch and tag (sample data)",
+      "description": "A tag and a branch pin old snapshots."
+    }
+  ],
+  "cells": [
+    {
+      "engine": "tidewater",
+      "scenario": "fragment-and-heal",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: many small files are compacted and old snapshots expire."
+    },
+    {
+      "engine": "engine-a",
+      "scenario": "fragment-and-heal",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: many small files are compacted and old snapshots expire."
+    },
+    {
+      "engine": "engine-b",
+      "scenario": "fragment-and-heal",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: many small files are compacted and old snapshots expire."
+    },
+    {
+      "engine": "engine-c",
+      "scenario": "fragment-and-heal",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: many small files are compacted and old snapshots expire."
+    },
+    {
+      "engine": "tidewater",
+      "scenario": "merge-pressure",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: compaction under piled-up delete files and removal of dangling deletes."
+    },
+    {
+      "engine": "engine-a",
+      "scenario": "merge-pressure",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: compaction under piled-up delete files and removal of dangling deletes."
+    },
+    {
+      "engine": "engine-b",
+      "scenario": "merge-pressure",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: compaction under piled-up delete files and removal of dangling deletes."
+    },
+    {
+      "engine": "engine-c",
+      "scenario": "merge-pressure",
+      "tier": "model",
+      "seeds": 1,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "not_exercised",
+      "reason": "Sample: the subject of the scenario did not occur: not seen: a dangling-delete removal committed a snapshot (dangling:committed), a compaction committed a snapshot (compact:committed); no invariant was violated in 48 steps; maintenance runs ended: 1 committed, 2 nothing-to-do",
+      "subject": "Sample subject: compaction under piled-up delete files and removal of dangling deletes.",
+      "missing": [
+        "dangling:committed",
+        "compact:committed"
+      ]
+    },
+    {
+      "engine": "tidewater",
+      "scenario": "race-the-merge",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": "tidewater--race-the-merge",
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: a MERGE commits between the plan and the commit of a compaction."
+    },
+    {
+      "engine": "engine-a",
+      "scenario": "race-the-merge",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: a MERGE commits between the plan and the commit of a compaction."
+    },
+    {
+      "engine": "engine-b",
+      "scenario": "race-the-merge",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": "I5",
+      "finding_status": "pending report",
+      "playback": "engine-b--race-the-merge",
+      "status": "finding",
+      "reason": "Sample: rows deleted by a concurrent MERGE reappear after the compaction commit.",
+      "subject": "Sample subject: a MERGE commits between the plan and the commit of a compaction."
+    },
+    {
+      "engine": "engine-c",
+      "scenario": "race-the-merge",
+      "tier": "model",
+      "seeds": 3,
+      "invariant": "I2",
+      "finding_status": null,
+      "playback": "engine-c--race-the-merge",
+      "status": "observed",
+      "reason": "Sample: I2 was violated in 1 of 3 runs and did not repeat.",
+      "subject": "Sample subject: a MERGE commits between the plan and the commit of a compaction."
+    },
+    {
+      "engine": "tidewater",
+      "scenario": "crash-mid-rewrite",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: a rewrite crashes after writing data and the orphans are cleaned."
+    },
+    {
+      "engine": "engine-a",
+      "scenario": "crash-mid-rewrite",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: a rewrite crashes after writing data and the orphans are cleaned."
+    },
+    {
+      "engine": "engine-b",
+      "scenario": "crash-mid-rewrite",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": "I4",
+      "finding_status": "pending report",
+      "playback": null,
+      "status": "finding",
+      "reason": "Sample: orphan cleanup deleted a file inside the grace window.",
+      "subject": "Sample subject: a rewrite crashes after writing data and the orphans are cleaned."
+    },
+    {
+      "engine": "engine-c",
+      "scenario": "crash-mid-rewrite",
+      "tier": "model",
+      "seeds": 0,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "not_run",
+      "reason": "Sample: engine not installed on this machine.",
+      "subject": "Sample subject: a rewrite crashes after writing data and the orphans are cleaned."
+    },
+    {
+      "engine": "tidewater",
+      "scenario": "ambiguous-commit",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: a rewrite whose commit was applied gets an answer that leaves its state unknown.",
+      "faults": [
+        {
+          "fault": "applied-500",
+          "meaning": "unknown",
+          "fired": true,
+          "violated": 0,
+          "runs": 3,
+          "invariant": null
+        },
+        {
+          "fault": "applied-503",
+          "meaning": "failure",
+          "fired": true,
+          "violated": 0,
+          "runs": 3,
+          "invariant": null
+        },
+        {
+          "fault": "applied-dropped",
+          "meaning": "unknown",
+          "fired": false,
+          "violated": 0
+        }
+      ]
+    },
+    {
+      "engine": "engine-a",
+      "scenario": "ambiguous-commit",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: a rewrite whose commit was applied gets an answer that leaves its state unknown.",
+      "faults": [
+        {
+          "fault": "applied-500",
+          "meaning": "unknown",
+          "fired": true,
+          "violated": 1,
+          "runs": 3,
+          "invariant": "I1"
+        },
+        {
+          "fault": "applied-503",
+          "meaning": "failure",
+          "fired": true,
+          "violated": 0,
+          "runs": 3,
+          "invariant": null
+        },
+        {
+          "fault": "applied-dropped",
+          "meaning": "unknown",
+          "fired": false,
+          "violated": 0
+        }
+      ]
+    },
+    {
+      "engine": "engine-b",
+      "scenario": "ambiguous-commit",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: a rewrite whose commit was applied gets an answer that leaves its state unknown."
+    },
+    {
+      "engine": "engine-c",
+      "scenario": "ambiguous-commit",
+      "tier": "model",
+      "seeds": 0,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "not_run",
+      "reason": "Sample: engine not installed on this machine.",
+      "subject": "Sample subject: a rewrite whose commit was applied gets an answer that leaves its state unknown."
+    },
+    {
+      "engine": "tidewater",
+      "scenario": "two-maintainers",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: two engines maintain the same table at once."
+    },
+    {
+      "engine": "engine-a",
+      "scenario": "two-maintainers",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "unsupported",
+      "reason": "Sample: the engine documents no support for this operation.",
+      "subject": "Sample subject: two engines maintain the same table at once."
+    },
+    {
+      "engine": "engine-b",
+      "scenario": "two-maintainers",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: two engines maintain the same table at once."
+    },
+    {
+      "engine": "engine-c",
+      "scenario": "two-maintainers",
+      "tier": "model",
+      "seeds": 0,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "not_run",
+      "reason": "Sample: engine not installed on this machine.",
+      "subject": "Sample subject: two engines maintain the same table at once."
+    },
+    {
+      "engine": "tidewater",
+      "scenario": "branch-and-tag",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: a tag and a branch pin snapshots across an expiry."
+    },
+    {
+      "engine": "engine-a",
+      "scenario": "branch-and-tag",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "unsupported",
+      "reason": "Sample: the engine documents no support for this operation.",
+      "subject": "Sample subject: a tag and a branch pin snapshots across an expiry."
+    },
+    {
+      "engine": "engine-b",
+      "scenario": "branch-and-tag",
+      "tier": "model",
+      "seeds": 25,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "pass",
+      "reason": "Sample: all invariants held on every seed.",
+      "subject": "Sample subject: a tag and a branch pin snapshots across an expiry."
+    },
+    {
+      "engine": "engine-c",
+      "scenario": "branch-and-tag",
+      "tier": "model",
+      "seeds": 0,
+      "invariant": null,
+      "finding_status": null,
+      "playback": null,
+      "status": "not_run",
+      "reason": "Sample: engine not installed on this machine.",
+      "subject": "Sample subject: a tag and a branch pin snapshots across an expiry."
+    }
+  ]
+}
