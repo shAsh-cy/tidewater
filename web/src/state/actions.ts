@@ -1,4 +1,5 @@
 // Pure state transitions. Each takes the arguments and returns a function for store.update.
+import type { PointedFile } from "../basin/BasinView";
 import {
   playbackKey,
   type CellRef,
@@ -9,20 +10,15 @@ import {
 } from "../data/dataset";
 import type { Theme } from "../design/tokens";
 import type { Playback, Scenario } from "../generated/report";
-import { heroScenario } from "./selectors";
-import {
-  DEFAULT_SCENARIO,
-  initialState,
-  type AppState,
-  type CostState,
-  type HoveredFile,
-  type ViewId,
-} from "./store";
+import { shownScenario } from "./selectors";
+import { DEFAULT_SCENARIO, initialState, type AppState, type CostState, type ViewId } from "./store";
 
 type Transition = (state: AppState) => AppState;
 
+/** Shows a view. It takes the place of a message about a file that could not be read. */
 export function setView(view: ViewId): Transition {
-  return (state) => (state.view === view ? state : { ...state, view });
+  return (state) =>
+    state.view === view && state.dropError === null ? state : { ...state, view, dropError: null };
 }
 
 export function setTheme(theme: Theme): Transition {
@@ -41,9 +37,9 @@ export function setTopLevel<K extends TopLevelKind>(kind: K, resource: TopLevel[
 export function setScenario(name: string, resource: Resource<Scenario>): Transition {
   return (state) => {
     const evidence = { ...state.evidence, scenarios: { ...state.evidence.scenarios, [name]: resource } };
-    const onScreen = state.user === null && state.hero.scenario === name && resource.status === "ready";
-    const hero = onScreen ? { ...state.hero, frame: 0, playing: !state.reducedMotion } : state.hero;
-    return { ...state, evidence, hero };
+    const onScreen = state.user === null && state.lapse.scenario === name && resource.status === "ready";
+    const lapse = onScreen ? { ...state.lapse, frame: 0, playing: !state.reducedMotion } : state.lapse;
+    return { ...state, evidence, lapse };
   };
 }
 
@@ -57,55 +53,48 @@ export function setPlayback(ref: CellRef, resource: Resource<Playback>): Transit
 export function selectScenario(name: string): Transition {
   return (state) => ({
     ...state,
-    hero: { scenario: name, frame: 0, playing: !state.reducedMotion, focus: null, hover: null },
+    lapse: { scenario: name, frame: 0, playing: !state.reducedMotion, focus: null, pointed: null },
   });
 }
 
 function lastFrame(state: AppState): number {
-  return Math.max(0, (heroScenario(state)?.frames.length ?? 1) - 1);
+  return Math.max(0, (shownScenario(state)?.frames.length ?? 1) - 1);
 }
 
 /** Moves the scrubber and pauses: the user has taken over. */
 export function setFrame(frame: number): Transition {
   return (state) => {
     const clamped = Math.min(Math.max(0, Math.round(frame)), lastFrame(state));
-    return { ...state, hero: { ...state.hero, frame: clamped, playing: false, hover: null } };
+    return { ...state, lapse: { ...state.lapse, frame: clamped, playing: false, pointed: null } };
   };
 }
 
-export function stepFrame(delta: number): Transition {
-  return (state) => setFrame(state.hero.frame + delta)(state);
-}
-
-/** One playback tick: advance while playing and stop on the last frame. */
+/** The next frame while the time-lapse plays. It stops on the last one. */
 export function tick(): Transition {
   return (state) => {
-    if (!state.hero.playing || heroScenario(state) === null) return state;
+    if (!state.lapse.playing || shownScenario(state) === null) return state;
     const last = lastFrame(state);
-    const frame = Math.min(state.hero.frame + 1, last);
-    return { ...state, hero: { ...state.hero, frame, playing: frame < last, hover: null } };
+    const frame = Math.min(state.lapse.frame + 1, last);
+    return { ...state, lapse: { ...state.lapse, frame, playing: frame < last, pointed: null } };
   };
 }
 
 /** Play and pause. Pressing play on the last frame starts again from the first. */
 export function togglePlaying(): Transition {
   return (state) => {
-    if (state.hero.playing) return { ...state, hero: { ...state.hero, playing: false } };
-    const frame = state.hero.frame >= lastFrame(state) ? 0 : state.hero.frame;
-    return { ...state, hero: { ...state.hero, frame, playing: true } };
+    if (state.lapse.playing) return { ...state, lapse: { ...state.lapse, playing: false } };
+    const frame = state.lapse.frame >= lastFrame(state) ? 0 : state.lapse.frame;
+    return { ...state, lapse: { ...state.lapse, frame, playing: true } };
   };
 }
 
 export function setFocus(partition: string): Transition {
-  return (state) => ({ ...state, hero: { ...state.hero, focus: partition } });
+  return (state) => ({ ...state, lapse: { ...state.lapse, focus: partition } });
 }
 
-export function setHover(hover: HoveredFile | null): Transition {
-  return (state) => {
-    const same =
-      state.hero.hover?.file[0] === hover?.file[0] && state.hero.hover?.partition === hover?.partition;
-    return same ? state : { ...state, hero: { ...state.hero, hover } };
-  };
+export function pointAt(pointed: PointedFile | null): Transition {
+  return (state) =>
+    state.lapse.pointed === pointed ? state : { ...state, lapse: { ...state.lapse, pointed } };
 }
 
 export function openCell(cell: CellRef | null): Transition {
@@ -132,13 +121,17 @@ export function showUserReport(fileName: string, data: Dataset, view: ViewId): T
     view,
     user: { fileName, data },
     dropError: null,
-    hero: { ...initialState.hero, scenario: firstScenario(data, state.hero.scenario) },
+    lapse: { ...initialState.lapse, scenario: firstScenario(data, state.lapse.scenario) },
     matrix: initialState.matrix,
   });
 }
 
 export function dropFailed(fileName: string, reason: string): Transition {
-  return (state) => ({ ...state, dropError: { fileName, reason }, hero: { ...state.hero, playing: false } });
+  return (state) => ({
+    ...state,
+    dropError: { fileName, reason },
+    lapse: { ...state.lapse, playing: false },
+  });
 }
 
 /** Leaves the dropped report (or its error) and shows the published evidence again. */
@@ -147,7 +140,7 @@ export function backToEvidence(): Transition {
     ...state,
     user: null,
     dropError: null,
-    hero: { ...initialState.hero, scenario: DEFAULT_SCENARIO },
+    lapse: { ...initialState.lapse, scenario: DEFAULT_SCENARIO },
     matrix: initialState.matrix,
   });
 }

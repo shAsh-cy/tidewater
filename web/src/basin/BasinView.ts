@@ -1,11 +1,11 @@
 // Draws the time-lapse on a canvas while someone can see it, and moves it on while it plays. It
 // reads the frame from a source outside React, so nothing that changes per frame passes through React.
 import type { Theme } from "../design/tokens";
-import type { Scenario } from "../generated/report";
+import type { FileBox, Scenario } from "../generated/report";
 import { FrameLoop } from "../water/frameLoop";
 import type { Attach } from "../water/useRenderer";
-import { paint, SKINS } from "./paint";
-import { BasinPlan, mergesAt } from "./plan";
+import { outline, paint, SKINS, type Skin } from "./paint";
+import { BasinPlan, filesOf, mergesAt } from "./plan";
 
 /** CSS pixels of a cell. */
 const CELL = 3;
@@ -20,6 +20,16 @@ export interface BasinState {
   readonly playing: boolean;
   readonly theme: Theme;
   readonly reducedMotion: boolean;
+  /** The partition the reader has picked, if the page lets them. */
+  readonly focus?: string | null;
+}
+
+/** A file under the pointer, and where the pointer is in the picture, in CSS pixels. */
+export interface PointedFile {
+  readonly partition: string;
+  readonly file: FileBox;
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface BasinSource {
@@ -28,6 +38,8 @@ export interface BasinSource {
   readonly subscribe: (listener: () => void) => () => void;
   /** The time-lapse plays and the frame on the screen has been seen. */
   readonly next: () => void;
+  /** Hears which file the pointer is on, when the page wants to know. */
+  readonly point?: (at: PointedFile | null) => void;
 }
 
 export class BasinView {
@@ -63,6 +75,24 @@ export class BasinView {
     this.#unsubscribe = source.subscribe(this.#wake);
   }
 
+  /** The file at a place of the canvas, in CSS pixels. */
+  fileAt(x: number, y: number): PointedFile | null {
+    const plan = this.#fit();
+    const [column, row] = [x / CELL, y / CELL];
+    for (const [k, { top, blocks }] of plan.at(this.#frame, 1).entries()) {
+      const hit = blocks.find((b) => {
+        return column >= b.x && column < b.x + b.w && row >= top + b.y && row < top + b.y + b.h;
+      });
+      const partition = plan.names[k];
+      if (!hit || partition === undefined) continue;
+      const file = filesOf(this.#source.scenario.frames[this.#frame], partition).find(
+        ([id]) => id === hit.id,
+      );
+      if (file) return { partition, file, x, y };
+    }
+    return null;
+  }
+
   dispose(): void {
     this.#loop.stop();
     this.#sizes.disconnect();
@@ -94,28 +124,41 @@ export class BasinView {
   }
 
   #draw(seconds: number): void {
-    const { theme, playing, reducedMotion } = this.#source.read();
+    const { theme, playing, reducedMotion, focus } = this.#source.read();
     const merges = mergesAt(this.#source.scenario, this.#frame);
     const pace = reducedMotion ? STILL : merges ? MERGE : WRITE;
     // A frame that was jumped to is complete, and rests from now on.
     this.#age = this.#age === Number.POSITIVE_INFINITY ? pace.change : this.#age + seconds;
     if (!reducedMotion) this.#time += seconds;
-    const plan = this.#fit();
-    const progress = pace.change === 0 ? 1 : Math.min(1, this.#age / pace.change);
-    const image = this.#image;
-    if (image) {
-      const { width, height } = image;
-      const pixels = { data: new Uint32Array(image.data.buffer), width, height };
-      paint(pixels, plan.at(this.#frame, progress), progress, this.#time, SKINS[theme]);
-      this.#canvas.getContext("2d")?.putImageData(image, 0, 0);
-    }
+    this.#paint(pace.change === 0 ? 1 : Math.min(1, this.#age / pace.change), SKINS[theme], focus);
     if (playing && this.#age >= pace.change + pace.rest) this.#source.next();
+  }
+
+  #paint(progress: number, skin: Skin, focus: string | null | undefined): void {
+    const plan = this.#fit();
+    const image = this.#image;
+    if (!image) return;
+    const { width, height } = image;
+    const pixels = { data: new Uint32Array(image.data.buffer), width, height };
+    const basins = plan.at(this.#frame, progress);
+    paint(pixels, basins, progress, this.#time, skin);
+    const picked = basins[plan.names.indexOf(focus ?? "")];
+    if (picked) outline(pixels, picked, skin);
+    this.#canvas.getContext("2d")?.putImageData(image, 0, 0);
   }
 }
 
 export const attachBasin: Attach<HTMLCanvasElement, BasinSource> = (canvas, source) => {
   const view = new BasinView(canvas, source);
+  const move = ({ offsetX, offsetY }: PointerEvent) => source.point?.(view.fileAt(offsetX, offsetY));
+  const leave = () => source.point?.(null);
+  if (source.point) {
+    canvas.addEventListener("pointermove", move);
+    canvas.addEventListener("pointerleave", leave);
+  }
   return () => {
+    canvas.removeEventListener("pointermove", move);
+    canvas.removeEventListener("pointerleave", leave);
     view.dispose();
   };
 };

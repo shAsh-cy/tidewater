@@ -3,7 +3,6 @@ import { useController } from "../app/controller";
 import { playbackKey, readyData, type CellRef } from "../data/dataset";
 import { Badge, DataTable, Lede, StatePanel, type Column } from "../design/components";
 import { Icon } from "../design/icons";
-import { WaveDivider } from "../design/water";
 import { plural } from "../format/format";
 import { sentences } from "../format/prose";
 import type { Cell, Matrix, Playback, Tier } from "../generated/report";
@@ -29,7 +28,7 @@ function CellButton({ cell, open, showTier }: { cell: Cell; open: boolean; showT
     <button
       type="button"
       className={`matrix__cell matrix__cell--${cell.status}`}
-      data-ripple=""
+
       aria-expanded={open}
       aria-label={`${cell.engine} on ${cell.scenario}, ${cell.tier} tier: ${statusLabel(cell)}. Show details.`}
       title={cell.reason}
@@ -142,7 +141,6 @@ function EngineNotes({ engines }: { engines: readonly Engine[] }) {
   if (noted.length === 0) return null;
   return (
     <section className="matrix__notes" aria-labelledby="matrix-notes-title">
-      <WaveDivider />
       <h3 id="matrix-notes-title">* Notes on engines</h3>
       <dl>
         {noted.map((engine) => (

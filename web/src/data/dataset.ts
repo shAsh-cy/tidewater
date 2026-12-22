@@ -8,7 +8,6 @@ import type {
   Playback,
   Scenario,
   Soak,
-  Summary,
   TidewaterDocument,
 } from "../generated/report";
 
@@ -27,7 +26,6 @@ export type Resource<T> =
     };
 
 export interface TopLevel {
-  readonly summary: Resource<Summary>;
   readonly matrix: Resource<Matrix>;
   readonly cost: Resource<Cost>;
   readonly mutants: Resource<Mutants>;
@@ -43,15 +41,6 @@ export interface Dataset extends TopLevel {
   /** Keyed by playbackKey(). */
   readonly playbacks: Readonly<Record<string, Resource<Playback>>>;
 }
-
-export const TOP_LEVEL_KINDS: readonly TopLevelKind[] = [
-  "summary",
-  "matrix",
-  "cost",
-  "mutants",
-  "benchmarks",
-  "soak",
-];
 
 export const LOADING = { status: "loading" } as const;
 
@@ -79,7 +68,6 @@ export function playbackKey(ref: CellRef): string {
 
 export function loadingDataset(): Dataset {
   return {
-    summary: LOADING,
     matrix: LOADING,
     cost: LOADING,
     mutants: LOADING,
@@ -93,7 +81,6 @@ export function loadingDataset(): Dataset {
 function absentDataset(): Dataset {
   const absent = (kind: TopLevelKind) => missing(`${kind} (not in this report)`);
   return {
-    summary: absent("summary"),
     matrix: absent("matrix"),
     cost: absent("cost"),
     mutants: absent("mutants"),
@@ -109,7 +96,6 @@ function fromBundle(bundle: Bundle): Dataset {
   const optional = <T>(doc: T | undefined, fallback: Resource<T>): Resource<T> =>
     doc ? ready(doc) : fallback;
   return {
-    summary: ready(bundle.summary),
     matrix: optional(bundle.matrix, base.matrix),
     cost: optional(bundle.cost, base.cost),
     mutants: optional(bundle.mutants, base.mutants),
@@ -130,8 +116,9 @@ export function datasetFromDocument(doc: TidewaterDocument): Dataset {
       return { ...base, scenarios: { [doc.name]: ready(doc) } };
     case "playback":
       return { ...base, playbacks: { [playbackKey(doc)]: ready(doc) } };
+    // The numbers of a summary are in the other documents, and no view reads it.
     case "summary":
-      return { ...base, summary: ready(doc) };
+      return base;
     case "matrix":
       return { ...base, matrix: ready(doc) };
     case "cost":

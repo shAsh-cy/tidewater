@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import type { Resource } from "../data/dataset";
 import { useController } from "../app/controller";
 import { Button, StatePanel } from "../design/components";
-import { WaveDivider } from "../design/water";
 import { isUserReport } from "../state/selectors";
 import { useStore } from "../state/store";
 
@@ -108,7 +107,6 @@ export function SectionStatus<T>({
     ) : null;
   return (
     <section className={className} aria-labelledby={id}>
-      <WaveDivider />
       <h3 id={id}>{title}</h3>
       {intro ? <p className="tw-muted">{intro}</p> : null}
       {resource.status === "ready" ? children(resource.data) : null}

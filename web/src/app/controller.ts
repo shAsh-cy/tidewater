@@ -8,7 +8,6 @@ import {
   playbackKey,
   ready,
   readyData,
-  TOP_LEVEL_KINDS,
   type CellRef,
   type Resource,
   type TopLevelKind,
@@ -21,9 +20,12 @@ import {
   type Validators,
 } from "../data/parse";
 import { otherTheme } from "../design/theme";
-import type { TidewaterDocument } from "../generated/report";
 import * as actions from "../state/actions";
-import type { AppState, CostState, HoveredFile, Store, ViewId } from "../state/store";
+import type { BasinSource } from "../basin/BasinView";
+import type { Scenario, TidewaterDocument } from "../generated/report";
+import { shownPartition } from "../state/selectors";
+import type { Place } from "../shell/address";
+import { DEFAULT_SCENARIO, type AppState, type CostState, type Store, type ViewId } from "../state/store";
 
 export interface FetchedResponse {
   readonly ok: boolean;
@@ -37,8 +39,7 @@ export interface ControllerDeps {
   readonly fetch: (url: string) => Promise<FetchedResponse>;
   /** URL prefix of the published evidence, ending in a slash. */
   readonly evidenceUrl: string;
-  /** Loads the precompiled validators (a separate chunk, so it stays out of the initial script). */
-  readonly loadValidators: () => Promise<Validators>;
+  readonly validators: Validators;
 }
 
 type DocumentOf<K extends DocumentKind> = Extract<TidewaterDocument, { kind: K }>;
@@ -49,23 +50,20 @@ const VIEW_FOR_KIND: Readonly<Partial<Record<DocumentKind, ViewId>>> = {
   playback: "matrix",
   cost: "cost",
   benchmarks: "cost",
-  mutants: "teeth",
-  soak: "teeth",
+  mutants: "bugs",
+  soak: "bugs",
 };
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : "unknown error";
 }
 
-/**
- * The top-level documents a view shows itself. The summary and the matrix are not listed: the
- * strip and the scenario picker need them on every view.
- */
+/** The top-level documents a view shows. The time-lapse names its scenarios from the matrix. */
 const KINDS_OF_VIEW: Readonly<Record<ViewId, readonly TopLevelKind[]>> = {
-  timelapse: [],
-  matrix: [],
+  timelapse: ["matrix"],
+  matrix: ["matrix"],
   cost: ["cost", "benchmarks"],
-  teeth: ["mutants", "soak"],
+  bugs: ["mutants", "soak"],
 };
 
 /** The engine whose runs the time-lapse shows. Its name prefixes the scenario files of the harness. */
@@ -73,6 +71,9 @@ const REFERENCE_ENGINE = "tidewater";
 
 export class Controller {
   readonly #deps: ControllerDeps;
+  readonly #asked = new Set<TopLevelKind>();
+  /** One source for each scenario, so that the drawing keeps its place. */
+  readonly #sources = new WeakMap<Scenario, BasinSource>();
 
   constructor(deps: ControllerDeps) {
     this.#deps = deps;
@@ -82,22 +83,25 @@ export class Controller {
     return this.#deps.store;
   }
 
-  /**
-   * Fetches the published evidence in two rounds. First what the first screen needs: the hero
-   * scenario, which gates the first painted frame, the summary, the matrix, and the documents of
-   * the view that is open. The other documents follow once those have arrived, so reading and
-   * validating them does not compete with the first frame.
-   */
-  async start(): Promise<void> {
-    const { hero, view } = this.store.getSnapshot();
-    const first = new Set<TopLevelKind>(["summary", "matrix", ...KINDS_OF_VIEW[view]]);
+  /** Fetches the published evidence that the open view shows. */
+  start(): Promise<void> {
+    return this.#need(this.store.getSnapshot().view);
+  }
+
+  /** Asks for what a view shows and nobody has asked for yet. A report of the reader has it all. */
+  async #need(view: ViewId): Promise<void> {
+    const { user, lapse, evidence } = this.store.getSnapshot();
+    if (user !== null) return;
+    const kinds = KINDS_OF_VIEW[view].filter((kind) => !this.#asked.has(kind));
+    for (const kind of kinds) this.#asked.add(kind);
+    const missesScenario = view === "timelapse" && evidence.scenarios[lapse.scenario] === undefined;
     await Promise.all([
-      this.#loadScenario(hero.scenario),
-      ...TOP_LEVEL_KINDS.filter((kind) => first.has(kind)).map((kind) => this.#loadTopLevel(kind)),
+      ...(missesScenario ? [this.#loadScenario(lapse.scenario)] : []),
+      ...kinds.map((kind) => this.#loadTopLevel(kind)),
     ]);
-    await Promise.all(
-      TOP_LEVEL_KINDS.filter((kind) => !first.has(kind)).map((kind) => this.#loadTopLevel(kind)),
-    );
+    // A run that the address names can be asked for once the matrix says where it is.
+    const { cell } = this.store.getSnapshot().matrix;
+    if (view === "matrix" && cell) await this.#loadPlaybackFor(cell);
   }
 
   async #loadTopLevel(kind: TopLevelKind): Promise<void> {
@@ -106,13 +110,31 @@ export class Controller {
     this.store.update(actions.setTopLevel(kind, resource as never));
   }
 
-  /** Fetches the published evidence again, for the "Try again" action of an error panel. */
+  /** Fetches the evidence of the view again, for the "Try again" action of an error panel. */
   retry(): void {
-    void this.start();
+    this.#asked.clear();
+    const { view, lapse } = this.store.getSnapshot();
+    if (view === "timelapse") void this.#loadScenario(lapse.scenario);
+    void this.#need(view);
   }
 
   navigate(view: ViewId): void {
     this.store.update(actions.setView(view));
+    void this.#need(view);
+  }
+
+  /** Goes to a place that an address names, in one change, so that no address in between is kept. */
+  show({ view, scenario, cell }: Place): void {
+    this.store.update((state) => {
+      const { user, lapse, matrix } = state;
+      if (user !== null) return actions.setView(view)(state);
+      const wanted = scenario ?? DEFAULT_SCENARIO;
+      const other = view === "timelapse" && lapse.scenario !== wanted;
+      const placed = other ? actions.selectScenario(wanted)(state) : state;
+      const [open, next] = [matrix.cell, cell].map((ref) => ref && playbackKey(ref));
+      return actions.setView(view)(open === next ? placed : actions.openCell(cell)(placed));
+    });
+    void this.#need(view);
   }
 
   toggleTheme(): void {
@@ -121,16 +143,11 @@ export class Controller {
 
   selectScenario(name: string): void {
     this.store.update(actions.selectScenario(name));
-    const state = this.store.getSnapshot();
-    if (state.user === null && state.evidence.scenarios[name] === undefined) void this.#loadScenario(name);
+    void this.#need("timelapse");
   }
 
   setFrame(frame: number): void {
     this.store.update(actions.setFrame(frame));
-  }
-
-  stepFrame(delta: number): void {
-    this.store.update(actions.stepFrame(delta));
   }
 
   togglePlaying(): void {
@@ -141,8 +158,30 @@ export class Controller {
     this.store.update(actions.setFocus(partition));
   }
 
-  setHover(hover: HoveredFile | null): void {
-    this.store.update(actions.setHover(hover));
+  /** What the drawing of the time-lapse reads, and how it asks for the next frame. */
+  basinSource(scenario: Scenario): BasinSource {
+    const { store } = this.#deps;
+    let source = this.#sources.get(scenario);
+    if (!source) {
+      source = {
+        scenario,
+        read: () => {
+          const state = store.getSnapshot();
+          const { frame, playing } = state.lapse;
+          const { theme, reducedMotion } = state;
+          return { frame, playing, theme, reducedMotion, focus: shownPartition(state) };
+        },
+        subscribe: store.subscribe,
+        next: () => {
+          store.update(actions.tick());
+        },
+        point: (at) => {
+          store.update(actions.pointAt(at));
+        },
+      };
+      this.#sources.set(scenario, source);
+    }
+    return source;
   }
 
   openCell(cell: CellRef | null): void {
@@ -162,7 +201,7 @@ export class Controller {
   async openFile(file: ReportFile): Promise<void> {
     let result;
     try {
-      result = await parseReportFile(file, await this.#deps.loadValidators());
+      result = await parseReportFile(file, this.#deps.validators);
     } catch (error) {
       this.store.update(actions.dropFailed(file.name, `The file could not be read (${errorText(error)}).`));
       return;
@@ -179,9 +218,7 @@ export class Controller {
 
   backToEvidence(): void {
     this.store.update(actions.backToEvidence());
-    const state = this.store.getSnapshot();
-    if (state.evidence.scenarios[state.hero.scenario] === undefined)
-      void this.#loadScenario(state.hero.scenario);
+    void this.start();
   }
 
   async #loadScenario(name: string): Promise<void> {
@@ -194,14 +231,14 @@ export class Controller {
     if (resource.status === "missing") {
       resource = await this.#fetchDocument(`scenarios/${file}.json`, "scenario");
     }
-    // With neither file there, the page names the one the harness writes: one name for the
-    // time-lapse file in the empty state, the error state and the strip.
+    // With neither file there, the page names the one the harness writes.
     this.store.update(actions.setScenario(name, resource.status === "missing" ? written : resource));
   }
 
   async #loadPlaybackFor(ref: CellRef): Promise<void> {
     const state = this.store.getSnapshot();
-    if (state.user !== null || state.evidence.playbacks[playbackKey(ref)] !== undefined) return;
+    const held = state.evidence.playbacks[playbackKey(ref)];
+    if (state.user !== null || (held !== undefined && held.status !== "error")) return;
     const cell = readyData(state.evidence.matrix)?.cells.find((c) => playbackKey(c) === playbackKey(ref));
     if (!cell?.playback) return;
     this.store.update(actions.setPlayback(ref, LOADING));
@@ -220,15 +257,14 @@ export class Controller {
       transient,
     });
     try {
-      const [response, validators] = await Promise.all([
-        this.#deps.fetch(`${this.#deps.evidenceUrl}${path}`),
-        this.#deps.loadValidators(),
-      ]);
+      const { evidenceUrl, validators } = this.#deps;
+      // The rules are asked for beside the file, not after it.
+      const [response] = await Promise.all([this.#deps.fetch(evidenceUrl + path), validators[kind]()]);
       // A static host answers a missing file with 404, or with the page itself as a fallback.
       const isPage = response.headers.get("content-type")?.includes("text/html") ?? false;
       if (response.status === 404 || isPage) return missing(path);
       if (!response.ok) return failed(`The server answered with status ${response.status}.`, true);
-      const result = parseDocument(await response.text(), validators);
+      const result = await parseDocument(await response.text(), validators);
       if (!result.ok) return failed(result.reason);
       if (result.doc.kind !== kind) return failed(`Expected a ${kind} document, found ${result.doc.kind}.`);
       return ready(result.doc as DocumentOf<K>, path);

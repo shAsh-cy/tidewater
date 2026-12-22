@@ -1,27 +1,23 @@
 // The state of the explorer, read through useStore(selector).
+import type { PointedFile } from "../basin/BasinView";
 import { loadingDataset, type CellRef, type Dataset } from "../data/dataset";
 import type { Theme } from "../design/tokens";
-import type { FileBox } from "../generated/report";
 import { bindStore, createStore } from "./external";
 
-export type ViewId = "timelapse" | "matrix" | "cost" | "teeth";
+export type ViewId = "timelapse" | "matrix" | "cost" | "bugs";
 
-export const VIEW_IDS: readonly ViewId[] = ["timelapse", "matrix", "cost", "teeth"];
+export const VIEW_IDS: readonly ViewId[] = ["timelapse", "matrix", "cost", "bugs"];
 
 export const DEFAULT_SCENARIO = "fragment-and-heal";
 
-export interface HoveredFile {
-  readonly partition: string;
-  readonly file: FileBox;
-}
-
-export interface HeroState {
+export interface LapseState {
+  /** The name of the scenario, which is the one of its file. */
   readonly scenario: string;
   readonly frame: number;
   readonly playing: boolean;
-  /** Partition the user picked; null follows the scenario's own focus. */
+  /** The partition the reader has picked. Null follows the scenario's own focus. */
   readonly focus: string | null;
-  readonly hover: HoveredFile | null;
+  readonly pointed: PointedFile | null;
 }
 
 export interface MatrixState {
@@ -61,7 +57,7 @@ export interface AppState {
   /** A report the user dropped. While set, every view reads it instead of the evidence. */
   readonly user: UserReport | null;
   readonly dropError: DropError | null;
-  readonly hero: HeroState;
+  readonly lapse: LapseState;
   readonly matrix: MatrixState;
   readonly cost: CostState;
 }
@@ -73,7 +69,7 @@ export const initialState: AppState = {
   evidence: loadingDataset(),
   user: null,
   dropError: null,
-  hero: { scenario: DEFAULT_SCENARIO, frame: 0, playing: false, focus: null, hover: null },
+  lapse: { scenario: DEFAULT_SCENARIO, frame: 0, playing: false, focus: null, pointed: null },
   matrix: { cell: null, step: null },
   cost: { priceTable: null, measure: "class_a", operation: null, targetIndex: 4, readsIndex: 6 },
 };

@@ -1,43 +1,65 @@
-// Wires the page to the things outside React: theme, motion preference, the URL hash, file drops
-// and the playback timer. Called once from main.tsx with the window passed in.
+// Wires the explorer to the things outside React: the theme, the motion preference, the address and
+// file drops. Called once from main.tsx with the window passed in.
 import type { Validators } from "../data/parse";
-import { installLoopGuard, installRipple } from "../design/motion";
-import { rememberTheme, startingTheme } from "../design/theme";
-import { applyTheme } from "../design/tokens";
-import { frameAlignedTimers, Player } from "../hero/Player";
-import { installFavicon } from "../shell/favicon";
-import { setReducedMotion, setTheme, setView } from "../state/actions";
-import { VIEW_IDS, type AppState, type Store, type ViewId } from "../state/store";
+import { startingTheme } from "../design/theme";
+import { addressOf, oldAddress, placeAt } from "../shell/address";
+import { dressPage, followTheme } from "../shell/page";
+import { VIEW_PAGES } from "../shell/pages";
+import { openCell, selectScenario, setReducedMotion, setTheme, setView } from "../state/actions";
+import { DEFAULT_SCENARIO, type AppState, type Store } from "../state/store";
 import { Controller } from "./controller";
-
-export function viewFromHash(hash: string): ViewId {
-  const name = hash.replace(/^#\/?/, "");
-  return VIEW_IDS.find((id) => id === name) ?? "timelapse";
-}
-
-export function hashForView(view: ViewId): string {
-  return `#/${view}`;
-}
 
 export interface BootstrapDeps {
   readonly store: Store<AppState>;
   readonly window: Window & typeof globalThis;
   readonly evidenceUrl: string;
-  readonly loadValidators: () => Promise<Validators>;
+  readonly validators: Validators;
 }
 
-function followSystem(deps: BootstrapDeps): void {
-  const { store, window: win } = deps;
+function followSystem({ store, window: win }: BootstrapDeps): void {
   store.update(setTheme(startingTheme(win)));
-  store.update(setReducedMotion(win.matchMedia("(prefers-reduced-motion: reduce)").matches));
+  const less = win.matchMedia("(prefers-reduced-motion: reduce)");
+  store.update(setReducedMotion(less.matches));
+  less.addEventListener("change", ({ matches }) => {
+    store.update(setReducedMotion(matches));
+  });
 }
 
-function followHash({ store, window: win }: BootstrapDeps): void {
-  const read = () => {
-    store.update(setView(viewFromHash(win.location.hash)));
+/** The address of what the page shows. A scenario or a run of the reader's own file has none. */
+function addressOfState({ view, user, lapse, matrix }: AppState): string {
+  const own = user !== null;
+  const scenario = own || lapse.scenario === DEFAULT_SCENARIO ? null : lapse.scenario;
+  return addressOf({ view, scenario, cell: own ? null : matrix.cell });
+}
+
+/** Opens the place that the address of the page names, before anything is fetched. */
+function readAddress({ store, window: win }: BootstrapDeps): void {
+  const moved = oldAddress(win.location);
+  if (moved !== null) win.history.replaceState(null, "", moved);
+  const { view, scenario, cell } = placeAt(win.location);
+  store.update(setView(view));
+  if (scenario !== null) store.update(selectScenario(scenario));
+  if (cell) store.update(openCell(cell));
+}
+
+/** Keeps the address, the title and the way back in step with what the page shows. */
+function followAddress({ store, window: win }: BootstrapDeps, controller: Controller): void {
+  let shown = addressOfState(store.getSnapshot());
+  const reflect = () => {
+    const state = store.getSnapshot();
+    const address = addressOfState(state);
+    if (address === shown) return;
+    shown = address;
+    win.history.pushState(null, "", address);
+    win.document.title = VIEW_PAGES[state.view].title;
   };
-  win.addEventListener("hashchange", read);
-  read();
+  store.subscribe(reflect);
+  win.addEventListener("popstate", () => {
+    const place = placeAt(win.location);
+    shown = addressOf(place);
+    controller.show(place);
+    win.document.title = VIEW_PAGES[place.view].title;
+  });
 }
 
 function installDropTarget(win: Window, controller: Controller): void {
@@ -54,34 +76,18 @@ function installDropTarget(win: Window, controller: Controller): void {
 /** Starts everything and returns the controller for the React tree. */
 export function bootstrap(deps: BootstrapDeps): Controller {
   const { store, window: win } = deps;
+  followSystem(deps);
+  readAddress(deps);
   const controller = new Controller({
     store,
     fetch: (url) => win.fetch(url),
     evidenceUrl: deps.evidenceUrl,
-    loadValidators: deps.loadValidators,
+    validators: deps.validators,
   });
-  followSystem(deps);
-  followHash(deps);
-  let applied: unknown = null;
-  const reflect = () => {
-    const state = store.getSnapshot();
-    if (state.theme !== applied) {
-      if (applied !== null) rememberTheme(win, state.theme);
-      applied = state.theme;
-      applyTheme(win.document.documentElement, state.theme);
-    }
-    // Decorative loops rest while the time-lapse plays (design/components.css), so one thing moves.
-    win.document.documentElement.toggleAttribute("data-playing", state.hero.playing);
-    const hash = hashForView(state.view);
-    if (viewFromHash(win.location.hash) !== state.view) win.history.replaceState(null, "", hash);
-  };
-  store.subscribe(reflect);
-  reflect();
+  followTheme(store, win);
+  followAddress(deps, controller);
   installDropTarget(win, controller);
-  installFavicon(win.document);
-  installRipple(win.document, () => !store.getSnapshot().reducedMotion);
-  installLoopGuard(win);
-  new Player(store, frameAlignedTimers(win)).attach();
+  dressPage(win);
   void controller.start();
   return controller;
 }

@@ -11,6 +11,7 @@ export interface Skin {
   readonly water: number;
   readonly deeper: number;
   readonly vein: number;
+  readonly ink: number;
   /** Light, body and edge. */
   readonly small: readonly [number, number, number];
   readonly good: readonly [number, number, number];
@@ -28,7 +29,7 @@ export function pack(hex: string): number {
 }
 
 function skin(theme: Theme): Skin {
-  const { ramp, warm, deep, night } = WATER[theme];
+  const { ramp, warm, deep, night, ink } = WATER[theme];
   const tone = (i: number) => pack(ramp[i] ?? "#000000");
   const shades = ([light, body, edge]: typeof warm) => [pack(light), pack(body), pack(edge)] as const;
   return {
@@ -37,6 +38,7 @@ function skin(theme: Theme): Skin {
     water: tone(night ? 5 : 2),
     deeper: tone(night ? 6 : 3),
     vein: tone(night ? 4 : 1),
+    ink: pack(ink),
     small: shades(warm),
     good: shades(deep),
   };
@@ -86,14 +88,24 @@ function paintWater(to: Pixels, basin: BasinPicture, k: number, time: number, co
   }
 }
 
-function shade(block: Shown, c: number, r: number, threshold: number, tones: Skin["small"]): number {
-  if (r === 0 || c === 0 || r === block.h - 1 || c === block.w - 1) return tones[2];
-  return threshold < 1.1 - (r + 1) / block.h ? tones[0] : tones[1];
+/** A delete file hangs from the upper edge of its data file as a notch of so many cells, with room beside it. */
+const NOTCH = { width: 2, height: 4, step: 4 } as const;
+
+/** Whether a cell belongs to a notch. There is one for each delete file, as many as the block has room for. */
+function notched({ w, deletes }: Shown, c: number, r: number): boolean {
+  if (deletes === 0 || r >= NOTCH.height) return false;
+  const shown = Math.min(deletes, Math.max(1, Math.floor((w - 1) / NOTCH.step)));
+  return c >= 2 && (c - 2) % NOTCH.step < NOTCH.width && Math.floor((c - 2) / NOTCH.step) < shown;
+}
+
+function shade(block: Shown, c: number, r: number, threshold: number, colors: Skin): number {
+  const [light, body, edge] = block.small ? colors.small : colors.good;
+  if (r === 0 || c === 0 || r === block.h - 1 || c === block.w - 1 || notched(block, c, r)) return edge;
+  return threshold < 1.1 - (r + 1) / block.h ? light : body;
 }
 
 function paintBlock(to: Pixels, { top, height }: BasinPicture, block: Shown, colors: Skin): void {
   const [left, up] = [Math.round(block.x), Math.round(block.y)];
-  const tones = block.small ? colors.small : colors.good;
   for (let r = Math.max(0, -up); r < block.h && up + r < height; r += 1) {
     for (let c = 0; c < block.w; c += 1) {
       const threshold = bayer(left + c, up + r);
@@ -103,7 +115,7 @@ function paintBlock(to: Pixels, { top, height }: BasinPicture, block: Shown, col
       const x = left + c + Math.round(drift);
       const y = up + r - Math.round(block.gone * threshold * 6);
       if (x < 0 || x >= to.width || y < 0 || y >= height) continue;
-      to.data[(top + y) * to.width + x] = shade(block, c, r, threshold, tones);
+      to.data[(top + y) * to.width + x] = shade(block, c, r, threshold, colors);
     }
   }
 }
@@ -118,6 +130,14 @@ function paintSpray(to: Pixels, basin: BasinPicture, block: Shown, progress: num
     if (x < 0 || x >= to.width || y < 0 || y > Math.min(surface + 1, basin.height - 1)) continue;
     to.data[(basin.top + y) * to.width + x] = color;
   }
+}
+
+/** A line around the basin a reader has picked. */
+export function outline({ data, width }: Pixels, { top, height }: BasinPicture, { ink }: Skin): void {
+  const last = top + height - 1;
+  data.fill(ink, top * width, (top + 1) * width);
+  data.fill(ink, last * width, (last + 1) * width);
+  for (let r = top; r < last; r += 1) data[r * width] = data[(r + 1) * width - 1] = ink;
 }
 
 /** Paints all basins. The rows between two basins stay as they are, clear. */

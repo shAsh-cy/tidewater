@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser, type FakeBrowser } from "../water/testing/fakeBrowser";
 import type { LandingEvidence } from "./evidence";
 import { COMMANDS } from "./RunIt";
+import session from "./session.json";
 import { openLanding, readPublished } from "./testing/openLanding";
 
-const published = readPublished();
+const published = await readPublished();
 const NOTHING: LandingEvidence = { scenario: null, matrix: null, bugs: null, cost: null };
 
 let browser: FakeBrowser;
@@ -311,4 +312,13 @@ it("says what is missing when nothing has been generated", () => {
   open(NOTHING);
   expect(screen.getAllByText(/has not been generated yet/)).toHaveLength(4);
   expect(screen.queryByRole("button", { name: "Compact them" })).toBeNull();
+});
+
+describe("the recorded session", () => {
+  it("shows the command and every line that it printed", () => {
+    open();
+    const shown = document.querySelector(".session pre")?.textContent;
+    expect(shown).toBe(["$ " + session.command, ...session.output].join("\n"));
+    expect(document.querySelector(".session figcaption")?.textContent).toContain(session.commit);
+  });
 });

@@ -4,7 +4,7 @@ import { Story } from "../story/Story";
 import type { LandingController } from "./controller";
 import type { LandingMatrix } from "./evidence";
 import { enginesWithCase } from "./facts";
-import { Section } from "./Section";
+import { Section } from "../shell/Section";
 import { useStore } from "./store";
 
 /** The scenario that sets up the case of the story in the test runs. */

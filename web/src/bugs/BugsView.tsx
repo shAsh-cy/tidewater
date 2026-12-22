@@ -1,8 +1,7 @@
-// View 4, injected bugs (view id "teeth"): each injected bug and how often the harness caught it.
+// View 4, injected bugs : each injected bug and how often the harness caught it.
 // The soak run is shown underneath.
 import { Badge, DataTable, Lede, StatePanel, type Column } from "../design/components";
 import type { IconName } from "../design/icons";
-import { WaveDivider } from "../design/water";
 import {
   formatCount,
   formatDecimal,
@@ -250,7 +249,6 @@ const WORK_COLUMNS: readonly Column<ControlRow>[] = [
 function ControlSection({ control }: { control: Control }) {
   return (
     <section className="teeth__control" aria-labelledby="control-title">
-      <WaveDivider />
       <h3 id="control-title">Control searches</h3>
       <p className="tw-muted">{controlReading(control).join(" ")}</p>
       <DataTable
@@ -382,7 +380,7 @@ function SoakStats({ soak }: { soak: Soak }) {
   );
 }
 
-export default function TeethView() {
+export default function BugsView() {
   const mutants = useStore((s) => activeData(s).mutants);
   const soak = useStore((s) => activeData(s).soak);
   const soakOnly = useStore(isUserReport) && mutants.status !== "ready" && soak.status === "ready";

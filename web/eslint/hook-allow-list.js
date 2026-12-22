@@ -43,21 +43,6 @@ export const HOOK_ALLOW_LIST = [
     reason: "The body of useStore: the one subscription of React to the external store.",
   },
   {
-    hook: "useContext",
-    file: "src/hero/HeroCanvas.tsx",
-    reason: "The canvas binding subscribes to the store itself, outside React, so it needs the store object.",
-  },
-  {
-    hook: "useRef",
-    file: "src/hero/HeroCanvas.tsx",
-    reason: "Handles on the canvas and the ripple overlay, which the binding draws into.",
-  },
-  {
-    hook: "useEffect",
-    file: "src/hero/HeroCanvas.tsx",
-    reason: "The one effect of the app: attaches the canvas binding and detaches it on cleanup.",
-  },
-  {
     hook: "useId",
     file: "src/design/components.tsx",
     reason: "Ids that tie a label, a tooltip or a caption to its control for assistive technology.",
@@ -66,10 +51,5 @@ export const HOOK_ALLOW_LIST = [
     hook: "useId",
     file: "src/cost/WhatIfPanel.tsx",
     reason: "Ids for the label of the operation select and for the SVG filter behind the chart label.",
-  },
-  {
-    hook: "useId",
-    file: "src/hero/HeroView.tsx",
-    reason: "Id that ties the label of the scenario picker to its select.",
   },
 ];

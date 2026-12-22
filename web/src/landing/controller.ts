@@ -58,6 +58,11 @@ export class LandingController {
     this.#set({ waterPaused: !waterPaused, lapse: { ...lapse, playing: lapse.playing && waterPaused } });
   }
 
+  /** The menu of a phone covers the water, which rests until it closes. */
+  setMenuOpen(open: boolean): void {
+    this.#deps.water.setCovered(open);
+  }
+
   #lapse(patch: Partial<LapseState>): void {
     this.#set({ lapse: { ...this.#state.lapse, ...patch } });
   }

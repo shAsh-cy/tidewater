@@ -1,14 +1,4 @@
-/* The landing page: hero, sections and their contents. */
-html {
-  scroll-behavior: smooth;
-  background: var(--tw-depth-5);
-}
-
-body {
-  font-size: 18px;
-  line-height: 1.55;
-}
-
+/* The landing page: hero and the contents of its sections. */
 /* Everything is in the flow, so that larger text pushes what follows it and never covers it. */
 .hero {
   position: relative;
@@ -98,227 +88,6 @@ body {
   font-weight: 750;
   font-stretch: 112.5%;
   line-height: 1.2;
-}
-
-/* Sections go down from the surface. Each one reaches up into the last with a dithered wave edge. */
-.section {
-  position: relative;
-  padding: 84px 0 116px;
-  background: var(--depth);
-}
-
-.section--1 {
-  --depth: var(--tw-depth-1);
-}
-
-.section--2 {
-  --depth: var(--tw-depth-2);
-}
-
-.section--3 {
-  --depth: var(--tw-depth-3);
-}
-
-.section--4 {
-  --depth: var(--tw-depth-4);
-}
-
-.section--5 {
-  --depth: var(--tw-depth-5);
-}
-
-.section::before,
-.section--5::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  bottom: 100%;
-  left: 0;
-  height: 60px;
-  background: var(--depth);
-  /* The script draws the edge. Without it the sections meet in a straight line. */
-  mask: var(--water-edge, linear-gradient(transparent, transparent)) 0 0 / 240px 60px repeat-x;
-  image-rendering: pixelated;
-  pointer-events: none;
-}
-
-/* The last one hangs into the deep water of the footer. */
-.section--5::after {
-  top: 100%;
-  bottom: auto;
-  z-index: 1;
-  scale: 1 -1;
-}
-
-.section h2 {
-  max-width: 21ch;
-  font-size: clamp(30px, 4.1vw, 57px);
-  letter-spacing: -0.02em;
-  line-height: 1.05;
-  text-wrap: balance;
-}
-
-.section h3 {
-  margin-bottom: 8px;
-  font-family: var(--tw-font-display);
-  font-size: 25px;
-  font-weight: 750;
-  font-stretch: 112.5%;
-  line-height: 1.15;
-}
-
-.section__head {
-  display: grid;
-  grid-template-columns: 7fr 4fr;
-  gap: 40px;
-  align-items: last baseline;
-  margin-bottom: 40px;
-}
-
-.section__head p {
-  color: var(--tw-text-muted);
-  font-size: 19px;
-}
-
-.source {
-  max-width: 78ch;
-  margin-top: 22px;
-  color: var(--tw-text-muted);
-  font-size: 16px;
-}
-
-.absent {
-  padding: 28px;
-  border-radius: 14px;
-  background: var(--tw-surface);
-}
-
-.lapse {
-  display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
-  gap: 14px 22px;
-}
-
-.lapse > * {
-  grid-column: 2;
-}
-
-.lapse__names {
-  display: grid;
-  grid-column: 1;
-  grid-auto-rows: 1fr;
-  gap: 15px;
-}
-
-.lapse__names li {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-
-.lapse__names span {
-  color: var(--tw-text-muted);
-  font-size: 16px;
-}
-
-.lapse__basin {
-  display: block;
-  width: 100%;
-  height: 330px;
-  border-radius: 6px;
-  image-rendering: pixelated;
-}
-
-.lapse__controls {
-  display: flex;
-  gap: 18px;
-  align-items: center;
-}
-
-.lapse__controls .site-button {
-  min-width: 78px;
-}
-
-.lapse__controls input {
-  flex: 1;
-  height: 44px;
-  background: none;
-  appearance: none;
-  cursor: pointer;
-}
-
-.lapse__controls input::-webkit-slider-runnable-track {
-  height: 12px;
-  background: var(--tw-border-strong);
-}
-
-.lapse__controls input::-moz-range-track {
-  height: 12px;
-  background: var(--tw-border-strong);
-}
-
-.lapse__controls input::-webkit-slider-thumb {
-  width: 24px;
-  height: 36px;
-  margin-top: -12px;
-  border: 4px solid var(--tw-text);
-  background: var(--tw-surface);
-  appearance: none;
-}
-
-.lapse__controls input::-moz-range-thumb {
-  width: 16px;
-  height: 28px;
-  border: 4px solid var(--tw-text);
-  border-radius: 0;
-  background: var(--tw-surface);
-}
-
-.lapse__count {
-  min-width: 5.2ch;
-  color: var(--tw-text-muted);
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.lapse__tell {
-  max-width: 78ch;
-  min-height: 3.1em;
-  font-size: 20px;
-}
-
-.lapse__key {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 26px;
-  color: var(--tw-text-muted);
-  font-size: 16px;
-}
-
-.lapse__swatch::before {
-  content: "";
-  display: inline-block;
-  width: 20px;
-  height: 14px;
-  margin-right: 8px;
-  border: 2px solid var(--edge);
-  background: var(--fill);
-  vertical-align: -1px;
-}
-
-.lapse__swatch--small {
-  --fill: var(--water-warm-0);
-  --edge: var(--water-warm-2);
-}
-
-.lapse__swatch--good {
-  --fill: var(--water-deep-1);
-  --edge: var(--water-deep-2);
-}
-
-.lapse .source {
-  margin-top: 0;
 }
 
 .findings {
@@ -475,6 +244,20 @@ body {
   font-weight: 700;
 }
 
+.run-it {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px 40px;
+}
+
+.session {
+  margin: 0;
+}
+
+.session__prompt {
+  user-select: none;
+}
+
 .terminal {
   position: relative;
   border-radius: 12px;
@@ -499,24 +282,7 @@ body {
   color: var(--water-tone-7);
 }
 
-.fps {
-  position: fixed;
-  right: 12px;
-  bottom: 12px;
-  z-index: 3;
-  padding: 6px 12px;
-  border-radius: 8px;
-  background: var(--tw-surface);
-  color: var(--tw-text);
-  font-family: var(--tw-font-mono);
-  font-size: 14px;
-}
-
 @media (max-width: 1000px) {
-  body {
-    font-size: 17px;
-  }
-
   .hero {
     grid-template: auto auto 1fr / minmax(0, 1fr);
     gap: 20px;
@@ -547,34 +313,15 @@ body {
     font-size: 15px;
   }
 
-  .section {
-    padding: 72px 0 90px;
-  }
-
-  .section__head,
-  .lapse,
   .findings,
-  .cost {
+  .cost,
+  .run-it {
     grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
   }
 
   .findings,
   .cost {
     gap: 40px;
-  }
-
-  .lapse > * {
-    grid-column: 1;
-  }
-
-  .lapse__names {
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-  }
-
-  .lapse__basin {
-    height: 260px;
   }
 }
 
@@ -637,38 +384,18 @@ body {
     overflow-wrap: anywhere;
     white-space: pre-wrap;
   }
+
+  .session pre {
+    padding-top: 20px;
+  }
 }
 
 /* Without the script nothing answers these. The text and the links are all there. */
 @media (scripting: none) {
   .site-header button:not([popovertarget]),
-  .lapse__basin,
-  .lapse__controls,
   .story__engines,
   .story__tank button,
   .terminal button {
     display: none;
-  }
-}
-
-/* The browser takes the backgrounds away here, and with them the track and the thumb. */
-@media (forced-colors: active) {
-  .lapse__controls input::-webkit-slider-runnable-track {
-    border: 1px solid CanvasText;
-  }
-
-  .lapse__controls input::-moz-range-track {
-    border: 1px solid CanvasText;
-  }
-
-  .lapse__controls input::-webkit-slider-thumb {
-    margin-top: -13px;
-    background: Highlight;
-    forced-color-adjust: none;
-  }
-
-  .lapse__controls input::-moz-range-thumb {
-    background: Highlight;
-    forced-color-adjust: none;
   }
 }

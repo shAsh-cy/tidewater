@@ -1,4 +1,4 @@
-import { faviconHref } from "../design/water";
+import { faviconHref } from "./Mark";
 
 /** The page icon is the mark of the header, drawn from the same lines. */
 export function installFavicon(doc: Document): void {

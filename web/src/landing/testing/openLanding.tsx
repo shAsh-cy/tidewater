@@ -3,7 +3,7 @@ import { render } from "@testing-library/react";
 import { resolve } from "node:path";
 import { readLandingEvidence } from "../../../scripts/landing-evidence.ts";
 import { createStore } from "../../state/external";
-import { validators } from "../../testing/harness";
+import { VALIDATORS } from "../../data/validators";
 import { startLanding } from "../bootstrap";
 import type { LandingEvidence } from "../evidence";
 import { heroFacts } from "../facts";
@@ -11,8 +11,8 @@ import { Landing } from "../Landing";
 import { initialLanding } from "../store";
 
 /** Reads the published evidence as the build does. */
-export function readPublished(): LandingEvidence {
-  return readLandingEvidence(resolve(process.cwd(), "../evidence"), validators);
+export function readPublished(): Promise<LandingEvidence> {
+  return readLandingEvidence(resolve(process.cwd(), "../evidence"), VALIDATORS);
 }
 
 export function openLanding(evidence: LandingEvidence) {

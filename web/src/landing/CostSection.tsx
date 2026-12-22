@@ -2,7 +2,7 @@
 import { formatBytes, formatCount, formatDollars } from "../format/format";
 import { evidenceFile, explorer } from "../shell/links";
 import type { CostFacts, CostRow } from "./facts";
-import { Absent, Section } from "./Section";
+import { Absent, Section } from "../shell/Section";
 
 function Row({ row }: { row: CostRow }) {
   const { class_a: writes, class_b: reads, free_ops: deletes } = row.requests;

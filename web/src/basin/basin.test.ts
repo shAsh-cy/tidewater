@@ -4,7 +4,8 @@ import { published } from "../testing/harness";
 import { fakeBrowser, type FakeBrowser } from "../water/testing/fakeBrowser";
 import { attachBasin, type BasinState } from "./BasinView";
 import { pack, paint, SKINS, type Pixels } from "./paint";
-import { BasinPlan, GAP, isSmall, mergesAt, partitionNames } from "./plan";
+import { BasinPlan, GAP, mergesAt, partitionNames } from "./plan";
+import { isSmall } from "./size";
 
 const heal = published("scenarios/tidewater-fragment-and-heal.json", "scenario");
 const pressure = published("scenarios/tidewater-merge-pressure.json", "scenario");
@@ -60,7 +61,8 @@ describe.each([heal, pressure])("the plan of $name", (scenario: Scenario) => {
       before.forEach(({ blocks }, k) => {
         const now = after[k]?.blocks ?? [];
         if (blocks.some((block) => !now.some((b) => b.id === block.id))) return;
-        for (const block of blocks) expect(now).toContainEqual(block);
+        const places = (list: typeof blocks) => list.map(({ id, x, y, w, h }) => ({ id, x, y, w, h }));
+        for (const place of places(blocks)) expect(places(now)).toContainEqual(place);
       });
     }
   });

@@ -2,7 +2,7 @@
 // whose area is its bytes. Everything is computed from the scenario, a frame and how far the change
 // to that frame has come, so a frame looks the same however it was reached.
 import type { FileBox, Frame, Scenario } from "../generated/report";
-import { sizeClass } from "../hero/scale";
+import { isSmall } from "./size";
 
 /** Cells between two basins, and around the blocks of a basin. */
 export const GAP = 5;
@@ -17,6 +17,8 @@ export interface Block {
   readonly w: number;
   readonly h: number;
   readonly small: boolean;
+  /** Delete files that apply to this file: they name rows of it that a reader has to skip. */
+  readonly deletes: number;
 }
 
 /** A block on the screen during a change. */
@@ -45,14 +47,10 @@ export function smoothstep(from: number, to: number, value: number): number {
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** Whether a file is under half the target size. The picture shows such a file as one that needs attention. */
-export function isSmall(file: FileBox, target: number): boolean {
-  return ["tiny", "small"].includes(sizeClass(file[1], target));
-}
-
 const NO_FILES: readonly FileBox[] = [];
 
-function filesOf(frame: Frame | undefined, partition: string): readonly FileBox[] {
+/** The files of one partition at a frame. */
+export function filesOf(frame: Frame | undefined, partition: string): readonly FileBox[] {
   return frame?.partitions.find((p) => p.partition === partition)?.files ?? NO_FILES;
 }
 
@@ -75,7 +73,8 @@ function pack(files: readonly FileBox[], target: number, height: number, cellsPe
   const full = row * ROWS + ROWS - 1;
   const bottom = height - MARGIN;
   const block = (file: FileBox, x: number, y: number, h: number, small: boolean): Block => {
-    return { id: file[0], x, y, w: Math.max(1, Math.round((file[1] * cellsPerByte) / h)), h, small };
+    const w = Math.max(1, Math.round((file[1] * cellsPerByte) / h));
+    return { id: file[0], x, y, w, h, small, deletes: file[4] };
   };
   const ordered = [...files].sort((a, b) => a[0] - b[0]);
   const blocks: Block[] = [];

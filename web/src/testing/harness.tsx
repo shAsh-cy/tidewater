@@ -4,12 +4,15 @@ import { resolve } from "node:path";
 import { render } from "@testing-library/react";
 import { App } from "../App";
 import { Controller, ControllerContext, type FetchedResponse } from "../app/controller";
-import type { DocumentKind, Validators } from "../data/parse";
-import * as generated from "../generated/validate.js";
+import type { DocumentKind } from "../data/parse";
+import { VALIDATORS } from "../data/validators";
 import type { TidewaterDocument } from "../generated/report";
 import { createStore, initialState, StoreContext, type AppState, type Store } from "../state/store";
 
-export const validators: Validators = generated;
+const KINDS = Object.keys(VALIDATORS) as DocumentKind[];
+const RULES = new Map(
+  await Promise.all(KINDS.map(async (kind) => [kind, await VALIDATORS[kind]()] as const)),
+);
 
 export function fixtureText(path: string): string {
   // Vitest runs with web/ as the working directory.
@@ -19,10 +22,10 @@ export function fixtureText(path: string): string {
 type Document<K extends DocumentKind> = Extract<TidewaterDocument, { kind: K }>;
 
 /** Reads a document under a directory and checks it against the schema, which also gives it its generated type. */
-function readValidated<K extends DocumentKind>(directory: string, path: string, kind: K): Document<K> {
+export function readValidated<K extends DocumentKind>(directory: string, path: string, kind: K): Document<K> {
   const value: unknown = JSON.parse(readFileSync(resolve(process.cwd(), directory, path), "utf8"));
-  const validator = validators[kind];
-  if (!validator(value)) throw new Error(`${path}: ${JSON.stringify(validator.errors)}`);
+  const validator = RULES.get(kind);
+  if (!validator?.(value)) throw new Error(`${path}: ${JSON.stringify(validator?.errors)}`);
   return value as Document<K>;
 }
 
@@ -104,7 +107,7 @@ export function makeHarness(
     store,
     fetch: fixtureFetch(overrides),
     evidenceUrl: "/evidence/",
-    loadValidators: () => Promise.resolve(validators),
+    validators: VALIDATORS,
   });
   return { store, controller };
 }
@@ -113,7 +116,7 @@ export function renderApp(harness: Harness) {
   return render(
     <StoreContext.Provider value={harness.store}>
       <ControllerContext.Provider value={harness.controller}>
-        <App evidenceUrl="/evidence/" />
+        <App />
       </ControllerContext.Provider>
     </StoreContext.Provider>,
   );

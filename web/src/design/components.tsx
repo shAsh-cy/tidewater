@@ -2,7 +2,6 @@
 // Styling is in components.css; nothing here sets inline styles.
 import { useId, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
-import { StillWater, WaveShimmer } from "./water";
 
 function classes(...names: (string | false | undefined)[]): string {
   return names.filter(Boolean).join(" ");
@@ -17,41 +16,12 @@ export function Button({ variant = "default", icon, children, className, ...rest
   return (
     <button
       type="button"
-      data-ripple=""
+
       {...rest}
       className={classes("tw-button", `tw-button--${variant}`, className)}
     >
       {icon ? <Icon name={icon} /> : null}
       {children ? <span>{children}</span> : null}
-    </button>
-  );
-}
-
-interface ToggleProps {
-  readonly label: string;
-  readonly checked: boolean;
-  readonly onChange: (checked: boolean) => void;
-  readonly icon?: IconName;
-}
-
-/** A two-state switch. The label names the state that is on when checked. */
-export function Toggle({ label, checked, onChange, icon }: ToggleProps) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      className="tw-toggle"
-      data-ripple=""
-      onClick={() => {
-        onChange(!checked);
-      }}
-    >
-      {icon ? <Icon name={icon} /> : null}
-      <span>{label}</span>
-      <span className="tw-toggle__track" aria-hidden="true">
-        <span className="tw-toggle__thumb" />
-      </span>
     </button>
   );
 }
@@ -170,7 +140,7 @@ function TabButton({ id, idPrefix, selected, onSelect, children }: TabButtonProp
       aria-controls={panelId(idPrefix, id)}
       tabIndex={selected ? 0 : -1}
       className="tw-tabs__tab"
-      data-ripple=""
+
       onClick={onSelect}
     >
       {children}
@@ -395,11 +365,7 @@ interface StatePanelProps {
   readonly children?: ReactNode;
 }
 
-/**
- * The designed loading, empty and error states. Loading is a calm shimmer of wave lines where the
- * content will be, empty is a picture of still water beside the reason and the next action, and
- * an error carries the alert mark. Errors are announced.
- */
+/** What stands in place of data that is loading, absent or broken. Errors carry a mark and are announced. */
 export function StatePanel({ kind, title, children }: StatePanelProps) {
   return (
     <div
@@ -412,12 +378,10 @@ export function StatePanel({ kind, title, children }: StatePanelProps) {
           <Icon name="alert" />
         </span>
       ) : null}
-      {kind === "empty" ? <StillWater /> : null}
       <div className="tw-state__text">
         <p className="tw-state__title">{title}</p>
         {children ? <div className="tw-state__body">{children}</div> : null}
       </div>
-      {kind === "loading" ? <WaveShimmer /> : null}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { heroFacts } from "./facts";
 import { Landing } from "./Landing";
 import { initialLanding } from "./store";
 
-export function landingHtml(): string {
+export function html(): string {
   const store = createStore(initialLanding);
   // Without a browser no ref and no event handler runs, and only those use the water.
   const water = Object.create(null) as Water;

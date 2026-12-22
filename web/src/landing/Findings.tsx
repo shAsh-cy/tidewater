@@ -5,7 +5,7 @@ import { STATUS_ICONS, STATUS_INFO, statusLabel } from "../matrix/status";
 import { evidenceFile, explorer } from "../shell/links";
 import type { LandingCell, LandingMatrix, PlantedBug } from "./evidence";
 import { bugCounts, engineNotes, matrixCounts, planted } from "./facts";
-import { Absent, Section } from "./Section";
+import { Absent, Section } from "../shell/Section";
 
 /** The icon of a status, and whether its square is filled, open or marked. */
 const TONE_ICONS: Readonly<Record<string, IconName>> = {
@@ -106,7 +106,7 @@ function Bugs({ bugs: all }: { bugs: readonly PlantedBug[] }) {
         ))}
       </ul>
       <p className="source">
-        <a href={explorer("teeth")}>See each bug</a>, how often it was caught and why some were not, or read{" "}
+        <a href={explorer("bugs")}>See each bug</a>, how often it was caught and why some were not, or read{" "}
         <a href={evidenceFile("mutants.json")}>the data</a>.
       </p>
     </div>

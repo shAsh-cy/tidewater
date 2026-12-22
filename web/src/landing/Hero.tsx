@@ -35,8 +35,8 @@ function Lede({ controller }: { controller: LandingController }) {
   return (
     <div className="hero__lede" data-dry="">
       <p className="veil">
-        Apache Iceberg stores tables as many files, which maintenance programs rewrite. Tidewater tests them
-        against live writers, crashes and lost replies, and checks every row.
+        Tidewater is a command-line tool that runs on your computer, and this site shows its recorded results.
+        It tests programs that rewrite Apache Iceberg tables, and checks every row.
       </p>
       <p className="hero__actions">
         <a className="site-button" href="#findings">

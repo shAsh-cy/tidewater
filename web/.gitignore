@@ -1,1 +1,3 @@
 tsconfig.tsbuildinfo
+# Written by npm run gen: the rules of each kind of document
+src/generated/validate-*

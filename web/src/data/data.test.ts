@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bundle, fixture, fixtureText, reportFile, validators } from "../testing/harness";
+import { bundle, fixture, fixtureText, reportFile } from "../testing/harness";
+import { VALIDATORS } from "./validators";
 import { datasetFromDocument, loadingDataset, playbackKey, readyData } from "./dataset";
 import {
   MAX_ARRAY_ITEMS,
@@ -25,8 +26,8 @@ const FIXTURES = [
 ] as const;
 
 describe("sample fixtures", () => {
-  it.each(FIXTURES)("%s is a valid %s document", (path, kind) => {
-    const result = parseDocument(fixtureText(path), validators);
+  it.each(FIXTURES)("%s is a valid %s document", async (path, kind) => {
+    const result = await parseDocument(fixtureText(path), VALIDATORS);
     expect(result).toMatchObject({ ok: true, doc: { kind } });
   });
 
@@ -47,28 +48,28 @@ describe("sample fixtures", () => {
     expect(fixture("summary.json", "summary").tidewater_version).toContain("sample");
   });
 
-  it("accepts a bundle of the samples", () => {
-    expect(parseDocument(JSON.stringify(bundle()), validators).ok).toBe(true);
+  it("accepts a bundle of the samples", async () => {
+    expect((await parseDocument(JSON.stringify(bundle()), VALIDATORS)).ok).toBe(true);
   });
 });
 
 describe("parseDocument", () => {
-  const reason = (text: string) => {
-    const result = parseDocument(text, validators);
+  const reason = async (text: string) => {
+    const result = await parseDocument(text, VALIDATORS);
     return result.ok ? "accepted" : result.reason;
   };
 
-  it("rejects text that is not JSON", () => {
-    expect(reason("{ nope")).toMatch(/^The file is not valid JSON \(/);
+  it("rejects text that is not JSON", async () => {
+    expect(await reason("{ nope")).toMatch(/^The file is not valid JSON \(/);
   });
 
-  it("refuses a document with a list or a value count that could freeze the tab", () => {
+  it("refuses a document with a list or a value count that could freeze the tab", async () => {
     const longList = JSON.stringify({
       schema_version: "1.0",
       kind: "matrix",
       cells: new Array(MAX_ARRAY_ITEMS + 1).fill(0),
     });
-    expect(reason(longList)).toBe("The file holds a list of 100,001 items; the limit is 100,000.");
+    expect(await reason(longList)).toBe("The file holds a list of 100,001 items; the limit is 100,000.");
     const rows = Array.from({ length: 40 }, () => Array.from({ length: MAX_ARRAY_ITEMS }, () => 0));
     expect(40 * MAX_ARRAY_ITEMS).toBeGreaterThan(MAX_VALUES);
     expect(sizeProblem({ rows })).toBe("The file holds more than 3,000,000 values.");
@@ -77,36 +78,38 @@ describe("parseDocument", () => {
     for (const [path] of FIXTURES) expect(sizeProblem(JSON.parse(fixtureText(path)))).toBeNull();
   });
 
-  it("rejects JSON that is not an object", () => {
-    expect(reason("[1, 2]")).toBe("The file is JSON but not a report document (expected an object).");
-    expect(reason("null")).toContain("expected an object");
+  it("rejects JSON that is not an object", async () => {
+    expect(await reason("[1, 2]")).toBe("The file is JSON but not a report document (expected an object).");
+    expect(await reason("null")).toContain("expected an object");
   });
 
-  it("rejects an unsupported schema version", () => {
-    expect(reason('{"schema_version": "2.0", "kind": "summary"}')).toBe(
+  it("rejects an unsupported schema version", async () => {
+    expect(await reason('{"schema_version": "2.0", "kind": "summary"}')).toBe(
       'Unsupported report schema version "2.0"; this page reads version 1.0.',
     );
-    expect(reason("{}")).toContain("Unsupported report schema version null");
+    expect(await reason("{}")).toContain("Unsupported report schema version null");
   });
 
-  it("rejects an unknown kind", () => {
-    expect(reason('{"schema_version": "1.0", "kind": "toString"}')).toBe('Unknown document kind "toString".');
-    expect(reason('{"schema_version": "1.0"}')).toBe("Unknown document kind null.");
+  it("rejects an unknown kind", async () => {
+    expect(await reason('{"schema_version": "1.0", "kind": "toString"}')).toBe(
+      'Unknown document kind "toString".',
+    );
+    expect(await reason('{"schema_version": "1.0"}')).toBe("Unknown document kind null.");
   });
 
-  it("reports where a document breaks the schema", () => {
-    expect(reason('{"schema_version": "1.0", "kind": "summary", "generated_at": "x"}')).toBe(
+  it("reports where a document breaks the schema", async () => {
+    expect(await reason('{"schema_version": "1.0", "kind": "summary", "generated_at": "x"}')).toBe(
       "The summary document does not match the report schema at the top level: must have required property 'metrics'.",
     );
     const soak = { ...fixture("soak.json", "soak"), steps: "many" };
-    expect(reason(JSON.stringify(soak))).toBe(
+    expect(await reason(JSON.stringify(soak))).toBe(
       "The soak document does not match the report schema at /steps: must be integer.",
     );
   });
 
-  it("falls back to a generic message when the validator gives no detail", () => {
-    const silent = { ...validators, soak: () => false };
-    const result = parseDocument(fixtureText("soak.json"), silent);
+  it("falls back to a generic message when the validator gives no detail", async () => {
+    const silent = { ...VALIDATORS, soak: () => Promise.resolve(() => false) };
+    const result = await parseDocument(fixtureText("soak.json"), silent);
     expect(result).toEqual({
       ok: false,
       reason: "The soak document does not match the report schema at the top level: invalid.",
@@ -125,7 +128,7 @@ describe("parseReportFile", () => {
         return Promise.resolve("{}");
       },
     };
-    expect(await parseReportFile(file, validators)).toEqual({
+    expect(await parseReportFile(file, VALIDATORS)).toEqual({
       ok: false,
       reason: "The file is 20 MiB, over the limit of 20 MiB.",
     });
@@ -135,7 +138,7 @@ describe("parseReportFile", () => {
   it("parses a file at the cap", async () => {
     const result = await parseReportFile(
       reportFile("soak.json", fixtureText("soak.json"), MAX_REPORT_BYTES),
-      validators,
+      VALIDATORS,
     );
     expect(result.ok).toBe(true);
   });
@@ -144,7 +147,6 @@ describe("parseReportFile", () => {
 describe("datasetFromDocument", () => {
   it("spreads a bundle over the dataset", () => {
     const data = datasetFromDocument(bundle());
-    expect(data.summary.status).toBe("ready");
     expect(data.cost.status).toBe("ready");
     expect(Object.keys(data.scenarios)).toEqual(["merge-pressure"]);
     expect(Object.keys(data.playbacks)).toEqual([
@@ -163,17 +165,20 @@ describe("datasetFromDocument", () => {
     expect(data.scenarios).toEqual({});
   });
 
-  it.each(FIXTURES)("places a single %s document in its slot", (path, kind) => {
-    const doc = fixture(path, kind);
-    const data = datasetFromDocument(doc);
-    if (doc.kind === "scenario") expect(readyData(data.scenarios[doc.name])).toBe(doc);
-    else if (doc.kind === "playback") expect(readyData(data.playbacks[playbackKey(doc)])).toBe(doc);
-    else expect(readyData(data[doc.kind as "summary"])).toBe(doc);
-    expect(data.summary.status).toBe(kind === "summary" ? "ready" : "missing");
-  });
+  it.each(FIXTURES.filter(([, kind]) => kind !== "summary"))(
+    "places a single %s document in its slot",
+    (path, kind) => {
+      const doc = fixture(path, kind);
+      const data = datasetFromDocument(doc);
+      if (doc.kind === "scenario") expect(readyData(data.scenarios[doc.name])).toBe(doc);
+      else if (doc.kind === "playback") expect(readyData(data.playbacks[playbackKey(doc)])).toBe(doc);
+      else expect(readyData(data[doc.kind as "cost"])).toBe(doc);
+      expect(data.cost.status).toBe(kind === "cost" ? "ready" : "missing");
+    },
+  );
 
   it("starts the evidence dataset in the loading state", () => {
-    expect(loadingDataset().summary).toEqual({ status: "loading" });
+    expect(loadingDataset().matrix).toEqual({ status: "loading" });
     expect(readyData(undefined)).toBeNull();
   });
 });

@@ -1,9 +1,7 @@
 // Wires the landing page to what is outside React: the theme, the motion preference and the water.
-import { rememberTheme, startingTheme } from "../design/theme";
-import { applyTheme } from "../design/tokens";
+import { startingTheme } from "../design/theme";
 import type { Scenario } from "../generated/report";
-import { installFavicon } from "../shell/favicon";
-import { applyWaterColors, edgeMask } from "../water/css";
+import { dressPage, followTheme } from "../shell/page";
 import type { FileGroup } from "../water/files";
 import { Water } from "../water/water";
 import { LandingController } from "./controller";
@@ -19,25 +17,6 @@ export interface LandingSetup {
   readonly window: Window & typeof globalThis;
   readonly scenario: Scenario | null;
   readonly files: readonly FileGroup[];
-}
-
-function followTheme({ store, window: win }: LandingSetup, water: Water): void {
-  const root = win.document.documentElement;
-  const show = () => {
-    const { theme } = store.getSnapshot();
-    applyTheme(root, theme);
-    applyWaterColors(root, theme);
-  };
-  let shown = store.getSnapshot().theme;
-  show();
-  store.subscribe(() => {
-    const { theme } = store.getSnapshot();
-    if (theme === shown) return;
-    shown = theme;
-    show();
-    water.setTheme(theme);
-    rememberTheme(win, theme);
-  });
 }
 
 /** Whether the reader has paused the water on this visit. Storage can be switched off in the browser. */
@@ -114,10 +93,11 @@ export function startLanding(setup: LandingSetup): { water: Water; controller: L
     scenario,
     writeClipboard: (text) => win.navigator.clipboard.writeText(text),
   });
-  followTheme(setup, water);
+  followTheme(store, win, (next) => {
+    water.setTheme(next);
+  });
   followMotion(setup, water);
   playOnce(setup, controller);
-  win.document.documentElement.style.setProperty("--water-edge", edgeMask());
-  installFavicon(win.document);
+  dressPage(win);
   return { water, controller };
 }

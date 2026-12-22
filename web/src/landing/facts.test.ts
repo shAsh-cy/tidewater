@@ -3,23 +3,20 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readLandingEvidence } from "../../scripts/landing-evidence.ts";
 import type { Frame, Scenario } from "../generated/report";
-import { fixture, published, validators } from "../testing/harness";
+import { VALIDATORS } from "../data/validators";
+import { fixture, published } from "../testing/harness";
 import type { LandingCell } from "./evidence";
 import {
   bugCounts,
   costFacts,
-  describeFiles,
   engineNotes,
   enginesWithCase,
   heroFacts,
   matrixCounts,
-  partitionLabel,
-  partitionNote,
   planted,
-  tellFrame,
 } from "./facts";
 
-const evidence = readLandingEvidence(resolve(process.cwd(), "../evidence"), validators);
+const evidence = await readLandingEvidence(resolve(process.cwd(), "../evidence"), VALIDATORS);
 const heal = published("scenarios/tidewater-fragment-and-heal.json", "scenario");
 const files = (frame: Frame | undefined) => frame?.partitions.flatMap((p) => p.files) ?? [];
 
@@ -35,11 +32,13 @@ describe("the evidence the build reads", () => {
     expect(evidence.bugs).toHaveLength(published("mutants.json", "mutants").mutants.length);
   });
 
-  it("is empty where nothing was generated, and refuses a document that breaks the schema", () => {
+  it("is empty where nothing was generated, and refuses a document that breaks the schema", async () => {
     const nothing = { scenario: null, matrix: null, bugs: null, cost: null };
-    expect(readLandingEvidence(resolve(process.cwd(), "src/landing"), validators)).toEqual(nothing);
-    const broken = { ...validators, matrix: () => false };
-    expect(() => readLandingEvidence(resolve(process.cwd(), "../evidence"), broken)).toThrow(/matrix/);
+    expect(await readLandingEvidence(resolve(process.cwd(), "src/landing"), VALIDATORS)).toEqual(nothing);
+    const broken = { ...VALIDATORS, matrix: () => Promise.resolve(() => false) };
+    await expect(readLandingEvidence(resolve(process.cwd(), "../evidence"), broken)).rejects.toThrow(
+      /matrix/,
+    );
   });
 });
 
@@ -69,41 +68,6 @@ describe("the hero", () => {
     expect(heroFacts(null)).toBeNull();
     expect(heroFacts({ ...heal, frames: [] })).toBeNull();
     expect(heroFacts(fixture("scenarios/append-only.json", "scenario"))).toBeNull();
-  });
-});
-
-describe("the time-lapse", () => {
-  it("tells every frame of every published scenario with the count of its files", () => {
-    heal.frames.forEach((frame, i) => {
-      expect(tellFrame(heal, i)).toContain(`now opens ${files(frame).length} file`);
-    });
-    expect(tellFrame(heal, 1)).toBe(
-      "A writer added 2 small files. A query over the whole table now opens 3 files.",
-    );
-    expect(tellFrame(heal, 16)).toMatch(/^Compaction replaced 30 small files with 2 well-sized files\./);
-    expect(tellFrame(heal, 17)).toMatch(/^Snapshot expiry deleted 71 files that the table no longer uses\./);
-    expect(tellFrame({ ...heal, frames: [] }, 0)).toContain("0 files");
-  });
-
-  it("names days, and any other partition by its name", () => {
-    expect(partitionLabel("ts_day=2025-12-01")).toBe("1 December");
-    expect(partitionLabel("region=eu")).toBe("region=eu");
-    expect(partitionNote(heal.frames[0], "ts_day=2025-12-01")).toBe("1 file, 16 KiB");
-    expect(partitionNote(heal.frames[0], "ts_day=2025-12-02")).toBe("no files yet");
-    expect(
-      describeFiles(
-        [
-          [1, 10, 1, 0, 0],
-          [2, 100, 1, 0, 0],
-        ],
-        100,
-      ),
-    ).toBe("2 files");
-  });
-
-  it("says so when a frame changes no file", () => {
-    const still = { ...heal, frames: heal.frames.slice(0, 1).flatMap((frame) => [frame, frame]) };
-    expect(tellFrame(still, 1)).toMatch(/^The files of the table did not change\./);
   });
 });
 

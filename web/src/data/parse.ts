@@ -14,7 +14,8 @@ export interface KindValidator {
 
 export type DocumentKind = TidewaterDocument["kind"];
 
-export type Validators = Readonly<Record<DocumentKind, KindValidator>>;
+/** How to get the validator of each kind of document. */
+export type Validators = Readonly<Record<DocumentKind, () => Promise<KindValidator>>>;
 
 export type ParseResult =
   { readonly ok: true; readonly doc: TidewaterDocument } | { readonly ok: false; readonly reason: string };
@@ -66,7 +67,7 @@ function schemaFailure(kind: DocumentKind, validator: KindValidator): ParseResul
   );
 }
 
-export function parseDocument(text: string, validators: Validators): ParseResult {
+export async function parseDocument(text: string, validators: Validators): Promise<ParseResult> {
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -85,7 +86,7 @@ export function parseDocument(text: string, validators: Validators): ParseResult
   if (!isKind(kind, validators)) {
     return fail(`Unknown document kind ${JSON.stringify(kind ?? null)}.`);
   }
-  const validator = validators[kind];
+  const validator = await validators[kind]();
   if (!validator(value)) return schemaFailure(kind, validator);
   // The validator for this kind accepted the value, so it has the generated type.
   return { ok: true, doc: value as unknown as TidewaterDocument };

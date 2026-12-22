@@ -1,8 +1,9 @@
 // The numbers and sentences of the landing page, each computed from the evidence. A fact the
 // evidence does not hold is left out, never filled in.
-import { isSmall, mergesAt } from "../basin/plan";
+import { mergesAt } from "../basin/plan";
+import { describeFiles, filesOf } from "../basin/tell";
 import { fullReads, requestDollars } from "../cost/model";
-import { formatBytes, formatCount, plural } from "../format/format";
+import { formatCount, plural } from "../format/format";
 import type {
   Cell,
   Cost,
@@ -14,30 +15,14 @@ import type {
   Scenario,
 } from "../generated/report";
 import { STATUS_INFO, STATUS_ORDER, statusCounts } from "../matrix/status";
-import { operationName } from "../teeth/control";
-import type { Outcome } from "../teeth/outcome";
+import { operationName } from "../bugs/control";
+import type { Outcome } from "../bugs/outcome";
 import type { FileGroup } from "../water/files";
 import type { LandingMatrix, PlantedBug } from "./evidence";
 
 const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
-const filesOf = (frame: Frame) => frame.partitions.flatMap((p) => p.files);
 const joined = (parts: readonly string[]) =>
   parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
-
-/** "1 December" for the partition of a day, and the name itself for any other. */
-export function partitionLabel(name: string): string {
-  const day = /=(\d{4}-\d{2}-\d{2})$/.exec(name)?.[1];
-  if (day === undefined) return name;
-  const date = new Date(`${day}T00:00:00Z`);
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
-}
-
-/** "30 small files", "2 well-sized files", or "5 files" when both kinds are there. */
-export function describeFiles(files: readonly FileBox[], target: number): string {
-  const small = files.filter((file) => isSmall(file, target)).length;
-  const kind = small === files.length ? "small " : small === 0 ? "well-sized " : "";
-  return plural(files.length, `${kind}file`);
-}
 
 export interface HeroFacts {
   readonly groups: readonly FileGroup[];
@@ -70,38 +55,6 @@ export function heroFacts(scenario: Scenario | null): HeroFacts | null {
     became: `${small} became ${formatCount(after.length)}.`,
     rows: rows(before) === rows(after) ? `The same ${formatCount(rows(after))} rows.` : "",
   };
-}
-
-/** How many files of a partition a frame has, with their size. */
-export function partitionNote(frame: Frame | undefined, name: string): string {
-  const files = frame?.partitions.find((p) => p.partition === name)?.files ?? [];
-  if (files.length === 0) return "no files yet";
-  return `${plural(files.length, "file")}, ${formatBytes(sum(files.map((file) => file[1])))}`;
-}
-
-function changeOf(scenario: Scenario, index: number): string {
-  const [frame, last] = [scenario.frames[index], scenario.frames[index - 1]];
-  if (!frame) return "";
-  const target = scenario.target_file_size_bytes;
-  const now = filesOf(frame);
-  const before = last ? filesOf(last) : [];
-  const ids = (files: readonly FileBox[]) => new Set(files.map((file) => file[0]));
-  const [had, has] = [ids(before), ids(now)];
-  const added = now.filter((file) => !had.has(file[0]));
-  const gone = before.filter((file) => !has.has(file[0]));
-  if (mergesAt(scenario, index) && gone.length > 0)
-    return `Compaction replaced ${describeFiles(gone, target)} with ${describeFiles(added, target)}.`;
-  if (added.length > 0) return `A writer added ${describeFiles(added, target)}.`;
-  const cleaned = frame.step.deleted_objects ?? 0;
-  if (cleaned > 0)
-    return `${operationName(frame.step.op)} deleted ${plural(cleaned, "file")} that the table no longer uses.`;
-  return "The files of the table did not change.";
-}
-
-/** What happened at a frame, and what a reader of the whole table has to open after it. */
-export function tellFrame(scenario: Scenario, index: number): string {
-  const count = scenario.frames[index] ? filesOf(scenario.frames[index]).length : 0;
-  return `${changeOf(scenario, index)} A query over the whole table now opens ${plural(count, "file")}.`;
 }
 
 /** "24 pass, 1 finding and 3 not exercised", in the order of the matrix legend. */

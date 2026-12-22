@@ -1,0 +1,5 @@
+/* Entry stylesheet of the guide. */
+@import "../design/base.css";
+@import "../design/mark.css";
+@import "../shell/site.css";
+@import "./guide.css";

@@ -1,4 +1,120 @@
-/* The parts every page of the site shares: width, buttons, header, menu and footer. */
+/* The parts every page of the site shares: sections, width, buttons, header, menu and footer. */
+html {
+  scroll-behavior: smooth;
+  background: var(--tw-depth-5);
+}
+
+body {
+  font-size: 18px;
+  line-height: 1.55;
+}
+
+/* Sections go down from the surface. Each one reaches up into the last with a dithered wave edge. */
+.section {
+  position: relative;
+  padding: 84px 0 116px;
+  background: var(--depth);
+}
+
+.section--1 {
+  --depth: var(--tw-depth-1);
+}
+
+.section--2 {
+  --depth: var(--tw-depth-2);
+}
+
+.section--3 {
+  --depth: var(--tw-depth-3);
+}
+
+.section--4 {
+  --depth: var(--tw-depth-4);
+}
+
+.section--5 {
+  --depth: var(--tw-depth-5);
+}
+
+.section::before,
+.section:last-child::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 60px;
+  background: var(--depth);
+  /* The script draws the edge. Without it the sections meet in a straight line. */
+  mask: var(--water-edge, linear-gradient(transparent, transparent)) 0 0 / 240px 60px repeat-x;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+/* The last one hangs into the deep water of the footer. */
+.section:last-child::after {
+  top: 100%;
+  bottom: auto;
+  z-index: 1;
+  scale: 1 -1;
+}
+
+.section h2 {
+  max-width: 21ch;
+  font-size: clamp(30px, 4.1vw, 57px);
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.section h3 {
+  margin-bottom: 8px;
+  font-family: var(--tw-font-display);
+  font-size: 25px;
+  font-weight: 750;
+  font-stretch: 112.5%;
+  line-height: 1.15;
+}
+
+.section__head {
+  display: grid;
+  grid-template-columns: 7fr 4fr;
+  gap: 40px;
+  align-items: last baseline;
+  margin-bottom: 40px;
+}
+
+.section__head p {
+  color: var(--tw-text-muted);
+  font-size: 19px;
+}
+
+.source {
+  max-width: 78ch;
+  margin-top: 22px;
+  color: var(--tw-text-muted);
+  font-size: 16px;
+}
+
+.absent {
+  padding: 28px;
+  border-radius: 14px;
+  background: var(--tw-surface);
+}
+
+.fps {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 3;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--tw-surface);
+  color: var(--tw-text);
+  font-family: var(--tw-font-mono);
+  font-size: 14px;
+}
+
 .site-wrap {
   width: min(1360px, 100% - 48px);
   margin-inline: auto;
@@ -172,7 +288,49 @@
   outline-color: var(--water-tone-0);
 }
 
+/* A page without moving water: the header is in the flow, and the deep water is a picture. */
+.page {
+  background: var(--tw-depth-1);
+}
+
+.page .section h2 {
+  max-width: 30ch;
+  font-size: clamp(26px, 2.8vw, 40px);
+}
+
+.page > .site-header {
+  position: relative;
+}
+
+.site-header [aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 7px;
+}
+
+.site-footer--still {
+  background: var(--water-tone-7) var(--water-deep) 0 0 / 24px 480px repeat-x;
+  image-rendering: pixelated;
+}
+
+.page .site-footer {
+  min-height: 420px;
+}
+
 @media (max-width: 1000px) {
+  body {
+    font-size: 17px;
+  }
+
+  .section {
+    padding: 72px 0 90px;
+  }
+
+  .section__head {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
   .site-header__row {
     gap: 10px;
   }

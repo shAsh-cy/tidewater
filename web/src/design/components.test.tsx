@@ -1,18 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
-import {
-  Badge,
-  Button,
-  DataTable,
-  Slider,
-  StatePanel,
-  Tabs,
-  Toggle,
-  Tooltip,
-  panelId,
-  tabId,
-} from "./components";
+import { Badge, Button, DataTable, Slider, StatePanel, Tabs, Tooltip, panelId, tabId } from "./components";
 
 it("renders a button with an icon and passes clicks through", async () => {
   const onClick = vi.fn();
@@ -30,17 +19,6 @@ it("renders a button with an icon and passes clicks through", async () => {
 it("renders an icon-only button named by its label", () => {
   render(<Button icon="next" aria-label="Next frame" disabled />);
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Next frame" }).disabled).toBe(true);
-});
-
-it("toggles a switch", async () => {
-  const onChange = vi.fn();
-  const { rerender } = render(<Toggle label="Dark theme" checked={false} onChange={onChange} icon="sun" />);
-  const toggle = screen.getByRole("switch", { name: "Dark theme" });
-  expect(toggle.getAttribute("aria-checked")).toBe("false");
-  await userEvent.click(toggle);
-  expect(onChange).toHaveBeenCalledWith(true);
-  rerender(<Toggle label="Dark theme" checked onChange={onChange} />);
-  expect(toggle.getAttribute("aria-checked")).toBe("true");
 });
 
 it("labels a slider and reports changes with the value text", () => {

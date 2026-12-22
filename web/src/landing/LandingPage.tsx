@@ -10,7 +10,7 @@ import type { LandingEvidence } from "./evidence";
 import type { CostFacts, HeroFacts } from "./facts";
 import { Findings } from "./Findings";
 import { Hero } from "./Hero";
-import { Lapse, type LapseData } from "./Lapse";
+import { LapseSection, type LapseData } from "./LapseSection";
 import { RunIt } from "./RunIt";
 import { StorySection } from "./StorySection";
 import { useStore } from "./store";
@@ -34,10 +34,13 @@ export function LandingPage({ water, controller, evidence, hero, lapse, cost }: 
         onToggleTheme={() => {
           controller.toggleTheme();
         }}
+        onMenu={(open) => {
+          controller.setMenuOpen(open);
+        }}
       />
       <main>
         <Hero water={water} controller={controller} facts={hero} />
-        <Lapse data={lapse} controller={controller} />
+        <LapseSection data={lapse} controller={controller} />
         <StorySection matrix={evidence.matrix} controller={controller} />
         <Findings matrix={evidence.matrix} bugs={evidence.bugs} />
         <CostSection facts={cost} />

@@ -1,0 +1,9 @@
+{
+  "command": "tidewater check --scenario fragment-and-heal",
+  "output": [
+    "engine tidewater 0.1.0, tier model",
+    "  fragment-and-heal: 28 steps, pass",
+    "0 of 1 runs violated an invariant"
+  ],
+  "commit": "0b7e5d7077ea"
+}

@@ -66,7 +66,10 @@ interface Versioned {
 }
 
 /** Reads the evidence as the build does, with one document changed. */
-function changed<K extends keyof Files>(path: K, change: (value: Files[K]) => void): LandingEvidence {
+function changed<K extends keyof Files>(
+  path: K,
+  change: (value: Files[K]) => void,
+): Promise<LandingEvidence> {
   const value = raw(path) as Files[K];
   change(value);
   replaced.set(path, JSON.stringify(value));
@@ -74,8 +77,8 @@ function changed<K extends keyof Files>(path: K, change: (value: Files[K]) => vo
 }
 
 describe("the published numbers", () => {
-  it("shows the status of every run in its own row and column", () => {
-    openLanding(readPublished());
+  it("shows the status of every run in its own row and column", async () => {
+    openLanding(await readPublished());
     const { cells, scenarios } = raw("matrix.json") as MatrixFile;
     const words: Record<string, string> = {
       pass: "Pass",
@@ -95,8 +98,8 @@ describe("the published numbers", () => {
     );
   });
 
-  it("says that the scenario of the story sets up the case only for the engines where it did", () => {
-    openLanding(readPublished());
+  it("says that the scenario of the story sets up the case only for the engines where it did", async () => {
+    openLanding(await readPublished());
     const { cells } = raw("matrix.json") as MatrixFile;
     const runs = cells.filter(({ scenario }) => scenario === "race-the-merge");
     const missed = runs.filter(({ status }) => ["not_exercised", "not_run", "unsupported"].includes(status));
@@ -105,16 +108,16 @@ describe("the published numbers", () => {
     expect(textOf("story")).not.toContain("for every engine");
   });
 
-  it("does not say that every query opens all files, because the files belong to two days", () => {
-    openLanding(readPublished());
+  it("does not say that every query opens all files, because the files belong to two days", async () => {
+    openLanding(await readPublished());
     const { frames } = raw(HEAL) as ScenarioFile;
     // A query for one day opens the files of that day, as the time-lapse says of the whole table.
     expect(frames.at(-1)?.partitions).toHaveLength(2);
     expect(document.querySelector(".hero__files")?.textContent).not.toMatch(/every query/i);
   });
 
-  it("shows the requests and the price of the run, row by row and in total", () => {
-    openLanding(readPublished());
+  it("shows the requests and the price of the run, row by row and in total", async () => {
+    openLanding(await readPublished());
     const { operations, price_tables: tables } = raw("cost.json") as CostFile;
     const price = tables.find((table) => !table.verify_before_use);
     const rows = [...(document.querySelector<HTMLTableElement>(".bill")?.rows ?? [])].slice(1);
@@ -132,8 +135,8 @@ describe("the published numbers", () => {
     expect(textOf("cost")).toContain(`${Math.floor(1 / dollars).toLocaleString("en-US")} runs.`);
   });
 
-  it("shows one mark for each planted bug that ran", () => {
-    openLanding(readPublished());
+  it("shows one mark for each planted bug that ran", async () => {
+    openLanding(await readPublished());
     const { mutants } = raw("mutants.json") as MutantsFile;
     const ran = mutants.filter(({ status }) => status !== "not_applicable");
     const caught = ran.filter(({ detected, required }) => detected > 0 && detected >= required);
@@ -152,35 +155,35 @@ describe("other evidence than the published one", () => {
     ["matrix.json", "findings", "make engines"],
     ["mutants.json", "findings", "make mutants-full"],
     ["cost.json", "cost", "make bench"],
-  ])("names the command that writes %s when only that file is missing", (path, section, command) => {
+  ])("names the command that writes %s when only that file is missing", async (path, section, command) => {
     replaced.set(path, null);
-    openLanding(readPublished());
+    openLanding(await readPublished());
     expect(screen.getAllByText(/has not been generated yet/)).toHaveLength(1);
     expect(textOf(section)).toContain(`has not been generated yet. ${command} writes it.`);
   });
 
   it.each([HEAL, "matrix.json", "mutants.json", "cost.json"] as const)(
     "ends the build when %s has a version it does not know",
-    (path) => {
+    async (path) => {
       const build = () =>
         changed(path, (value) => {
           value.schema_version = "9.0";
         });
-      expect(build).toThrow(/does not match the report schema/);
+      await expect(build()).rejects.toThrow(/does not match the report schema/);
     },
   );
 
-  it("ends the build at a status that the schema does not have", () => {
+  it("ends the build at a status that the schema does not have", async () => {
     const build = () =>
       changed("matrix.json", ({ cells }) => {
         if (cells[0]) cells[0].status = "mostly_fine";
       });
-    expect(build).toThrow(/does not match the report schema/);
+    await expect(build()).rejects.toThrow(/does not match the report schema/);
   });
 
-  it("claims no finding when there is none, and never counts another status as a pass", () => {
+  it("claims no finding when there is none, and never counts another status as a pass", async () => {
     openLanding(
-      changed("matrix.json", ({ cells }) => {
+      await changed("matrix.json", ({ cells }) => {
         cells.forEach((cell, i) => {
           delete cell.disclosure;
           cell.status = ["observed", "unsupported", "not_run"][i] ?? "pass";
@@ -195,9 +198,9 @@ describe("other evidence than the published one", () => {
   it.each([
     [1, "1 day of small"],
     [3, "3 days of small"],
-  ])("tells the time-lapse of %i partitions", (days, title) => {
+  ])("tells the time-lapse of %i partitions", async (days, title) => {
     openLanding(
-      changed(HEAL, ({ frames }) => {
+      await changed(HEAL, ({ frames }) => {
         for (const frame of frames) {
           const files = frame.partitions[0]?.files ?? [];
           frame.partitions = Array.from({ length: days }, (_, day) => ({
@@ -213,23 +216,23 @@ describe("other evidence than the published one", () => {
     expect(screen.getByText(`${15 * days} small files`)).toBeTruthy();
   });
 
-  it("writes whole sentences about a run without cells and without bugs", () => {
-    const { matrix } = changed("matrix.json", (value) => {
+  it("writes whole sentences about a run without cells and without bugs", async () => {
+    const { matrix } = await changed("matrix.json", (value) => {
       value.cells = [];
     });
-    const { bugs } = changed("mutants.json", (value) => {
+    const { bugs } = await changed("mutants.json", (value) => {
       value.mutants = [];
     });
-    openLanding({ ...readPublished(), matrix, bugs });
+    openLanding({ ...(await readPublished()), matrix, bugs });
     const sentences = [...document.querySelectorAll("#findings h3 + p")].map((p) => p.textContent);
     expect(sentences).toHaveLength(2);
     for (const text of sentences) expect(text).not.toMatch(/^\.|\s\.$/);
   });
 
-  it("writes a name from a report as text", () => {
+  it("writes a name from a report as text", async () => {
     const name = `<img src=x onerror=alert(1)>${"region".repeat(30)}`;
     openLanding(
-      changed("matrix.json", ({ scenarios }) => {
+      await changed("matrix.json", ({ scenarios }) => {
         if (scenarios[0]) scenarios[0].title = name;
       }),
     );

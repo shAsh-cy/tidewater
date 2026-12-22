@@ -57,7 +57,15 @@ configure({ asyncUtilTimeout: 10_000 });
 export const scrolledIntoView = vi.fn();
 Element.prototype.scrollIntoView = scrolledIntoView;
 
+/** jsdom has no layout, so nothing comes into sight. Tests that need it have fakeBrowser. */
+class IntersectionObserverStub {
+  observe = vi.fn();
+  disconnect = vi.fn();
+}
+
 vi.stubGlobal("ResizeObserver", ResizeObserverStub);
+vi.stubGlobal("IntersectionObserver", IntersectionObserverStub);
+HTMLCanvasElement.prototype.toDataURL = () => "data:,";
 HTMLCanvasElement.prototype.getContext = (() => canvasContext) as never;
 
 afterEach(() => {

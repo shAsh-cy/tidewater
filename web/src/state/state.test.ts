@@ -4,13 +4,12 @@ import { bundle, fixture } from "../testing/harness";
 import * as actions from "./actions";
 import {
   activeData,
-  heroFocus,
-  heroFrame,
-  heroScenario,
   isUserReport,
   openCell,
   openPlayback,
   playbackStepIndex,
+  shownPartition,
+  shownScenario,
 } from "./selectors";
 import { initialState, type AppState } from "./store";
 
@@ -40,9 +39,8 @@ describe("view, theme and motion", () => {
 
 describe("time-lapse", () => {
   it("starts playing when the scenario on screen arrives", () => {
-    expect(loaded.hero).toMatchObject({ scenario: "append-only", frame: 0, playing: true });
-    expect(heroScenario(loaded)).toBe(scenario);
-    expect(heroFrame(loaded)).toBe(scenario.frames[0]);
+    expect(loaded.lapse).toMatchObject({ scenario: "append-only", frame: 0, playing: true });
+    expect(shownScenario(loaded)).toBe(scenario);
   });
 
   it("does not autoplay under reduced motion, or for a scenario that is not on screen", () => {
@@ -52,16 +50,16 @@ describe("time-lapse", () => {
       actions.selectScenario("append-only"),
       actions.setScenario("append-only", ready(scenario)),
     );
-    expect(reduced.hero.playing).toBe(false);
+    expect(reduced.lapse.playing).toBe(false);
     const other = actions.setScenario("append-only", ready(scenario))(initialState);
-    expect(other.hero).toBe(initialState.hero);
-    expect(actions.setScenario("fragment-and-heal", LOADING)(initialState).hero.playing).toBe(false);
+    expect(other.lapse).toBe(initialState.lapse);
+    expect(actions.setScenario("fragment-and-heal", LOADING)(initialState).lapse.playing).toBe(false);
   });
 
   it("ticks to the last frame and stops", () => {
     let state = loaded;
     for (let i = 0; i < 10; i += 1) state = actions.tick()(state);
-    expect(state.hero).toMatchObject({ frame: scenario.frames.length - 1, playing: false });
+    expect(state.lapse).toMatchObject({ frame: scenario.frames.length - 1, playing: false });
     expect(actions.tick()(state)).toBe(state);
   });
 
@@ -71,46 +69,47 @@ describe("time-lapse", () => {
   });
 
   it("pauses and clamps when the user scrubs", () => {
-    expect(actions.setFrame(3)(loaded).hero).toMatchObject({ frame: 3, playing: false });
-    expect(actions.setFrame(99)(loaded).hero.frame).toBe(scenario.frames.length - 1);
-    expect(actions.setFrame(-4)(loaded).hero.frame).toBe(0);
-    expect(actions.stepFrame(1)(actions.setFrame(2)(loaded)).hero.frame).toBe(3);
-    expect(actions.setFrame(2)(initialState).hero.frame).toBe(0);
+    expect(actions.setFrame(3)(loaded).lapse).toMatchObject({ frame: 3, playing: false });
+    expect(actions.setFrame(99)(loaded).lapse.frame).toBe(scenario.frames.length - 1);
+    expect(actions.setFrame(-4)(loaded).lapse.frame).toBe(0);
+    expect(actions.setFrame(2)(initialState).lapse.frame).toBe(0);
   });
 
   it("toggles play, restarting from the first frame at the end", () => {
     const paused = actions.togglePlaying()(loaded);
-    expect(paused.hero.playing).toBe(false);
-    expect(actions.togglePlaying()(actions.setFrame(2)(loaded)).hero).toMatchObject({
+    expect(paused.lapse.playing).toBe(false);
+    expect(actions.togglePlaying()(actions.setFrame(2)(loaded)).lapse).toMatchObject({
       frame: 2,
       playing: true,
     });
     const atEnd = actions.setFrame(99)(loaded);
-    expect(actions.togglePlaying()(atEnd).hero).toMatchObject({ frame: 0, playing: true });
+    expect(actions.togglePlaying()(atEnd).lapse).toMatchObject({ frame: 0, playing: true });
   });
 
   it("resolves the highlighted partition", () => {
-    expect(heroFocus(initialState)).toBeNull();
-    expect(heroFocus(loaded)).toBe("ts_day=2026-12-01");
-    expect(heroFocus(actions.setFocus("ts_day=2026-12-03")(loaded))).toBe("ts_day=2026-12-03");
-    expect(heroFocus(actions.setFocus("no-such-partition")(loaded))).toBe("ts_day=2026-12-01");
+    expect(shownPartition(initialState)).toBeNull();
+    expect(shownPartition(loaded)).toBe("ts_day=2026-12-01");
+    expect(shownPartition(actions.setFocus("ts_day=2026-12-03")(loaded))).toBe("ts_day=2026-12-03");
+    expect(shownPartition(actions.setFocus("no-such-partition")(loaded))).toBe("ts_day=2026-12-01");
     const withFocus = fixture("scenarios/merge-pressure.json", "scenario");
     const state = apply(
       initialState,
       actions.selectScenario(withFocus.name),
       actions.setScenario(withFocus.name, ready(withFocus)),
     );
-    expect(heroFocus(state)).toBe(withFocus.focus_partition);
+    expect(shownPartition(state)).toBe(withFocus.focus_partition);
   });
 
-  it("tracks the hovered file without churning the state", () => {
+  it("tracks the file under the pointer without churning the state", () => {
     const file = scenario.frames[0]?.partitions[0]?.files[0];
     if (!file) throw new Error("fixture has no file");
-    const hovered = actions.setHover({ partition: "ts_day=2026-12-01", file })(loaded);
-    expect(hovered.hero.hover?.file).toBe(file);
-    expect(actions.setHover({ partition: "ts_day=2026-12-01", file })(hovered)).toBe(hovered);
-    expect(actions.setHover(null)(hovered).hero.hover).toBeNull();
-    expect(actions.setHover(null)(loaded)).toBe(loaded);
+    const at = { partition: "ts_day=2026-12-01", file, x: 3, y: 4 };
+    const pointed = actions.pointAt(at)(loaded);
+    expect(pointed.lapse.pointed).toBe(at);
+    expect(actions.pointAt(at)(pointed)).toBe(pointed);
+    // The file under the pointer can be gone in another frame.
+    expect(actions.setFrame(2)(pointed).lapse.pointed).toBeNull();
+    expect(actions.pointAt(null)(loaded)).toBe(loaded);
   });
 });
 
@@ -161,14 +160,14 @@ describe("user report", () => {
     expect(isUserReport(state)).toBe(true);
     expect(activeData(state)).toBe(data);
     expect(state.view).toBe("matrix");
-    expect(state.hero).toMatchObject({ scenario: "merge-pressure", frame: 0, playing: false });
+    expect(state.lapse).toMatchObject({ scenario: "merge-pressure", frame: 0, playing: false });
   });
 
   it("keeps the current scenario name when the report has it, or has none", () => {
     const same = datasetFromDocument(scenario);
-    expect(actions.showUserReport("s.json", same, "timelapse")(loaded).hero.scenario).toBe("append-only");
+    expect(actions.showUserReport("s.json", same, "timelapse")(loaded).lapse.scenario).toBe("append-only");
     const none = datasetFromDocument(fixture("soak.json", "soak"));
-    expect(actions.showUserReport("s.json", none, "teeth")(loaded).hero.scenario).toBe("append-only");
+    expect(actions.showUserReport("s.json", none, "bugs")(loaded).lapse.scenario).toBe("append-only");
   });
 
   it("does not autoplay evidence that arrives while a report is shown", () => {
@@ -177,20 +176,25 @@ describe("user report", () => {
       actions.showUserReport("mine.json", data, "timelapse"),
       actions.setScenario("merge-pressure", ready(scenario)),
     );
-    expect(state.hero.playing).toBe(false);
+    expect(state.lapse.playing).toBe(false);
   });
 
   it("records a rejected file and pauses", () => {
     const state = actions.dropFailed("bad.json", "not JSON")(loaded);
     expect(state.dropError).toEqual({ fileName: "bad.json", reason: "not JSON" });
-    expect(state.hero.playing).toBe(false);
+    expect(state.lapse.playing).toBe(false);
+  });
+
+  it("puts a view in the place of the message about a rejected file", () => {
+    const failed = actions.dropFailed("bad.json", "not JSON")(loaded);
+    expect(actions.setView("timelapse")(failed).dropError).toBeNull();
   });
 
   it("goes back to the published evidence", () => {
     const state = apply(loaded, actions.showUserReport("mine.json", data, "cost"), actions.backToEvidence());
     expect(state.user).toBeNull();
     expect(state.dropError).toBeNull();
-    expect(state.hero.scenario).toBe("fragment-and-heal");
+    expect(state.lapse.scenario).toBe("fragment-and-heal");
     expect(activeData(state)).toBe(state.evidence);
   });
 });

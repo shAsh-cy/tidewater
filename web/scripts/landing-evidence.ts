@@ -4,8 +4,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Plugin } from "vite";
 import type { TidewaterDocument } from "../src/generated/report";
+import type { Validators } from "../src/data/parse.ts";
+import { VALIDATORS } from "../src/data/validators.ts";
 import type { LandingEvidence } from "../src/landing/evidence.ts";
-import { outcome } from "../src/teeth/outcome.ts";
+import { outcome } from "../src/bugs/outcome.ts";
 
 const MODULE = "virtual:landing-evidence";
 const RESOLVED = `\0${MODULE}`;
@@ -15,25 +17,28 @@ export const LANDING_SCENARIO = "scenarios/tidewater-fragment-and-heal.json";
 
 type Kind = TidewaterDocument["kind"];
 type DocumentOf<K extends Kind> = Extract<TidewaterDocument, { kind: K }>;
-type Validators = Readonly<Record<Kind, (value: unknown) => boolean>>;
 
 function reader(dir: string, validators: Validators) {
-  return <K extends Kind>(path: string, kind: K): DocumentOf<K> | null => {
+  return async <K extends Kind>(path: string, kind: K): Promise<DocumentOf<K> | null> => {
     const file = resolve(dir, path);
     if (!existsSync(file)) return null;
     const value: unknown = JSON.parse(readFileSync(file, "utf8"));
-    if (!validators[kind](value)) throw new Error(`${file} does not match the report schema (${kind})`);
+    const valid = await validators[kind]();
+    if (!valid(value)) throw new Error(`${file} does not match the report schema (${kind})`);
     return value as DocumentOf<K>;
   };
 }
 
-export function readLandingEvidence(dir: string, validators: Validators): LandingEvidence {
+export async function readLandingEvidence(dir: string, validators: Validators): Promise<LandingEvidence> {
   const read = reader(dir, validators);
-  const matrix = read("matrix.json", "matrix");
-  const mutants = read("mutants.json", "mutants");
-  const cost = read("cost.json", "cost");
+  const [scenario, matrix, mutants, cost] = await Promise.all([
+    read(LANDING_SCENARIO, "scenario"),
+    read("matrix.json", "matrix"),
+    read("mutants.json", "mutants"),
+    read("cost.json", "cost"),
+  ]);
   return {
-    scenario: read(LANDING_SCENARIO, "scenario"),
+    scenario,
     matrix: matrix && {
       engines: matrix.engines,
       scenarios: matrix.scenarios,
@@ -55,9 +60,7 @@ export function landingEvidence(dir: string): Plugin {
     resolveId: (id) => (id === MODULE ? RESOLVED : null),
     async load(id) {
       if (id !== RESOLVED) return null;
-      // Written by "npm run gen", so it is not there yet when this file is loaded for other work.
-      const validators = (await import("../src/generated/validate.js")) as unknown as Validators;
-      const text = JSON.stringify(readLandingEvidence(dir, validators));
+      const text = JSON.stringify(await readLandingEvidence(dir, VALIDATORS));
       return `export default JSON.parse(${JSON.stringify(text)});`;
     },
   };

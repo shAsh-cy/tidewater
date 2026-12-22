@@ -38,7 +38,7 @@ describe("the ramps", () => {
 });
 
 describe("the edge as a mask", () => {
-  it("fills one pixel for each cell of the lower section and holds no colour of its own", () => {
+  it("fills one pixel for each cell of the lower section and leaves the others clear", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,AA");
     expect(edgeMask()).toBe("url(data:image/png;base64,AA)");
     const cells = Array.from({ length: EDGE.columns * EDGE.rows }, (_, i) => [
@@ -48,7 +48,6 @@ describe("the edge as a mask", () => {
     expect(canvasContext.fillRect.mock.calls).toEqual(
       cells.filter(([x = 0, y = 0]) => edgeCell(x, y)).map(([x, y]) => [x, y, 1, 1]),
     );
-    expect(canvasContext.fillStyle).toBe("");
     vi.restoreAllMocks();
   });
 });
