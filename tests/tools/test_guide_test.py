@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import re
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -55,6 +58,12 @@ new
 ```sh
 git restore word.txt
 git diff --exit-code
+git status
+```
+
+```text
+...
+nothing to commit, working tree clean
 ```
 """
 
@@ -97,6 +106,11 @@ def test_blocks_have_their_heading_output_and_reason() -> None:
         ("a", "a\nb", False),
         ("a\n\nb", "\x1b[32ma\x1b[0m  \nb\n", True),
         ("(x)", "x", False),
+        ("exit code 2", "exit code 6", False),
+        ("exit code 2...", "exit code 25", False),
+        ("1 of 1 searches", "1 of 5 searches", False),
+        ("found in 1 of 1", "found in 11 of 1", False),
+        ("1 of 1 | 10", "1 of 1 | 12", True),
     ],
 )
 def test_an_output_fits_what_the_guide_shows(expected: str, actual: str, result: bool) -> None:
@@ -114,11 +128,31 @@ def test_an_output_fits_what_the_guide_shows(expected: str, actual: str, result:
         ("Runs until you press Ctrl and C.\n\n```sh\nx\n```\n", "no output says when it is ready"),
         (CHANGE.replace("git diff --exit-code\n", ""), "needs an edit, a proof, and an undo"),
         (CHANGE.replace("```diff", "```sh"), "needs an edit, a proof, and an undo"),
+        (CHANGE.replace("git status\n", ""), "needs an edit, a proof, and an undo"),
+        (CHANGE.replace("nothing to commit, working tree clean\n", ""), "needs an edit, a proof, and an undo"),
+        (CHANGE.replace("Change 1", "Problem 1").replace("git status\n", ""), "needs an edit, a proof, and an undo"),
+        ("# G\n\n~~~sh\nx\n", "docs/BEGINNERS.md:3: a fence"),
+        ("````sh\nx\n", "docs/BEGINNERS.md:1: a fence"),
+        ("- one:\n\n  ```sh\n", "docs/BEGINNERS.md:3: a fence"),
+        ("- ```sh\n", "docs/BEGINNERS.md:1: a fence"),
+        ("> ```sh\n", "docs/BEGINNERS.md:1: a fence"),
+        ("```sh\nx\n```\n\n```sh\nx\n", "docs/BEGINNERS.md:5: a fence"),
+        ("Do this:\n\n    rm x\n", "docs/BEGINNERS.md:3: code by indentation"),
+        ("Do this:\n\n\trm x\n", "docs/BEGINNERS.md:3: code by indentation"),
     ],
 )
 def test_a_guide_that_cannot_be_tested_is_refused(text: str, problem: str) -> None:
-    (found,) = TOOL.problems_in(TOOL.blocks_of(text))
+    (found,) = TOOL.problems_in(text)
     assert problem in found
+
+
+def test_a_fence_that_is_closed_by_a_longer_one_is_refused() -> None:
+    text = "```sh\nx\n````\n\n```sh\ny\n```\n"
+    assert any("docs/BEGINNERS.md:3: a fence" in found for found in TOOL.problems_in(text))
+
+
+def test_code_in_a_block_may_be_indented() -> None:
+    assert TOOL.problems_in("```sh\nif true; then\n    ls\nfi\n```\n") == []
 
 
 def test_a_guide_runs_in_a_clone(repository: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -138,6 +172,8 @@ def test_a_guide_runs_in_a_clone(repository: Path, capsys: pytest.CaptureFixture
         ('echo "3 files, 0 errors"', "false", "exit code 1"),
         ("-old", "-other", "patch does not apply"),
         ("git restore word.txt\n", "", "exit code 1"),
+        ("cat word.txt\n", "cat word.txt\ntouch new.txt\n", "the output is not the one shown"),
+        ("git restore word.txt\n", "git add word.txt\n", "the output is not the one shown"),
         ("```sh\necho", "```bash\necho", "no rule for a block in bash"),
     ],
 )
@@ -187,6 +223,10 @@ ready at 80
         ("echo ready at 81; sleep 1000", 0),
         ("trap 'echo bye; exit 0' INT; echo ready at 81; while true; do sleep 0.1; done", 0),
         ("trap '' INT; echo ready at 81; while true; do sleep 0.1; done", 124),
+        ("echo ready at 81", 1),
+        ("echo ready at 81; sleep 0.3; exit 3", 3),
+        ("trap 'exit 5' INT; echo ready at 81; while true; do sleep 0.1; done", 5),
+        ("trap 'exit 130' INT; echo ready at 81; while true; do sleep 0.1; done", 0),
         ("echo no", 1),
         ("echo no; exit 7", 7),
         ("echo no; sleep 1000", 124),
@@ -216,11 +256,44 @@ def test_times_go_into_the_table_of_the_guide(repository: Path) -> None:
     assert "Problem" not in text
 
 
+def placement_of(edit: str, directory: Path) -> str:
+    """What git says about an edit that does not fit, or that fits at another line than it names."""
+    command = ["git", "apply", "--check", "--verbose", "-"]
+    environment = {"PATH": os.environ["PATH"], "LC_ALL": "C"}
+    done = subprocess.run(
+        command, check=False, input=edit, capture_output=True, text=True, cwd=directory, env=environment
+    )
+    if done.returncode or "offset" in done.stderr:
+        return done.stderr
+    return "".join(misplaced(edit, directory))
+
+
+def misplaced(edit: str, directory: Path) -> Iterator[str]:
+    """The places whose old lines are not at the number after ``@@ -``, where a reader looks. Git ignores it."""
+    for part in re.split(r"^--- a/", edit, flags=re.MULTILINE)[1:]:
+        lines = (directory / part.partition("\n")[0]).read_text(encoding="utf-8").splitlines()
+        for start, body in re.findall(r"^@@ -(\d+).*\n((?:[-+ ].*\n?|\n)*)", part, flags=re.MULTILINE):
+            old = [line[1:] for line in body.splitlines() if not line.startswith("+")]
+            first = int(start) - 1
+            if lines[first : first + len(old)] != old:
+                yield f"the old lines are not at line {start}\n"
+
+
+def test_an_edit_that_names_the_wrong_line_is_seen(repository: Path) -> None:
+    Path("word.txt").write_text("a\na\na\nb\nold\nz\n", encoding="utf-8")
+    edit = "--- a/word.txt\n+++ b/word.txt\n@@ -%d,3 +%d,3 @@\n b\n-old\n+new\n z\n"
+    assert placement_of(edit % (4, 4), repository) == ""
+    assert "offset" in placement_of(edit % (2, 2), repository)
+    assert placement_of(edit % (2, 4), repository) == "the old lines are not at line 2\n"
+    assert "does not apply" in placement_of(edit.replace("old", "other") % (4, 4), repository)
+
+
 def test_the_guide_can_be_tested_and_its_edits_apply() -> None:
     """The commands run in ``make guide-test``. An edit that no longer fits the code shows here at once."""
-    blocks = TOOL.blocks_of((REPOSITORY / TOOL.GUIDE).read_text(encoding="utf-8"))
-    assert TOOL.problems_in(blocks) == []
+    text = (REPOSITORY / TOOL.GUIDE).read_text(encoding="utf-8")
+    blocks = TOOL.blocks_of(text)
+    assert TOOL.problems_in(text) == []
     assert len({block.heading for block in blocks if TOOL.CHANGE.match(block.heading)}) == 5
     for block in blocks:
         if block.language == "diff":
-            subprocess.run(["git", "apply", "--check", "-"], input=block.body, text=True, check=True, cwd=REPOSITORY)
+            assert placement_of(block.body, REPOSITORY) == "", block.place

@@ -7,7 +7,8 @@ test:`` and gives the reason, which the reader sees too. When that paragraph sta
 press Ctrl and C`` the command is stopped that way once it has printed what the guide shows.
 
 In an expected output a line ``...`` stands for any lines, ``...`` inside a line for any
-characters, and a number for any number, except that zero is only equal to zero.
+characters, and a number for any number, except that zero is only equal to zero. An exit code and both
+numbers of ``N of M`` are compared as they are.
 
 The clone holds the last commit. Changes that are not committed are not tested. With ``--record``
 the times of a passing run are written into the table of the guide.
@@ -38,17 +39,25 @@ TIMES_REGION = "guide-times"
 BLOCK_LIMIT_S = 1800
 STOP_LIMIT_S = 20
 """How long a command may take to end after Ctrl and C."""
+SETTLE_S = 1
+"""How long a command that runs on has to stay after it is ready."""
+STOPPED = (0, -signal.SIGINT, 128 + signal.SIGINT)
+"""The statuses of a command that ended because of Ctrl and C."""
 STATUS_TOO_LONG = 124
 COMMANDS = ("sh", "powershell")
 CHANGE = re.compile(r"Change \d")
 """The headings of the worked changes. Each has an edit, a proof and an undo."""
 PROBLEM = re.compile(r"Problem \d")
-UNDO = "git diff --exit-code"
+UNDO = ("git diff --exit-code", "git status")
+CLEAN = "nothing to commit, working tree clean"
 LEFT_OUT = re.compile(r"Not (?:tested|run by the test):\s*(\S.*)", re.DOTALL)
 RUNS_ON = "Runs until you press Ctrl and C"
-FENCE = re.compile(r"^```(\w*)[^\n]*\n(.*?)^```$", re.MULTILINE | re.DOTALL)
+FENCE = re.compile(r"^```(?!`)(\w*)[^\n]*\n(.*?)^```$", re.MULTILINE | re.DOTALL)
+FENCE_LIKE = re.compile(r"[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)*(?:`{3}|~{3})")
+INDENTED = re.compile(r"(?: {4}| {0,3}\t)\s*\S")
 HEADING = re.compile(r"^#+ (.+)$", re.MULTILINE)
 NUMBER = re.compile(r"(?<![\w.])\d+(?:[.,:]\d+)*(?!\w)")
+EXACT = re.compile(r"\bexit code \d+(?!\w)|(?<!\w)\d+ of \d+(?!\w)")
 ANY_NUMBER = r"(?=[\d.,:]*[1-9])\d+(?:[.,:]\d+)*"
 ZERO = r"0+(?:[.,:]0+)*"
 COLOUR = re.compile(r"\x1b\[[\d;]*m")
@@ -100,12 +109,36 @@ def blocks_of(text: str) -> list[Block]:
     return found
 
 
-def problems_in(blocks: Sequence[Block]) -> list[str]:
-    """What keeps the guide from being tested as it is written."""
+def _unread_in(text: str) -> list[str]:
+    """Code that no block accounts for. The reader would see it, and it would not be tested."""
+    fences: set[int] = set()
+    inside: set[int] = set()
+    for match in FENCE.finditer(text):
+        first = text.count("\n", 0, match.start()) + 1
+        last = text.count("\n", 0, match.end()) + 1
+        fences |= {first, last}
+        inside |= set(range(first, last))
     found = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if FENCE_LIKE.match(line) and number not in fences:
+            found.append(f"{GUIDE}:{number}: a fence that belongs to no block; use three backticks and no indentation")
+        elif INDENTED.match(line) and number not in inside:
+            found.append(f"{GUIDE}:{number}: code by indentation; use a block with a language")
+    return found
+
+
+def _is_undo(block: Block) -> bool:
+    return all(command in block.body for command in UNDO) and CLEAN in (block.output or "")
+
+
+def problems_in(text: str) -> list[str]:
+    """What keeps the guide from being tested as it is written."""
+    blocks = blocks_of(text)
+    found = _unread_in(text)
+    edited = {block.heading for block in blocks if block.language == "diff" or CHANGE.match(block.heading)}
     changes: dict[str, list[Block]] = defaultdict(list)
     for block in blocks:
-        if CHANGE.match(block.heading):
+        if block.heading in edited:
             changes[block.heading].append(block)
         if block.language == "text":
             found.append(f"{block.place}: an output without a command block before it")
@@ -117,14 +150,18 @@ def problems_in(blocks: Sequence[Block]) -> list[str]:
             found.append(f"{block.place}: runs until it is stopped, and no output says when it is ready")
     for heading, parts in changes.items():
         run = [block for block in parts if block.language == "sh" and block.left_out is None]
-        if not any(block.language == "diff" for block in parts) or len(run) < 2 or UNDO not in run[-1].body:
-            found.append(f"{heading}: needs an edit, a proof, and an undo that ends with `{UNDO}`")
+        if not any(block.language == "diff" for block in parts) or len(run) < 2 or not _is_undo(run[-1]):
+            found.append(
+                f"{heading}: needs an edit, a proof, and an undo with `{'` and `'.join(UNDO)}` that shows '{CLEAN}'"
+            )
     return found
 
 
 def _piece_pattern(piece: str) -> str:
     if piece == "...":
         return ".*"
+    if EXACT.fullmatch(piece):
+        return rf"(?<!\d){re.escape(piece)}(?!\d)"
     if NUMBER.fullmatch(piece):
         return ANY_NUMBER if re.search("[1-9]", piece) else ZERO
     return re.escape(piece)
@@ -133,7 +170,7 @@ def _piece_pattern(piece: str) -> str:
 def _line_pattern(line: str) -> str:
     if line.strip() == "...":
         return r"(?:.*\n)*?"
-    pieces = re.split(rf"(\.\.\.|{NUMBER.pattern})", line)
+    pieces = re.split(rf"(\.\.\.|{EXACT.pattern}|{NUMBER.pattern})", line)
     return "".join(map(_piece_pattern, pieces)) + r"\n"
 
 
@@ -197,7 +234,7 @@ def _so_far(printed: IO[str]) -> str:
 
 
 def _stopped(process: subprocess.Popen[bytes], block: Block, printed: IO[str]) -> int:
-    """Press Ctrl and C once the block printed what the guide shows. Zero when it ends after that."""
+    """Press Ctrl and C once the block printed what the guide shows. Zero when that is what ended it."""
     deadline = time.monotonic() + BLOCK_LIMIT_S
     while not fits(block.output or "", _so_far(printed)):
         if process.poll() is not None:
@@ -205,9 +242,11 @@ def _stopped(process: subprocess.Popen[bytes], block: Block, printed: IO[str]) -
         if time.monotonic() > deadline:
             return STATUS_TOO_LONG
         time.sleep(0.2)
+    with suppress(subprocess.TimeoutExpired):
+        return process.wait(SETTLE_S) or 1
     os.killpg(process.pid, signal.SIGINT)
-    process.wait(STOP_LIMIT_S)
-    return 0
+    status = process.wait(STOP_LIMIT_S)
+    return 0 if status in STOPPED else status
 
 
 def failure_of(block: Block, status: int, printed: str) -> str | None:
@@ -257,8 +296,9 @@ def main(argv: Sequence[str]) -> int:
     with tempfile.TemporaryDirectory(prefix="tidewater-guide-") as scratch:
         clone = Path(scratch) / "tidewater"
         subprocess.run(["git", "clone", "--quiet", ".", str(clone)], check=True)
-        blocks = blocks_of((clone / GUIDE).read_text(encoding="utf-8"))
-        failures = problems_in(blocks)
+        text = (clone / GUIDE).read_text(encoding="utf-8")
+        blocks = blocks_of(text)
+        failures = problems_in(text)
         if not failures:
             terminal = Terminal(clone, Path(scratch) / "state", reader_environment(os.environ))
             seconds, failures = run_all(blocks, terminal)

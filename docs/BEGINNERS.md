@@ -17,8 +17,8 @@ How to read the boxes:
 
 - A box with commands is for your terminal. Copy it, paste it, press Enter.
 - The box after it shows what you should see. Three dots (`...`) mean that something was left out.
-- Your numbers can differ from the ones shown. A zero, an exit code and a result such as `1 of 1` should
-  be the same.
+- Your numbers can differ from the ones shown. A zero, a result such as `1 of 1`, and an exit
+  code (the number a program leaves behind when it ends) should be the same.
 
 A program follows this guide too. `make guide-test` runs the commands in a fresh copy of the project
 and compares what they print with this page. Where it cannot run a command, the text says so and why.
@@ -563,12 +563,14 @@ The edit is shown as a **diff**. Read it like this:
 
 To open a file, type `nano -l` and its name. The `-l` shows the line numbers. In nano:
 
+- The arrow keys move you around.
 - Ctrl and W searches. Type a few words from the box and press Enter.
 - Ctrl and O saves. It asks for the name of the file. Press Enter.
 - Ctrl and X leaves.
 
 The undo ends with `git diff --exit-code`. It prints nothing when every file is as before. Then
-`git status` says "nothing to commit".
+`git status` says "nothing to commit": there is no change left to save. (A **commit** is a saved state of the
+project.)
 
 ### Change 1: a colour of the website
 
@@ -1215,6 +1217,7 @@ Copy the whole message, not only the last line. Say which command you ran and wh
 | adapter | translates between the harness and one engine |
 | Apache Iceberg | rules for keeping a table in files, so that many programs can share it |
 | catalog | the list of all tables, with the place of each one |
+| commit | a saved state of a project in git |
 | compaction | copying the rows of many small files into a few large ones |
 | curl | a program that downloads files |
 | data file | a file that holds rows of a table |
