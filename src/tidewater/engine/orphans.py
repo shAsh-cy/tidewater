@@ -312,13 +312,13 @@ class OrphanOperation:
         if not self._candidates:
             return Outcome(op=self.op, kind=OutcomeKind.NOTHING_TO_DO, reason="no orphan files past the grace window")
         kind, reason = _summary(self._report)
-        would = self._report.would_delete
+        named = self._report.would_delete or tuple(item.path for item in self._report.rejected)
         return Outcome(
             op=self.op,
             kind=kind,
             reason=reason,
             planned_actions=1,
-            groups=(GroupOutcome(ACTION_ID, kind, reason, files_removed=would),),
+            groups=(GroupOutcome(ACTION_ID, kind, reason, files_removed=named),),
             files_deleted=self._report.deleted,
             bytes_deleted=self._report.bytes_deleted,
         )

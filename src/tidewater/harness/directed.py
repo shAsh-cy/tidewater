@@ -319,21 +319,38 @@ def two_maintainers(search: Search) -> None:
 
 
 def staged_race(search: Search) -> None:
-    """A slow writer commits between an orphan cleanup's listing and its reachability check.
+    """A slow writer commits while an orphan cleanup works: during its listing, between the
+    listing and the reachability check, or between that check and the deletes.
 
-    The files are older than the grace window by then, so only the order of the two steps
-    inside the cleanup protects them. The commit is placed right after the cleanup's first
-    phase: a cleanup that finished before the commit would be entitled to delete the files.
+    The files are older than the grace window by then, so only what the cleanup reads, and
+    when, protects them. The commit never comes later than the second phase: a cleanup that
+    finished before the commit would be entitled to delete the files.
     """
     world = search.driver.world
     search.staged += 1
     rows, files = search.rng.randint(2, 6), search.rng.randint(1, 2)
     search.driver.do(ops.stage(search.staged, world.next_key, rows, files=files))
     search.driver.do(ops.advance(world.config.grace_ms + DAY_MS, force=True))
-    run = search.driver.start(OpKind.ORPHANS, engine=search.engine(), options=_CLEAN)
-    search.driver.do(ops.step(run))
-    search.driver.do(ops.commit_staged(search.staged))
+    engine = search.engine()
+    phases_before = search.rng.randint(0, 2)
+    if phases_before == 0:
+        search.driver.do(ops.during_listing(ops.commit_staged(search.staged), engine=engine))
+    run = search.driver.start(OpKind.ORPHANS, engine=engine, options=_CLEAN)
+    search.driver.steps(run, max(phases_before, 1))
+    if search.staged in world.staged_ids():
+        search.driver.do(ops.commit_staged(search.staged))
     search.driver.do(ops.finish(run))
+
+
+def carried_manifests(search: Search) -> None:
+    """Appends that carry the manifests of the earlier ones forward unchanged, then an expiry
+    of the older snapshots while the retained ones still use those manifests."""
+    fragment(search)
+    if search.rng.percent(50):
+        pin(search)
+    search.driver.append(search.rng.randint(2, 5), days=[search.rng.randint(0, 2)], files=1)
+    search.driver.do(ops.advance(HOUR_MS))
+    search.driver.maintain(OpKind.EXPIRE, engine=search.engine(), options=search.expiry_options())
 
 
 def leftovers(search: Search) -> None:
@@ -371,7 +388,8 @@ MOTIFS: Sequence[tuple[Motif, int]] = (
     (expire, 3),
     (dangling, 3),
     (two_maintainers, 1),
-    (staged_race, 2),
+    (staged_race, 6),
+    (carried_manifests, 2),
     (leftovers, 2),
     (pinned_history, 3),
     (read, 1),

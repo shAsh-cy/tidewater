@@ -1,6 +1,6 @@
 # 0035: Mutants the deletion proof masks, and how the search is directed
 
-Status: accepted
+Status: accepted, decisions 1 and 2 amended by 0130
 
 ## Context
 
@@ -94,3 +94,21 @@ docs/reviews/tests.md (H2, M3, M4, L4) and the later fix pass changed the follow
 - The table therefore has more rows than mistakes; the rows `B05+P01`, `B06+P01`,
   `B12+P01`, `B21+S01`, `S01` and `P01` are not independent mistakes.
 - The control publishes how often each maintenance operation had work in its searches.
+
+## Update: B05, B06, B22 and P01 are observable
+
+ADR 0130 replaces parts of this record.
+
+- "Nothing wrong reaches storage, so there is nothing for the harness to see" was too
+  strong for B05 and B06. Storage does not change, but the outcome names files for removal
+  that the table references. I8 now judges that. The abort itself is still no detection.
+- "With only the proof weakened, nothing wrong happens" was wrong. A commit that lands after
+  the reachability check and before the deletes is caught by the proof alone. `staged_race`
+  now places commits there, and `P01` loses live files.
+- An expiry that does too little violates I9 when the request said what had to go (B22).
+- These four entries have no decision text any more: the gate requires a detection. The
+  detections of `B05+P01` and `B06+P01` can no longer be credited to the B patch alone,
+  because `P01` is detected by itself.
+- I8 is an expected invariant of every row whose planner names files in use: B04, B05, B06
+  and the compounds `B05+P01` and `B06+P01`. A search in which it fires alone is a detection.
+- B21 and S01 stay undetected; ADR 0130 has the argument.

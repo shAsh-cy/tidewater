@@ -9,7 +9,7 @@ paths are spelled to mislead (docs/adr/0038).
 from __future__ import annotations
 
 import posixpath
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -32,7 +32,7 @@ from tidewater.harness.invariants import (
 from tidewater.harness.journal import Deletion
 from tidewater.harness.manifests import Entry
 from tidewater.harness.readers import FILE_COLUMN
-from tidewater.harness.timeline import OUTCOME_COMMITTED, OUTCOME_FAILED, Effect, Lane
+from tidewater.harness.timeline import OUTCOME_COMMITTED, OUTCOME_CRASHED, OUTCOME_FAILED, Effect, Lane
 from tidewater.harness.workloads import TABLE_PROPERTIES, build_rows, table_schema
 from tidewater.iceberg.datafile import UNASSIGNED_SEQUENCE
 from tidewater.iceberg.days import DAY_SPEC
@@ -171,18 +171,44 @@ def rollback(world: World, args: Mapping[str, Any]) -> Effect:
     return effect
 
 
-def _lost_in_the_window(world: World, tracked: TrackedRef, step: int, outcome: str) -> bool:
-    """A ref set inside a maintainer's commit, under a name no requirement could carry: its
-    loss is not held against a run that reports it and deleted nothing the snapshot named."""
-    told = outcome in (OutcomeKind.SAFETY_ABORT.value, OUTCOME_FAILED)
-    return tracked.step == step and told and all(world.store.exists(path) for path in tracked.paths)
-
-
-def check_refs(world: World, state: TableState, step: int, lane: Lane, outcome: str) -> list[Violation]:
-    """Every ref the harness set is still there and points where it was set, unless it outlived
-    its maximum age. ``lane`` and ``outcome`` are those of the step being checked."""
-    found: list[Violation] = []
+def _outlived(world: World, tracked: TrackedRef) -> bool:
+    """Whether the snapshot of the ref is past the ref's maximum age, so that an expiry may take it."""
     now = world.clock.now_ms()
+    stamp = world.ref_times.get(tracked.snapshot_id, now)
+    return tracked.max_age_ms is not None and now - stamp >= tracked.max_age_ms - world.config.max_skew_ms
+
+
+def _lost(name: str, tracked: TrackedRef, step: int, what: str) -> Violation:
+    summary = f"ref {name!r}, set at step {tracked.step} to snapshot {tracked.snapshot_id}, {what}"
+    return Violation(InvariantId.I2.value, step, summary)
+
+
+def judge_unseen_losses(world: World, names: Sequence[str], step: int, outcome: str) -> list[Violation]:
+    """Refs an expiry removed that were created after its last load, under names its commit
+    could not carry. The loss is not held against a run that says it went wrong, or that died
+    before it could say anything, while every file of the ref's snapshot is still stored."""
+    excused = outcome in (OutcomeKind.SAFETY_ABORT.value, OUTCOME_FAILED, OUTCOME_CRASHED)
+    found: list[Violation] = []
+    for name in names:
+        tracked = world.refs.pop(name)
+        if _outlived(world, tracked):
+            continue
+        if not (excused and all(world.store.exists(path) for path in tracked.paths)):
+            found.append(_lost(name, tracked, step, "is gone"))
+            continue
+        world.facts["refs:lost-in-the-window"] = world.facts.get("refs:lost-in-the-window", 0) + 1
+        world.observations.append(
+            f"step {step}: ref {name!r}, created by another client between the maintainer's load and its "
+            f"commit, was removed with snapshot {tracked.snapshot_id}; the run ended {outcome} and every "
+            "file of the snapshot is still in storage"
+        )
+    return found
+
+
+def check_refs(world: World, state: TableState, step: int) -> list[Violation]:
+    """Every ref the harness set is still there and points where it was set, unless it outlived
+    its maximum age. A ref an expiry in flight removed unseen is judged when that run ends."""
+    found: list[Violation] = []
     for known in state.metadata.snapshots:
         world.ref_times.setdefault(known.snapshot_id, known.timestamp_ms)
     for name, tracked in list(world.refs.items()):
@@ -190,24 +216,15 @@ def check_refs(world: World, state: TableState, step: int, lane: Lane, outcome: 
         snapshot = state.metadata.snapshot_by_id(tracked.snapshot_id)
         if current is not None and current.snapshot_id == tracked.snapshot_id and snapshot is not None:
             continue
-        del world.refs[name]
-        stamp = world.ref_times.get(tracked.snapshot_id, now)
-        aged = tracked.max_age_ms is not None and now - stamp >= tracked.max_age_ms - world.config.max_skew_ms
-        if current is None and aged:
+        if current is None and world.window_open(name, tracked):
             continue
-        if lane == Lane.MAINTAINER and _lost_in_the_window(world, tracked, step, outcome):
-            world.facts["refs:lost-in-the-window"] = world.facts.get("refs:lost-in-the-window", 0) + 1
-            world.observations.append(
-                f"step {step}: ref {name!r}, created by another client between the maintainer's load and its "
-                f"commit, was removed with snapshot {tracked.snapshot_id}; the run reported {outcome} and every "
-                "file of the snapshot is still in storage"
-            )
+        del world.refs[name]
+        if current is None and _outlived(world, tracked):
             continue
         what = "is gone" if current is None else f"points at {current.snapshot_id}"
         if current is not None and snapshot is None:
             what = "points at a snapshot that was removed"
-        summary = f"ref {name!r}, set at step {tracked.step} to snapshot {tracked.snapshot_id}, {what}"
-        found.append(Violation(InvariantId.I2.value, step, summary))
+        found.append(_lost(name, tracked, step, what))
     return found
 
 

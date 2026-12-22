@@ -32,7 +32,6 @@ from tidewater.harness.invariants import ObservedRun, find_leaks, i8_honest_outc
 from tidewater.harness.reference import reference_engine
 from tidewater.harness.run import invariants_of
 from tidewater.harness.scenarios import SCENARIOS, missing_facts
-from tidewater.harness.timeline import Lane
 from tidewater.harness.world import TABLE, EngineHandles, World
 
 EXPIRE = {"older_than_age_ms": 0, "retain_last": 1, "allow_delete": True}
@@ -194,7 +193,7 @@ class TestRefs:
         assert "ref 'late'" in told
         assert "every file of the snapshot is still in storage" in told
 
-    def test_the_excuse_needs_the_same_step_an_honest_outcome_and_the_files(self, make_world: WorldMaker) -> None:
+    def test_the_excuse_needs_a_run_that_said_so_or_died_and_the_files(self, make_world: WorldMaker) -> None:
         world = make_world()
         assert apply_all(world, [*BASE]) == []
         state = world.state()
@@ -202,13 +201,15 @@ class TestRefs:
         assert head is not None
         paths = worldops._paths_of(world, state, head)
         assert len(paths) > 3
-        tracked = worldops.TrackedRef(head, 9, None, paths)
-        assert worldops._lost_in_the_window(world, tracked, 9, "safety-abort")
-        assert worldops._lost_in_the_window(world, tracked, 9, "failed")
-        assert not worldops._lost_in_the_window(world, tracked, 9, "committed")
-        assert not worldops._lost_in_the_window(world, tracked, 10, "safety-abort")
+
+        def judged(outcome: str) -> list[str]:
+            world.refs["late"] = worldops.TrackedRef(head, 9, None, paths)
+            return [v.invariant for v in worldops.judge_unseen_losses(world, ["late"], 9, outcome)]
+
+        assert [judged(outcome) for outcome in ("safety-abort", "failed", "crashed")] == [[], [], []]
+        assert [judged(outcome) for outcome in ("committed", "nothing-to-do", "conflict")] == [["I2"]] * 3
         world.store.delete(sorted(paths)[0])
-        assert not worldops._lost_in_the_window(world, tracked, 9, "safety-abort")
+        assert [judged(outcome) for outcome in ("safety-abort", "failed", "crashed")] == [["I2"]] * 3
         assert worldops._paths_of(world, state, 12345) == frozenset()
 
     def test_a_ref_that_outlived_its_maximum_age_may_go(self, make_world: WorldMaker) -> None:
@@ -217,7 +218,7 @@ class TestRefs:
         world.ref_times[123] = world.clock.now_ms() - 2 * DAY_MS
         world.refs["young"] = worldops.TrackedRef(456, 0, max_age_ms=DAY_MS)
         world.ref_times[456] = world.clock.now_ms() - HOUR_MS
-        found = worldops.check_refs(world, world.state(), 7, Lane.WRITER, "committed")
+        found = worldops.check_refs(world, world.state(), 7)
         assert [(v.invariant, "'young'" in v.summary) for v in found] == [("I2", True)]
         assert world.refs == {}
 

@@ -61,7 +61,9 @@ class TestMutants:
 
     @pytest.mark.model
     def test_one_mutant_is_found_and_the_control_is_clean(self, tmp_path: Path) -> None:
-        options = MutantOptions(searches=1, budget_steps=10, only=("B09", "B13"), workers=3, minimize_tests=6)
+        options = MutantOptions(
+            searches=1, budget_steps=10, first_seed=2, only=("B09", "B13"), workers=3, minimize_tests=6
+        )
         result = run_mutants(options)
         assert result.control_violations == []
         assert result.exit_code == 0
@@ -133,6 +135,10 @@ class TestCounting:
         assert b08.count(record(3, ["I1"], lane="writer", op="append")) == "other"
         assert b08.count(record(4, [])) == "clean"
 
+    @pytest.mark.parametrize("identifier", ["B04", "B05", "B06", "B05+P01", "B06+P01"])
+    def test_naming_a_file_in_use_is_a_detection_where_the_planner_is_wrong(self, identifier: str) -> None:
+        assert spec(identifier).count(record(1, ["I8"])) == "detected"
+
     def test_other_violations_are_published_apart_with_the_list_per_search(self) -> None:
         outcome = MutantOutcome(spec("B08"), STATUS_RAN, [record(1, ["I5", "I1"]), record(2, ["I5"]), record(3, [])])
         document = outcome.document(None)
@@ -148,7 +154,7 @@ class TestCounting:
         result = MutantsResult(MutantOptions(searches=3), outcomes, list(clean), 1.0)
         assert result.control_violations == []
         assert result.exit_code == EXIT_MISSED_DETECTION
-        with_decision = {"B05", "B06", "B21", "B22", "S01", "P01"}
+        with_decision = {"B21", "S01"}
         assert {outcome.spec.id for outcome in result.below_minimum} == {
             item.id for item in MUTANTS if item.id not in NOT_APPLICABLE | with_decision
         }
@@ -158,14 +164,14 @@ class TestCounting:
         assert MutantsResult(MutantOptions(searches=1), [outcome], [record(1, [])], 1.0).exit_code == 1
 
     def test_a_mutant_with_a_decision_may_go_undetected_and_the_table_says_why(self) -> None:
-        masked = MutantOutcome(spec("B05"), STATUS_RAN, [record(1, [])])
+        masked = MutantOutcome(spec("B21"), STATUS_RAN, [record(1, [])])
         found = MutantOutcome(spec("B09"), STATUS_RAN, [record(1, ["I1"])])
         result = MutantsResult(MutantOptions(searches=1), [masked, found], [record(1, [])], 1.0)
         assert result.exit_code == 0
         validate_document(result.document())
         table = result.markdown()
         assert "| 0 of 1 [1] |" in table
-        assert "[1] B05: Masked by the engine's deletion proof (docs/adr/0035)" in table
+        assert "[1] B21: Masked by the local store (docs/adr/0071)" in table
         assert "| compact | 3 | 2 |" in table
         assert "| orphans | 2 | 0 |" in table
 

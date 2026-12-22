@@ -22,7 +22,7 @@ from pyiceberg.catalog.sql import SqlCatalog
 from tidewater.core.deterministic import ManualClock, SeededIds
 from tidewater.core.errors import StoreError, TidewaterError, UsageError
 from tidewater.core.invariants import InvariantId
-from tidewater.core.outcome import OutcomeKind
+from tidewater.core.outcome import Outcome, OutcomeKind
 from tidewater.core.protocols import (
     Catalog,
     Clock,
@@ -41,9 +41,9 @@ from tidewater.core.protocols import (
 )
 from tidewater.core.types import MAIN_BRANCH, OpKind
 from tidewater.core.units import DAY_MS, MINUTE_MS
+from tidewater.harness import history, worldops
 from tidewater.harness import ops as more_ops
 from tidewater.harness import workloads as op_kinds
-from tidewater.harness import worldops
 from tidewater.harness.canonical import KEY, REV
 from tidewater.harness.checker import Checker, by_sequence
 from tidewater.harness.faults import (
@@ -62,10 +62,19 @@ from tidewater.harness.invariants import (
     find_leaks,
     i4_orphan_safety,
     i8_honest_outcome,
+    i9_expired,
     i9_reclamation,
     reachable_objects,
 )
-from tidewater.harness.journal import Deletion, JournalStore, RequestTally, StorageJournal
+from tidewater.harness.journal import (
+    Deletion,
+    JournalCatalog,
+    JournalStore,
+    Listing,
+    OwnCommit,
+    RequestTally,
+    StorageJournal,
+)
 from tidewater.harness.manifests import ManifestStore
 from tidewater.harness.model import Model
 from tidewater.harness.ops import OP_FINISH, VIA_PYICEBERG, Op
@@ -171,6 +180,13 @@ class Maintainer:
     tally: RequestTally
     engine: MaintenanceEngine
     conflict_appends: list[_Interloper] = field(default_factory=list)
+    listing_actions: list[Op] | None = None
+    """What another client does during the next listings; None in a tier that does not see
+    when a listing ends."""
+    listings: list[Listing] = field(default_factory=list)
+    """The complete listings of the current phase."""
+    commits: list[OwnCommit] = field(default_factory=list)
+    """The applied commits of the current phase. Like the listings, the model tier only."""
 
 
 @dataclass(slots=True)
@@ -201,6 +217,13 @@ class Run:
     landed: set[str] = field(default_factory=set)
     """Files of the snapshots the run has committed so far, and the metadata files of those
     commits. They belong to the table from then on, not to work in flight."""
+    listings: list[Listing] = field(default_factory=list)
+    commits: list[OwnCommit] = field(default_factory=list)
+    """The complete listings and the applied commits of the run so far."""
+    started_from: str = ""
+    """The metadata file that was current when the run started."""
+    expirable: frozenset[int] = frozenset()
+    """Snapshots an expiry was asked to remove, as the table was when the run started."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -348,8 +371,6 @@ class World:
         self._next_key = 1
         self.step_index = 0
         self._notes: list[str] = []
-        self._lane = Lane.STORAGE
-        self._outcome = ""
 
     def _handler_table(self) -> dict[str, Callable[[Mapping[str, Any]], Effect]]:
         """The handler of every operation kind."""
@@ -361,6 +382,7 @@ class World:
             more_ops.OP_DROP_FILES: partial(worldops.drop_files, self),
             more_ops.OP_NEIGHBOUR: partial(worldops.neighbour, self),
             more_ops.OP_HOSTILE: partial(worldops.hostile, self),
+            more_ops.OP_DURING_LISTING: self._arm_listing,
             op_kinds.OP_APPEND: self._append,
             op_kinds.OP_STAGE: self._stage,
             op_kinds.OP_COMMIT_STAGED: self._commit_staged,
@@ -415,16 +437,22 @@ class World:
         tally = RequestTally()
         conflict_appends: list[_Interloper] = []
         injector = FaultInjector(interloper=lambda: self._interlope(conflict_appends))
-        journaled = JournalStore(CountingStore(self._base, tally), self.journal, label, self.clock)
+        actions: list[Op] = []
+        listings: list[Listing] = []
+        commits: list[OwnCommit] = []
+        listed = partial(self._listing_ended, actions, listings)
+        journaled = JournalStore(CountingStore(self._base, tally), self.journal, label, self.clock, listed)
         clock = SkewedClock(self.clock, self.config.max_skew_ms)
         handles = EngineHandles(
-            catalog=FaultyCatalog(self.catalog, injector),
+            catalog=JournalCatalog(self.catalog, partial(FaultyCatalog, injector=injector), commits),
             store=FaultyStore(journaled, injector),
             clock=clock,
             ids=SeededIds(derive_seed(self.config.seed, label)),
             meter=NullMeter(),
         )
-        return Maintainer(label, factory, handles, injector, clock, tally, factory(handles), conflict_appends)
+        engine = factory(handles)
+        recorded = (conflict_appends, actions, listings, commits)
+        return Maintainer(label, factory, handles, injector, clock, tally, engine, *recorded)
 
     def close(self) -> None:
         if self._owned_duckdb is not None:
@@ -479,7 +507,6 @@ class World:
         try:
             effect = self._handlers[op.kind](op.args)
             by_maintainer = effect.lane == Lane.MAINTAINER
-            self._lane, self._outcome = effect.lane, effect.outcome
             self._before_check()
             state = self.state()
             found = self._check(index, state, force=effect.force_check, thorough=by_maintainer)
@@ -525,7 +552,7 @@ class World:
         violations = self.checker.check(
             state, step, reread_all=reread_all, thorough_new=thorough or sampled_in, thorough_all=force
         )
-        violations.extend(worldops.check_refs(self, state, step, self._lane, self._outcome))
+        violations.extend(worldops.check_refs(self, state, step))
         if self.neighbours and (mutated or force or self._checked is None):
             violations.extend(worldops.check_neighbours(self, step))
         self._checked = fingerprint
@@ -689,7 +716,7 @@ class World:
             return
         first_key, count, delete_keys, action = conflict_appends.pop(0)
         if action is not None:
-            self._interloping_action(action)
+            self._interloping_action(action, "between load and commit")
             return
         writer = self.writers[INTERLOPER]
         if delete_keys:
@@ -702,12 +729,19 @@ class World:
         self._appended(writer, writer.append_files(TABLE, rows, 1), rows, effect)
         self._notes.append(f"conflict injected: {writer.name} committed snapshot {effect.snapshot_id} first")
 
-    def _interloping_action(self, action: Op) -> None:
+    def _listing_ended(self, actions: list[Op], listings: list[Listing], paths: tuple[str, ...]) -> None:
+        """A maintainer's listing has returned everything: the other client acts, then the
+        maintainer learns that the listing is complete."""
+        if actions:
+            self._interloping_action(actions.pop(0), "during the listing")
+        listings.append(Listing(paths, self.state().metadata_location))
+
+    def _interloping_action(self, action: Op, when: str) -> None:
         """Any writer or ref operation, done by the other client; the model follows as usual."""
         args = {**action.args, "writer": INTERLOPER} if "writer" in action.args else action.args
         effect = self._handlers[action.kind](args)
         what = effect.reason or effect.outcome
-        self._notes.append(f"between load and commit, another client did {action.kind}: {what}")
+        self._notes.append(f"{when}, another client did {action.kind}: {what}")
 
     def _interloping_delete(self, writer: HarnessWriter, delete_keys: tuple[int, ...]) -> None:
         keys = self._live({"keys": delete_keys})
@@ -775,6 +809,16 @@ class World:
             effect.reason += ", then " + ", ".join(name.value for name in then)
         return effect
 
+    def _arm_listing(self, args: Mapping[str, Any]) -> Effect:
+        maintainer = self._maintainers[int(args.get("engine", 0)) % len(self._maintainers)]
+        effect = Effect(Lane.STORAGE, "conflict", maintainer.engine.name)
+        if maintainer.listing_actions is None:
+            return effect.skip("model tier only: this tier does not see when a listing ends")
+        action = Op.from_json(args["action"])
+        maintainer.listing_actions.append(action)
+        effect.reason = f"armed: {action.kind} by another client during the next listing"
+        return effect
+
     def _read(self, args: Mapping[str, Any]) -> Effect:
         del args
         return Effect(Lane.STORAGE, "read", "harness", force_check=True)
@@ -792,11 +836,8 @@ class World:
             effect.outcome = OutcomeKind.UNSUPPORTED.value
             effect.reason = f"{maintainer.engine.name} does not offer {kind.value}"
             return effect
-        options = dict(args.get("options") or {})
-        partitions = args.get("partitions")
-        request = MaintenanceRequest(
-            table=TABLE, op=kind, partitions=tuple(partitions) if partitions is not None else None, options=options
-        )
+        partitions = tuple(args["partitions"]) if args.get("partitions") is not None else None
+        request = MaintenanceRequest(TABLE, kind, partitions, dict(args.get("options") or {}))
         try:
             run = self._launch(maintainer, request)
         except Exception as err:  # noqa: BLE001 - the engine under test may raise anything; it is recorded
@@ -815,12 +856,20 @@ class World:
             faults_mark=self._faults_fired(maintainer),
             writer_commits=len(self._writer_snapshots),
             refs_seen=frozenset(state.metadata.refs),
+            started_from=state.metadata_location,
+            expirable=self._expirable(request, state, self.clock.now_ms()),
         )
         for other in self._runs.values():
             if other.maintainer is not maintainer:
                 other.overlapped = started.overlapped = True
         self._runs[run_id] = started
         return effect
+
+    def _expirable(self, request: MaintenanceRequest, state: TableState, at_ms: int) -> frozenset[int]:
+        """The snapshots of ``state`` an expiry started at ``at_ms`` was asked to remove."""
+        if request.op is not OpKind.EXPIRE:
+            return frozenset()
+        return history.expirable(state, request.options, at_ms - self.config.max_skew_ms)
 
     def _faults_fired(self, maintainer: Maintainer) -> int:
         return len(maintainer.injector.fired)
@@ -872,14 +921,12 @@ class World:
             outcome = run.run.outcome() if phase is None else None
         except SimulatedCrash as crash:
             self._settle(run)
-            self._observe(run, before, mark, effect)
-            self._note_facts(run, OUTCOME_CRASHED)
+            self._ended(run, effect, self._observe(run, before, mark, effect), OUTCOME_CRASHED)
             self._abandon(run, effect, OUTCOME_CRASHED, str(crash))
             return True
         except Exception as err:  # noqa: BLE001 - the engine under test may raise anything; it is recorded
             self._settle(run)
-            self._observe(run, before, mark, effect)
-            self._note_facts(run, OUTCOME_FAILED)
+            self._ended(run, effect, self._observe(run, before, mark, effect), OUTCOME_FAILED)
             self._abandon(run, effect, OUTCOME_FAILED, f"{type(err).__name__}: {err}")
             return True
         finally:
@@ -924,11 +971,58 @@ class World:
                 in_flight=self._in_flight(run),
             )
         )
+        self._take_journal(run)
         location = state.metadata.location
         effect.violations.extend(
             worldops.outside_deletes(self.step_index, mine, location, frozenset(self.foreign_files))
         )
         return state
+
+    def _take_journal(self, run: Run) -> None:
+        """What the maintainer listed and committed in this phase belongs to the run."""
+        run.listings.extend(run.maintainer.listings)
+        run.commits.extend(run.maintainer.commits)
+        run.maintainer.listings.clear()
+        run.maintainer.commits.clear()
+
+    def _named_while_referenced(self, run: Run, outcome: Outcome, state: TableState) -> frozenset[str]:
+        """Files the outcome names for removal although the table has referenced them ever
+        since the metadata the run had to judge them by."""
+        named = (*outcome.files_removed, *(path for group in outcome.groups for path in group.files_removed))
+        judge = history.NamedFiles(self.store, state, self._reachable)
+        if run.request.op is OpKind.EXPIRE:
+            return judge.after_commit(named, run.commits)
+        return judge.after_listing(named, run.listings) if run.request.op is OpKind.ORPHANS else frozenset()
+
+    def _left_behind(self, run: Run, state: TableState) -> frozenset[int]:
+        """Snapshots the expiry had to remove by every version of the table from its start to
+        its last commit, or to its end when it committed nothing, and that are still there."""
+        left = run.expirable & _snapshot_ids(state)
+        if not left:
+            return left
+        seen = history.versions(self.store, state, run.started_from)
+        locations = [version.metadata_location for version in seen]
+        own = run.commits[-1].after.metadata_location if run.commits else None
+        for version in seen[: locations.index(own) if own in locations else None]:
+            left &= self._expirable(run.request, version, run.started_ms)
+        return left if seen else frozenset()
+
+    def window_open(self, name: str, tracked: worldops.TrackedRef) -> bool:
+        """Whether an expiry in flight removed the ref unseen and has yet to say how it ended."""
+        return any(self._dropped_unseen(run, name, tracked) for run in self._runs.values())
+
+    def _dropped_unseen(self, run: Run, name: str, tracked: worldops.TrackedRef) -> bool:
+        return run.request.op is OpKind.EXPIRE and any(
+            history.dropped_unseen(self.store, commit, name, tracked.snapshot_id) for commit in run.commits
+        )
+
+    def _ended(self, run: Run, effect: Effect, state: TableState, outcome: str) -> None:
+        """The run is over, one way or another: what it did is counted, and the refs it removed
+        unseen are judged by how it ended."""
+        self._note_facts(run, outcome)
+        lost = [name for name in sorted(self.refs) if name not in state.metadata.refs]
+        unseen = [name for name in lost if self._dropped_unseen(run, name, self.refs[name])]
+        effect.violations.extend(worldops.judge_unseen_losses(self, unseen, self.step_index, outcome))
 
     def _note_landed(self, run: Run, state: TableState, created: set[int]) -> None:
         """Record the files of the snapshots the run has just committed.
@@ -990,13 +1084,16 @@ class World:
             lists_snapshots=self._lists_snapshots(run.maintainer.engine),
             foreign_deletes=(existing - written) if written is not None else (frozenset() if owns_files else existing),
             ambiguous_fired=any(kind in AMBIGUOUS_KINDS for kind in self._fired_since(run)),
+            named_while_referenced=self._named_while_referenced(run, outcome, state),
         )
-        self._note_facts(run, outcome.kind.value)
+        self._ended(run, effect, state, outcome.kind.value)
         if run.request.op is OpKind.EXPIRE:
             gone = {snapshot_id: run.removed_at.get(snapshot_id, run.started_ms) for snapshot_id in run.removed}
             effect.violations.extend(worldops.young_expired(self, gone, run.request.options))
         effect.violations.extend(i8_honest_outcome(self.step_index, outcome, observed))
         cleaned = outcome.kind in (OutcomeKind.COMMITTED, OutcomeKind.NOTHING_TO_DO)
+        if cleaned:
+            effect.violations.extend(i9_expired(self.step_index, self._left_behind(run, state)))
         if run.request.op is OpKind.ORPHANS and cleaned and run.request.options.get("allow_delete", True):
             effect.violations.extend(self._reclamation(run, state))
 

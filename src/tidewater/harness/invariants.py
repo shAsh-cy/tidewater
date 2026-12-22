@@ -8,7 +8,7 @@ rewrite format v3 tables (docs/adr/0005).
 from __future__ import annotations
 
 import io
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 
@@ -490,6 +490,9 @@ class ObservedRun:
     """Existing objects the run deleted that it had not written itself."""
     ambiguous_fired: bool = False
     """Whether a fault that leaves a commit's fate unknown fired during the run."""
+    named_while_referenced: frozenset[str] = frozenset()
+    """Files an expiry or an orphan cleanup named for removal although the metadata the run had
+    to judge them by and every version of the table since reference them."""
 
     def has_effect(self) -> bool:
         if self.op in _SNAPSHOT_OPS:
@@ -533,8 +536,17 @@ def i8_honest_outcome(step: int, outcome: Outcome, observed: ObservedRun) -> lis
     An outcome that says nothing changed (nothing to do, conflict, validation, refused,
     unsupported) is contradicted by a removed snapshot and by the deletion of an existing
     object the run had not written itself.
+
+    Whatever its kind, the outcome of an expiry or an orphan cleanup names for removal no
+    file the table has referenced all along: an expiry judges files by the metadata its own
+    commit left, an orphan cleanup by metadata no older than the listing that returned them.
     """
     problems = _commit_claims(outcome, observed)
+    if observed.named_while_referenced:
+        problems.append(
+            f"{outcome.op.value} named {len(observed.named_while_referenced)} file(s) for removal "
+            "that the table references"
+        )
     if observed.still_present:
         problems.append(f"{len(observed.still_present)} file(s) reported as deleted are still in storage")
     quiet = outcome.kind in _QUIET_OUTCOMES
@@ -542,7 +554,10 @@ def i8_honest_outcome(step: int, outcome: Outcome, observed: ObservedRun) -> lis
         problems.extend(_quiet_claims(outcome, observed))
     if not problems:
         return []
-    listed = [*sorted(observed.still_present), *(sorted(observed.foreign_deletes) if quiet else [])]
+    listed = [
+        *sorted(observed.still_present | observed.named_while_referenced),
+        *(sorted(observed.foreign_deletes) if quiet else []),
+    ]
     paths = tuple(listed[:MAX_REPORTED_PATHS])
     return [Violation(InvariantId.I8.value, step, "; ".join(problems), paths=paths)]
 
@@ -615,3 +630,11 @@ def i9_reclamation(step: int, leaks: Sequence[ObjectInfo]) -> list[Violation]:
     summary = f"{len(leaks)} unreachable file(s) older than the grace window remain: {leaked_bytes} bytes leaked"
     paths = tuple(info.path for info in leaks[:MAX_REPORTED_PATHS])
     return [Violation(InvariantId.I9.value, step, summary, paths=paths)]
+
+
+def i9_expired(step: int, left: Collection[int]) -> list[Violation]:
+    """An expiry that reports success or nothing to do left no snapshot it was asked to remove."""
+    if not left:
+        return []
+    summary = f"{len(left)} snapshot(s) older than the requested age remain after an expiry: {sorted(left)}"
+    return [Violation(InvariantId.I9.value, step, summary)]

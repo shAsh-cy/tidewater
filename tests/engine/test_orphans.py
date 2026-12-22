@@ -123,6 +123,41 @@ def test_a_commit_between_the_listing_and_the_metadata_load_is_safe(env: Env) ->
     env.check_readers(identifier, [0, 1, 2, 40, 41])
 
 
+def test_a_safety_abort_lists_the_files_the_proof_refused(env: Env) -> None:
+    """The commit lands after the reachability check: the proof refuses, and the outcome says which files."""
+    identifier, orphans = table_with_orphans(env)
+    slow_writer_file = env.data_file(identifier, rows_on(DAY1, [40, 41]))
+    env.clock.advance(GRACE_MS + 1000)
+    run = env.start(identifier, OpKind.ORPHANS, allow_delete=True, max_delete_fraction=1.0)
+    step_through(run, Phase.PLAN)
+    env.commit(identifier, SnapshotChange(operation="append", add=(slow_writer_file,)))
+    _phases, outcome = finish(run)
+
+    assert outcome.kind is OutcomeKind.SAFETY_ABORT
+    assert outcome.groups[0].files_removed == (slow_writer_file.path,)
+    assert outcome.files_deleted == ()
+    assert set(orphans) <= env.stored(identifier)
+
+
+@pytest.mark.parametrize("allow_delete", [True, False])
+def test_an_abort_lists_every_refused_file_and_no_other(env: Env, allow_delete: bool) -> None:
+    """Two files are refused for two reasons, two are not: the outcome names the refused ones."""
+    identifier, orphans = table_with_orphans(env, orphans=3)
+    committed_late = env.data_file(identifier, rows_on(DAY1, [40, 41]))
+    env.clock.advance(GRACE_MS + 1000)
+    run = env.start(identifier, OpKind.ORPHANS, allow_delete=allow_delete, max_delete_fraction=1.0)
+    step_through(run, Phase.PLAN)
+    env.commit(identifier, SnapshotChange(operation="append", add=(committed_late,)))
+    env.store.put(orphans[0], b"written again, so young again")
+    _phases, outcome = finish(run)
+
+    assert outcome.kind is OutcomeKind.SAFETY_ABORT
+    assert "rejected 2 path(s)" in outcome.reason
+    assert set(outcome.groups[0].files_removed) == {committed_late.path, orphans[0]}
+    assert outcome.files_deleted == ()
+    assert set(orphans) <= env.stored(identifier)
+
+
 def test_reachability_uses_metadata_loaded_after_the_listing(env: Env) -> None:
     identifier, _orphans = table_with_orphans(env)
     ctx = env.ctx()

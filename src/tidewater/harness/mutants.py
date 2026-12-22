@@ -57,7 +57,7 @@ QUICK_SEEDS: tuple[tuple[str, tuple[int, ...]], ...] = (
     ("B09", (1, 2)),
     ("B14", (1, 2)),
     ("B01", (2, 4)),
-    ("B04", (3, 4)),
+    ("B04", (3, 5)),
 )
 """The quick set: mutants that are reliably detected, each with seeds measured to detect it."""
 _SEARCH_COMMAND = "search"
@@ -72,30 +72,12 @@ _STORE_MASKED_DECISION = (
     "Masked by the local store (docs/adr/0071): the store refuses a location the filesystem would rewrite, "
     "so the delete of the alias fails and the live file stays. The searches catch the mistake once the store "
     "follows such paths as well; see the entry B21+S01. On an object store the alias is another key and "
-    "names nothing."
+    "names nothing, so a request for it is no violation either (docs/adr/0130)."
 )
 _STORE_DECISION = (
-    "Not detected by design: the path guard refuses the spelling before any request reaches the store, so "
-    "this change alone has no effect. The row shows that the detections of B21+S01 need both patches."
-)
-_TOO_LITTLE_DECISION = (
-    "Not expressible as a violation: with the age read as an absolute time the cutoff lies decades back and "
-    "the expiry removes nothing. No invariant is violated by an expiry that does too little. The subject "
-    "check of the scenarios (expire:removed-snapshot) reports such a run as not_exercised, and "
-    "tests/engine/test_expiry.py covers the arithmetic. The opposite mistake, a timestamp read as an age, "
-    "would remove snapshots younger than the requested age, which I2 reports."
-)
-_PROOF_DECISION = (
-    "Not detected by design (docs/adr/0035): the proof's reachability condition is a second check behind "
-    "the planning code, so removing it alone changes no behaviour until another mistake hands the proof a "
-    "referenced file. The harness therefore does not test this check; tests/engine/test_proof.py does. "
-    "The row shows that the detections of the compound entries come from their B patch."
-)
-_MASKED_DECISION = (
-    "Masked by the engine's deletion proof (docs/adr/0035): every delete is checked again against "
-    "the table metadata as re-read at delete time, so this one mistake cannot remove a referenced "
-    "file and no invariant is violated. The searches do catch it once the proof's reachability "
-    "condition is removed as well; see the entry {twin}."
+    "Not observable (docs/adr/0130): the path guard refuses the spelling before any request reaches the store, "
+    "and the metadata location, which passes no guard, is written by the catalog itself. So nothing a search "
+    "can put into the table reaches the changed code. The row shows that the detections of B21+S01 need both patches."
 )
 
 
@@ -145,20 +127,18 @@ MUTANTS: tuple[MutantSpec, ...] = (
         ("I5",),
     ),
     MutantSpec("B03", "orphans-ignore-grace", "Orphan cleanup ignores the grace window", ("I3", "I4")),
-    MutantSpec("B04", "reachable-from-main-only", "Reachable set computed from main only", ("I2", "I3")),
+    MutantSpec("B04", "reachable-from-main-only", "Reachable set computed from main only", ("I2", "I3", "I8")),
     MutantSpec(
         "B05",
         "expiry-deletes-shared-files",
         "Expiry deletes a file still referenced through a manifest shared with a retained snapshot",
-        ("I2", "I3"),
-        _MASKED_DECISION.format(twin="B05+P01"),
+        ("I2", "I3", "I8"),
     ),
     MutantSpec(
         "B06",
         "reachable-set-before-listing",
         "Orphan cleanup computes the reachable set before listing",
-        ("I3",),
-        _MASKED_DECISION.format(twin="B06+P01"),
+        ("I3", "I8"),
     ),
     MutantSpec(
         "B07",
@@ -199,14 +179,14 @@ MUTANTS: tuple[MutantSpec, ...] = (
         "B05+P01",
         "expiry-deletes-shared-files-without-proof",
         "B05 together with a deletion proof that ignores reachability",
-        ("I2", "I3"),
+        ("I2", "I3", "I8"),
         patches=("B05-expiry-deletes-shared-files.patch", _PROOF_PATCH),
     ),
     MutantSpec(
         "B06+P01",
         "reachable-set-before-listing-without-proof",
         "B06 together with a deletion proof that ignores reachability",
-        ("I3",),
+        ("I3", "I8"),
         patches=("B06-reachable-set-before-listing.patch", _PROOF_PATCH),
     ),
     MutantSpec(
@@ -251,8 +231,7 @@ MUTANTS: tuple[MutantSpec, ...] = (
         "B22",
         "expiry-age-read-as-timestamp",
         "Expiry reads the requested age as an absolute time",
-        ("I2",),
-        decision=_TOO_LITTLE_DECISION,
+        ("I2", "I9"),
     ),
     MutantSpec(
         "B21+S01",
@@ -274,7 +253,6 @@ MUTANTS: tuple[MutantSpec, ...] = (
         "proof-ignores-reachability",
         "Deletion proof ignores reachability, with no other mistake",
         ("I3",),
-        decision=_PROOF_DECISION,
         patches=(_PROOF_PATCH,),
     ),
 )

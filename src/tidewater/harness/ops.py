@@ -39,6 +39,7 @@ OP_PLANT = "plant"
 OP_DROP_FILES = "drop-files"
 OP_NEIGHBOUR = "neighbour"
 OP_HOSTILE = "hostile"
+OP_DURING_LISTING = "during-listing"
 VIA_DIRECT = "direct"
 VIA_PYICEBERG = "pyiceberg"
 KINDS: frozenset[str] = frozenset(
@@ -63,12 +64,13 @@ KINDS: frozenset[str] = frozenset(
         OP_DROP_FILES,
         OP_NEIGHBOUR,
         OP_HOSTILE,
+        OP_DURING_LISTING,
     }
 )
 INTERLOPER_KINDS: frozenset[str] = frozenset(
-    {OP_APPEND, OP_DELETE, OP_UPSERT, OP_TAG, OP_BRANCH, OP_MOVE_REF, OP_DROP_REF, OP_ROLLBACK}
+    {OP_APPEND, OP_DELETE, OP_UPSERT, OP_COMMIT_STAGED, OP_TAG, OP_BRANCH, OP_MOVE_REF, OP_DROP_REF, OP_ROLLBACK}
 )
-"""What another client may do between a maintainer's load and its commit."""
+"""What another client may do between a maintainer's load and its commit, or during its listing."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,6 +221,18 @@ def hostile(variant: str, *, file: int = 0) -> Op:
     return Op(OP_HOSTILE, {"variant": variant, "file": file})
 
 
+def _require_interloper(action: Op) -> None:
+    if action.kind not in INTERLOPER_KINDS:
+        raise UsageError(f"{action.kind!r} is not something another client does while a maintainer works")
+
+
+def during_listing(action: Op, *, engine: int = 0) -> Op:
+    """Another client does ``action`` while the maintainer's next listing runs: every object
+    has been listed and the maintainer has not been told yet that the listing is complete."""
+    _require_interloper(action)
+    return Op(OP_DURING_LISTING, {"engine": engine, "action": action.to_json()})
+
+
 class FaultOptions(TypedDict, total=False):
     """The parameters of a fault; all are optional.
 
@@ -249,8 +263,8 @@ class FaultOptions(TypedDict, total=False):
 def _optional_fault_args(options: FaultOptions) -> dict[str, Any]:
     """The arguments an arm operation carries only when they were given."""
     action = options.get("action")
-    if action is not None and action.kind not in INTERLOPER_KINDS:
-        raise UsageError(f"{action.kind!r} is not something another client does between load and commit")
+    if action is not None:
+        _require_interloper(action)
     extra: dict[str, Any] = {}
     if options.get("then"):
         extra["then"] = [kind.value for kind in options["then"]]

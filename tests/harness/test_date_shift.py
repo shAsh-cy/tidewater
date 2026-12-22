@@ -95,7 +95,7 @@ def test_the_smoke_set_is_the_same_in_2001_and_in_2041(tmp_path: Path) -> None:
 # `hostile` operation) and schedules with appends through PyIceberg do, so they are run at
 # both dates too.
 
-DIRECTED_SEEDS = (8, 10, 11)
+DIRECTED_SEEDS = (26, 20, 23)
 DIRECTED_STEPS = 60
 VIA_PYICEBERG = SchedulerConfig(profile="mixed", steps=30, faults=True, pyiceberg_append_percent=40)
 ENGINES = [reference_engine, reference_engine]
@@ -136,6 +136,7 @@ def test_hostile_snapshots_and_pyiceberg_appends_are_the_same_in_2001_and_in_204
             assert late[name][part] == content, f"{name}: {part}"
     every_op = [op for value in early.values() for op in value["ops"]]
     assert any('"hostile"' in json.dumps(op) for op in every_op)
+    assert any('"during-listing"' in json.dumps(op) for op in every_op)
     assert any("pyiceberg" in json.dumps(op) for op in every_op)
     assert all(value["violations"] == [] for value in early.values())
 

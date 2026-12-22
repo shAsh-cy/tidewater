@@ -7,13 +7,15 @@ check, which decides how much has to be read again.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
+from pyiceberg.table.update import TableRequirement, TableUpdate
+
 from tidewater.core.errors import ObjectNotFoundError
 from tidewater.core.plan import Requests
-from tidewater.core.protocols import Clock, ObjectStore, Stage, StoreOp
+from tidewater.core.protocols import Catalog, Clock, ObjectStore, Stage, StoreOp, TableState
 from tidewater.core.types import ObjectInfo
 from tidewater.meter.meter import count_requests
 from tidewater.meter.prices import DEFAULT_CLASSES
@@ -49,14 +51,90 @@ class StorageJournal:
         self.mutations += 1
 
 
-class JournalStore:
-    """Passes every request through and reports deletes and overwrites to the journal."""
+@dataclass(frozen=True, slots=True)
+class Listing:
+    """A complete listing of a maintainer: what it returned, and the metadata file that was
+    current when it ended."""
 
-    def __init__(self, inner: ObjectStore, journal: StorageJournal, by: str, clock: Clock) -> None:
+    paths: tuple[str, ...]
+    metadata_location: str
+
+
+@dataclass(frozen=True, slots=True)
+class OwnCommit:
+    """A commit of a maintainer that the catalog applied: the table it left, and the table as
+    the maintainer had last loaded it when it sent the commit."""
+
+    after: TableState
+    loaded: TableState | None
+
+
+class _Recorder:
+    """The inner catalog for one commit attempt: reports the commit when it is applied, which
+    for a commit that lands late is after ``commit`` has raised."""
+
+    def __init__(self, inner: Catalog, commits: list[OwnCommit], loaded: TableState | None) -> None:
+        self._inner = inner
+        self._commits = commits
+        self._loaded = loaded
+
+    def load(self, identifier: str) -> TableState:
+        return self._inner.load(identifier)
+
+    def commit(
+        self, identifier: str, requirements: Sequence[TableRequirement], updates: Sequence[TableUpdate]
+    ) -> TableState:
+        after = self._inner.commit(identifier, requirements, updates)
+        self._commits.append(OwnCommit(after, self._loaded))
+        return after
+
+    def table_locations(self) -> Mapping[str, str]:
+        return self._inner.table_locations()
+
+
+class JournalCatalog:
+    """The catalog of one maintainer. ``through`` puts what injects faults around the real one."""
+
+    def __init__(self, inner: Catalog, through: Callable[[Catalog], Catalog], commits: list[OwnCommit]) -> None:
+        self._inner = inner
+        self._through = through
+        self._commits = commits
+        self._loaded: TableState | None = None
+
+    def load(self, identifier: str) -> TableState:
+        self._loaded = self._through(self._inner).load(identifier)
+        return self._loaded
+
+    def commit(
+        self, identifier: str, requirements: Sequence[TableRequirement], updates: Sequence[TableUpdate]
+    ) -> TableState:
+        recorder = _Recorder(self._inner, self._commits, self._loaded)
+        return self._through(recorder).commit(identifier, requirements, updates)
+
+    def table_locations(self) -> Mapping[str, str]:
+        return self._through(self._inner).table_locations()
+
+
+class JournalStore:
+    """Passes every request through and reports deletes and overwrites to the journal.
+
+    ``listed`` is called with the paths of a listing when a listing has returned its last object and before the caller
+    learns that it is complete: what happens in it happens while the listing runs.
+    """
+
+    def __init__(
+        self,
+        inner: ObjectStore,
+        journal: StorageJournal,
+        by: str,
+        clock: Clock,
+        listed: Callable[[tuple[str, ...]], None] | None = None,
+    ) -> None:
         self._inner = inner
         self._journal = journal
         self._by = by
         self._clock = clock
+        self._listed = listed
 
     def put(self, path: str, data: bytes) -> None:
         existed = self._inner.exists(path)
@@ -78,7 +156,12 @@ class JournalStore:
         return self._inner.exists(path)
 
     def list(self, prefix: str) -> Iterator[ObjectInfo]:
-        return self._inner.list(prefix)
+        paths: list[str] = []
+        for info in self._inner.list(prefix):
+            paths.append(info.path)
+            yield info
+        if self._listed is not None:
+            self._listed(tuple(paths))
 
     def delete(self, path: str) -> None:
         try:
