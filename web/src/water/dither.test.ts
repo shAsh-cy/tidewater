@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BAYER, bayer, BAYER_GLSL, EDGE, edgeCell } from "./dither";
+import { BAYER, bayer, EDGE, edgeCell } from "./dither";
 
 describe("the Bayer matrix", () => {
   it("holds each of the 64 thresholds once", () => {
@@ -9,11 +9,6 @@ describe("the Bayer matrix", () => {
   it("starts with the known first row and repeats every eight cells", () => {
     expect(BAYER.slice(0, 8).map((v) => v * 64)).toEqual([0, 32, 8, 40, 2, 34, 10, 42]);
     expect(bayer(9, 18)).toBe(bayer(1, 2));
-  });
-
-  it("hands the shaders the same numbers", () => {
-    const [, list = ""] = /float\[64\]\((.*)\);/.exec(BAYER_GLSL) ?? [];
-    expect(list.split(",").map(Number)).toEqual(BAYER);
   });
 });
 

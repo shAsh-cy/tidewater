@@ -1,5 +1,5 @@
 import { cleanup, render } from "@testing-library/react";
-import { StrictMode } from "react";
+import { Profiler, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser, type FakeBrowser } from "./testing/fakeBrowser";
 import { sampleFiles } from "./testing/files";
@@ -86,6 +86,98 @@ describe("the life of the water", () => {
     expect(browser.listeners()).toBe(start);
     expect(browser.pending()).toBe(0);
   });
+
+  it("stays off when it is used or disposed again after dispose, even before the page is gone", () => {
+    const start = browser.listeners();
+    const { headline } = open();
+    frames(3);
+    water.dispose();
+    const before = drawn();
+    water.dispose();
+    water.burst();
+    water.split();
+    water.setTheme("dark");
+    water.setFiles([]);
+    water.setReducedMotion(true);
+    water.pointer(700, 700, 100);
+    water.splash(700, 700);
+    expect(browser.pending()).toBe(0);
+    cleanup();
+    frames(3);
+    expect(drawn()).toBe(before);
+    expect(mode()).toBe("unavailable");
+    expect(headline.dataset.drawn).toBeUndefined();
+    expect(browser.contexts[0]?.alive).toBe(0);
+    expect(browser.listeners()).toBe(start);
+    expect(browser.observed()).toBe(0);
+    expect(browser.pending()).toBe(0);
+  });
+
+  it("runs, bursts and splits without a single React commit", () => {
+    water = new Water({ theme: "light", reducedMotion: false });
+    water.setFiles(sampleFiles);
+    const commit = vi.fn();
+    const { container } = render(
+      <Profiler id="page" onRender={commit}>
+        <TestPage water={water} />
+      </Profiler>,
+    );
+    const hero = container.querySelector(".hero");
+    if (hero) browser.see(hero, true);
+    expect(commit).toHaveBeenCalledTimes(1);
+    frames(20);
+    water.burst();
+    frames(20);
+    water.split();
+    frames(20);
+    expect(drawn()).toBeGreaterThan(60);
+    expect(commit).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for one frame however often a burst and a split are pressed", () => {
+    open();
+    frames(2);
+    for (let i = 0; i < 1000; i += 1) {
+      water.burst();
+      water.split();
+    }
+    expect(browser.pending()).toBe(1);
+    frames(300);
+    expect(browser.pending()).toBe(1);
+    expect(mode()).toBe("running");
+  });
+});
+
+describe("the work of a frame", () => {
+  const drawsOfOneFrame = () => {
+    const before = drawn();
+    frames(1);
+    return drawn() - before;
+  };
+
+  it("is five draw calls on a calm sea: sea, sky, two sides of the files, headline", () => {
+    open();
+    frames(2);
+    expect(drawsOfOneFrame()).toBe(5);
+  });
+
+  it("steps a ripple field only until its last drop has faded", () => {
+    open();
+    frames(2);
+    water.pointer(700, 700, 100);
+    frames(3);
+    expect(drawsOfOneFrame()).toBeGreaterThan(5);
+    frames(700, 17);
+    expect(drawsOfOneFrame()).toBe(5);
+  });
+
+  it("is one draw call below the surface", () => {
+    const { hero, footer } = open();
+    browser.see(hero, false);
+    browser.see(footer, true);
+    frames(2);
+    expect(drawsOfOneFrame()).toBe(1);
+  });
 });
 
 describe("pausing", () => {
@@ -115,7 +207,67 @@ describe("pausing", () => {
   });
 });
 
+describe("time away from the page", () => {
+  it("does not count as slow frames, however often the tab is hidden for an hour", () => {
+    open();
+    frames(2);
+    for (let i = 0; i < 200; i += 1) {
+      browser.hide(true);
+      browser.frame(3_600_000);
+      browser.hide(false);
+      browser.frame(16);
+    }
+    expect(mode()).toBe("running");
+    expect(browser.pending()).toBe(1);
+  });
+});
+
 describe("a still frame", () => {
+  it("of a slow machine is drawn once after each change, and not while the tab is hidden", () => {
+    const { host } = open();
+    frames(1 + 45 * 3, 50);
+    expect(mode()).toBe("still");
+    frames(3);
+    const changes: (() => void)[] = [
+      () => {
+        water.burst();
+      },
+      () => {
+        water.setFiles([]);
+      },
+      () => {
+        water.setTheme("dark");
+      },
+      () => {
+        browser.see(host, true); // the resize observer
+      },
+      () => document.fonts.dispatchEvent(new Event("loadingdone")),
+    ];
+    for (const change of changes) {
+      const before = drawn();
+      change();
+      expect(browser.pending()).toBe(1);
+      browser.frame();
+      expect(drawn()).toBeGreaterThan(before);
+      expect(browser.pending()).toBe(0);
+    }
+    browser.hide(true);
+    for (const change of changes) change();
+    expect(browser.pending()).toBe(0);
+    browser.hide(false);
+    expect(browser.pending()).toBe(1);
+  });
+
+  it("is not animated again by turning reduced motion on and off", () => {
+    open();
+    frames(1 + 45 * 3, 50);
+    water.setReducedMotion(true);
+    water.setReducedMotion(false);
+    expect(mode()).toBe("still");
+    frames(2);
+    expect(browser.pending()).toBe(0);
+  });
+
   it("is all there is under reduced motion, and is drawn again only after a change", () => {
     open(true);
     expect(mode()).toBe("still");
@@ -218,6 +370,33 @@ describe("a lost context", () => {
     expect(canvas.hidden).toBe(false);
   });
 
+  it("can be lost and restored again and again, also in a burst and while nothing is mounted", () => {
+    const page = open();
+    frames(2);
+    for (let i = 0; i < 3; i += 1) {
+      water.burst();
+      frames(5);
+      lose(page.canvas);
+      lose(page.canvas);
+      expect(mode()).toBe("unavailable");
+      page.canvas.dispatchEvent(new Event("webglcontextrestored"));
+      expect(mode()).toBe("running");
+      water.split();
+      frames(5);
+    }
+    page.unmount();
+    lose(page.canvas);
+    page.canvas.dispatchEvent(new Event("webglcontextrestored"));
+    expect(mode()).toBe("unavailable");
+    expect(browser.pending()).toBe(0);
+    const { container } = render(<TestPage water={water} />);
+    const hero = container.querySelector(".hero");
+    if (hero) browser.see(hero, true);
+    expect(mode()).toBe("running");
+    expect(browser.pending()).toBe(1);
+    expect(browser.contexts).toHaveLength(1);
+  });
+
   it("stays on the fallback when the restored context cannot draw", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { canvas } = open();
@@ -226,6 +405,10 @@ describe("a lost context", () => {
     if (context) context.compiles = false;
     canvas.dispatchEvent(new Event("webglcontextrestored"));
     expect(mode()).toBe("unavailable");
+    expect(browser.pending()).toBe(0);
+    if (context) context.compiles = true;
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+    expect(mode()).toBe("running");
   });
 });
 

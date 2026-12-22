@@ -108,6 +108,73 @@ describe("a burst and a split", () => {
   });
 });
 
+describe("presses in quick succession", () => {
+  it("end in the state of the last press, with the rings and drops of a few presses at most", () => {
+    const timeline = withFiles();
+    for (let i = 0; i < 500; i += 1) {
+      timeline.burst();
+      timeline.split();
+    }
+    timeline.burst();
+    expect(timeline.compacted).toBe(true);
+    expect(timeline.rings.length).toBeLessThanOrEqual(MAX_RINGS);
+    const drops = run(timeline, 6, 1 / 60).filter((drop) => drop !== undefined);
+    expect(drops.length).toBeLessThanOrEqual(6 * 60);
+    expect(drops.flat().every(Number.isFinite)).toBe(true);
+    expect(timeline.rings).toHaveLength(0);
+    expect(timeline.chop).toBeLessThan(0.01);
+    expect(run(timeline, 8, 1 / 60).filter(Boolean)).toHaveLength(0);
+  });
+
+  it("turn the sea around from where it is, without a jump", () => {
+    const timeline = withFiles();
+    timeline.burst();
+    run(timeline, 0.3, 1 / 60);
+    const before = timeline.chop;
+    timeline.split();
+    expect(timeline.chop).toBeCloseTo(before, 12);
+    run(timeline, 0.4, 1 / 60);
+    expect(timeline.chop).toBeGreaterThan(before);
+    expect(timeline.chop).toBeLessThan(1);
+  });
+});
+
+describe("files that change during an animation", () => {
+  it("keep the burst going and land the new files in the next split", () => {
+    const timeline = withFiles();
+    timeline.burst();
+    run(timeline, 0.2, 1 / 60);
+    timeline.layout = layoutFiles([{ small: [1, 2, 3, 4, 5, 6, 7], merged: [28] }], 1.78);
+    expect(timeline.compacted).toBe(true);
+    expect(run(timeline, 3, 1 / 60).filter(Boolean)).toHaveLength(2);
+    timeline.split();
+    expect(run(timeline, 6, 1 / 60).filter(Boolean)).toHaveLength(7);
+  });
+
+  it("may be none at all", () => {
+    const timeline = new Timeline();
+    timeline.burst();
+    timeline.split();
+    expect(timeline.rings).toHaveLength(0);
+    expect(run(timeline, 3, 1 / 60).filter(Boolean)).toHaveLength(0);
+  });
+});
+
+describe("a jump of an hour", () => {
+  it("ends in the same place as an hour of frames", () => {
+    const at = (frame: number) => {
+      const timeline = withFiles();
+      timeline.burst();
+      timeline.look(1, -1);
+      // The number of the step and its drop.
+      const drops = [...run(timeline, 3600, frame).entries()].filter(([, drop]) => drop);
+      return { drops, chop: timeline.chop, eye: timeline.eye, rings: timeline.rings };
+    };
+    expect(at(3600)).toEqual(at(1));
+    expect(at(3600).drops).toHaveLength(2);
+  });
+});
+
 describe("the pointer", () => {
   it("turns the camera a little and pushes both fields", () => {
     const timeline = new Timeline();

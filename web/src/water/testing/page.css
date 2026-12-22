@@ -45,6 +45,12 @@ section::before {
   image-rendering: pixelated;
 }
 
+/* A dark page has dark sections, so the dithered edge at the foot of the hero is dark too. */
+:root[data-theme="dark"] section,
+:root[data-theme="dark"] section::before {
+  background: var(--water-tone-6);
+}
+
 footer {
   height: 78vh;
   min-height: 480px;

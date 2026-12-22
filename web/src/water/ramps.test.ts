@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { luminance } from "../design/tokens";
-import { applyWaterColors } from "./css";
+import { canvasContext } from "../testing/setup";
+import { applyWaterColors, edgeMask } from "./css";
+import { EDGE, edgeCell } from "./dither";
 import { rgb, unit, WATER } from "./ramps";
 
 describe("the ramps", () => {
@@ -22,5 +24,31 @@ describe("the ramps", () => {
     expect(element.style.getPropertyValue("--water-warm-1")).toBe("#ff9e66");
     expect(element.style.getPropertyValue("--water-deep-0")).toBe("#d9f1ff");
     expect(element.style.getPropertyValue("--water-ink")).toBe("#eaf7ff");
+  });
+
+  it("replace the colours of the other theme when the theme changes", () => {
+    const element = document.createElement("div");
+    applyWaterColors(element, "dark");
+    applyWaterColors(element, "light");
+    const fresh = document.createElement("div");
+    applyWaterColors(fresh, "light");
+    expect(element.style.cssText).toBe(fresh.style.cssText);
+    expect(fresh.style).toHaveLength(15);
+  });
+});
+
+describe("the edge as a mask", () => {
+  it("fills one pixel for each cell of the lower section and holds no colour of its own", () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,AA");
+    expect(edgeMask()).toBe("url(data:image/png;base64,AA)");
+    const cells = Array.from({ length: EDGE.columns * EDGE.rows }, (_, i) => [
+      i % EDGE.columns,
+      Math.floor(i / EDGE.columns),
+    ]);
+    expect(canvasContext.fillRect.mock.calls).toEqual(
+      cells.filter(([x = 0, y = 0]) => edgeCell(x, y)).map(([x, y]) => [x, y, 1, 1]),
+    );
+    expect(canvasContext.fillStyle).toBe("");
+    vi.restoreAllMocks();
   });
 });

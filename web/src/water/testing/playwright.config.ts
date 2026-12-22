@@ -9,18 +9,19 @@ const config = "src/water/testing/vite.config.ts";
 
 export default defineConfig({
   testDir: "../../../e2e",
-  testMatch: /water.*\.spec\.ts/,
+  testMatch: "water*.spec.ts",
   outputDir: "../../../test-results/water",
-  timeout: 90_000,
+  // Software rendering on a loaded machine is slow; no test here depends on real time.
+  timeout: 180_000,
   expect: { timeout: 20_000 },
   workers: 1,
   reporter: [["list"]],
-  use: { baseURL: origin, viewport: { width: 1366, height: 768 } },
+  use: { baseURL: origin, viewport: { width: 1040, height: 600 } },
   webServer: {
     command: `npx vite build -c ${config} && npx vite preview -c ${config} --port ${port} --strictPort --host 127.0.0.1`,
     cwd: "../../..",
     url: origin,
     reuseExistingServer: false,
-    timeout: 60_000,
+    timeout: 180_000,
   },
 });

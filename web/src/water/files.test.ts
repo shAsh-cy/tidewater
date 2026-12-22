@@ -49,4 +49,34 @@ describe("the boxes of the files", () => {
   it("gives the same boxes for the same files", () => {
     expect(layoutFiles(uneven, 1.5)).toEqual(layoutFiles(uneven, 1.5));
   });
+
+  it.each([
+    ["no files", [{ small: [], merged: [] }], 0],
+    ["one file", [{ small: [7], merged: [7] }], 2],
+    ["empty files", [{ small: [0, 0], merged: [0] }], 3],
+    ["one byte next to an exabyte", [{ small: [1, 1e18], merged: [1e18] }], 3],
+    ["500 files", [{ small: Array.from({ length: 500 }, (_, i) => i), merged: [124_750] }], 501],
+  ])("are finite and no larger than the room of fifteen files: %s", (_, groups, count) => {
+    const { boxes } = layoutFiles(groups, 1.78);
+    expect(boxes).toHaveLength(count);
+    expect(boxes.flatMap(({ x, z, seed, size }) => [x, z, seed, ...size]).every(Number.isFinite)).toBe(true);
+    expect(total(boxes.filter((box) => !box.merged))).toBeLessThanOrEqual(15 * 0.64 ** 3 + 1e-9);
+  });
+
+  it("makes an empty file a box without volume", () => {
+    const { boxes } = layoutFiles([{ small: [0, 10], merged: [10] }], 1.78);
+    expect(boxes.map(volume)).toEqual([0, expect.closeTo(3.93216), expect.closeTo(3.93216)]);
+  });
+
+  it("scales all partitions by the fullest one", () => {
+    const { boxes } = layoutFiles(
+      [
+        { small: [10], merged: [10] },
+        { small: [40], merged: [40] },
+      ],
+      1.78,
+    );
+    const [first, , second] = boxes.map(volume);
+    expect((second ?? 0) / (first ?? 1)).toBeCloseTo(4, 9);
+  });
 });
