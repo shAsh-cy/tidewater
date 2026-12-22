@@ -311,6 +311,9 @@ class DuckDBReader:
     ``read`` is the adapter's reader of local files. ``read_moved`` has a connection of its
     own, opened at its first use and reused; a model-tier world calls only ``read_moved``,
     so one connection is opened.
+
+    A connection keeps every manifest it has parsed, by path, until it is closed: no limit of
+    DuckDB drops one. Whoever reads many tables takes a reader for each (docs/adr/0140).
     """
 
     name = "duckdb"

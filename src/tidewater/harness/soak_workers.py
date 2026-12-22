@@ -3,27 +3,35 @@
 Each worker runs ``run_soak`` on its own seed range and with its share of the step budget.
 The published document holds totals over the workers and the wall time of the whole soak: the
 sum over its parts, one per start, of the time to the last seed any worker finished in it.
+
+A worker goes on in a fresh process after a number of seeds and stops at a memory limit. Both
+are a second line of defence: a worker is not expected to grow (docs/adr/0140).
 """
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
-import multiprocessing
+import shutil
 import time
-from collections.abc import Sequence
-from concurrent.futures import ProcessPoolExecutor
+from collections.abc import Iterator, Sequence
+from concurrent.futures import FIRST_COMPLETED, Future, wait
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from tidewater.core.errors import UsageError
 from tidewater.harness import documents
+from tidewater.harness.processes import worker_processes
 from tidewater.harness.reference import REFERENCE_SPEC
 from tidewater.harness.run import load_factory
 from tidewater.harness.soak import (
     STOPPED_BY_STEPS,
     STOPPED_BY_TIME,
+    STOPPED_FOR_A_NEW_PROCESS,
     Part,
+    SeedRecord,
     SoakConfig,
     SoakResult,
     read_progress,
@@ -31,6 +39,9 @@ from tidewater.harness.soak import (
 )
 
 SEEDS_PER_WORKER = 10_000_000
+SEEDS_PER_PROCESS = 100
+MAX_MEMORY_MIB = 1024
+"""Several times what a worker holds (docs/adr/0140)."""
 PACKAGE = Path(__file__).resolve().parents[1]
 
 
@@ -41,6 +52,8 @@ class SoakBounds:
     max_steps: int
     max_seconds: float
     workers: int = 1
+    max_memory_mib: int = MAX_MEMORY_MIB
+    """For each worker."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,16 +63,25 @@ class WorkersResult:
     results: tuple[SoakResult, ...]
     wall_seconds: float
 
+    @property
+    def failures(self) -> list[SeedRecord]:
+        return [record for result in self.results for record in result.records if record.invariants]
+
     def document(self, generated_at: str) -> dict[str, Any]:
         return merged_document(self.results, self.wall_seconds, generated_at)
 
 
 def worker_configs(bounds: SoakBounds) -> list[SoakConfig]:
     """One config per worker: an equal share of the steps, rounded up, and a seed range of its own."""
-    if bounds.workers < 1 or bounds.max_steps < 1 or bounds.max_seconds <= 0:
-        raise UsageError("--workers and --max-steps must be at least 1 and --max-seconds above 0")
+    if min(bounds.workers, bounds.max_steps, bounds.max_memory_mib) < 1 or bounds.max_seconds <= 0:
+        raise UsageError("--workers, --max-steps and --max-memory must be at least 1 and --max-seconds above 0")
     share = -(-bounds.max_steps // bounds.workers)
-    base = SoakConfig(max_steps=share, max_seconds=bounds.max_seconds, cores=1)
+    base = SoakConfig(
+        max_steps=share,
+        max_seconds=bounds.max_seconds,
+        max_memory_mib=bounds.max_memory_mib,
+        seeds_per_process=SEEDS_PER_PROCESS if bounds.workers > 1 else None,
+    )
     return [replace(base, first_seed=1 + index * SEEDS_PER_WORKER) for index in range(bounds.workers)]
 
 
@@ -69,6 +91,19 @@ def code_version() -> str:
     for path in sorted(PACKAGE.rglob("*.py")):
         digest.update(f"{path.relative_to(PACKAGE)}\0".encode() + path.read_bytes() + b"\0")
     return digest.hexdigest()
+
+
+@contextmanager
+def sole_user(directory: Path, *, waiting: bool = False) -> Iterator[None]:
+    """No other soak has ``directory`` during the block. The system takes the lock back when the
+    process ends, however it ends. ``waiting`` is for a lock whose holder is about to end."""
+    directory.mkdir(parents=True, exist_ok=True)
+    with (directory / "lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX if waiting else fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise UsageError(f"another soak is running in {directory}; wait for it or name another --out") from error
+        yield
 
 
 def refuse_other_progress(out: Path, part: Part) -> None:
@@ -94,27 +129,68 @@ def elapsed_seconds(results: Sequence[SoakResult]) -> float:
     return sum(parts.values())
 
 
-def run_worker(config: SoakConfig, out: Path, index: int) -> SoakResult:
+@dataclass(frozen=True, slots=True)
+class SoakDirectories:
+    """``out`` has the progress to go on from; ``failures`` the warehouses of failing seeds."""
+
+    out: Path
+    failures: Path
+
+    def worker(self, index: int) -> Path:
+        return self.out / f"worker-{index}"
+
+    def work(self, index: int) -> Path:
+        return self.worker(index) / "work"
+
+
+def run_worker(config: SoakConfig, directories: SoakDirectories, index: int) -> SoakResult:
     engines = [load_factory(REFERENCE_SPEC), load_factory(REFERENCE_SPEC)]
-    root = out / f"worker-{index}"
-    return run_soak(engines, config, root / "work", root / "progress.jsonl", failures_dir=out / "failures")
+    root = directories.worker(index)
+    # A worker of a soak that was killed ends with it, but not in the same instant.
+    with sole_user(root, waiting=True):
+        progress = root / "progress.jsonl"
+        return run_soak(engines, config, directories.work(index), progress, failures_dir=directories.failures)
 
 
-def run_workers(configs: list[SoakConfig], out: Path) -> list[SoakResult]:
-    """One worker runs in this process; more run in fresh processes, each on its own seed range."""
-    if len(configs) == 1:
-        return [run_worker(configs[0], out, 0)]
-    with ProcessPoolExecutor(max_workers=len(configs), mp_context=multiprocessing.get_context("spawn")) as pool:
-        futures = [pool.submit(run_worker, config, out, index) for index, config in enumerate(configs)]
-        return [future.result() for future in futures]
+def run_workers(configs: list[SoakConfig], directories: SoakDirectories) -> list[SoakResult]:
+    """One worker runs in this process; more run in fresh processes, each on its own seed range.
+    However it ends, no warehouse of an unfinished seed is left."""
+    try:
+        if len(configs) == 1:
+            return [run_worker(configs[0], directories, 0)]
+        return _run_processes(configs, directories)
+    finally:
+        for index in range(len(configs)):
+            shutil.rmtree(directories.work(index), ignore_errors=True)
 
 
-def run_bounded(bounds: SoakBounds, out: Path) -> WorkersResult:
+def _run_processes(configs: list[SoakConfig], directories: SoakDirectories) -> list[SoakResult]:
+    results: dict[int, SoakResult] = {}
+    with worker_processes() as start:
+
+        def launch(index: int) -> Future[SoakResult]:
+            pool = start(1)
+            future = pool.submit(run_worker, configs[index], directories, index)
+            pool.shutdown(wait=False)  # the process ends with its only task and gives its memory back
+            return future
+
+        running = {launch(index): index for index in range(len(configs))}
+        while running:
+            for future in wait(running, return_when=FIRST_COMPLETED).done:
+                index, result = running.pop(future), future.result()
+                if result.stopped_by == STOPPED_FOR_A_NEW_PROCESS:
+                    running[launch(index)] = index
+                else:
+                    results[index] = result
+    return [results[index] for index in range(len(configs))]
+
+
+def run_bounded(bounds: SoakBounds, directories: SoakDirectories) -> WorkersResult:
     """Run the soak the bounds describe against the reference engine, or go on with it."""
     part = Part(code_version(), bounds.workers, time.perf_counter_ns())
     configs = [replace(config, part=part) for config in worker_configs(bounds)]
-    refuse_other_progress(out, part)
-    results = run_workers(configs, out)
+    refuse_other_progress(directories.out, part)
+    results = run_workers(configs, directories)
     return WorkersResult(tuple(results), elapsed_seconds(results))
 
 

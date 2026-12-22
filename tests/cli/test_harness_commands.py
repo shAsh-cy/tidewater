@@ -34,7 +34,7 @@ from tidewater.harness.mutants import (
 from tidewater.harness.run import RunResult
 from tidewater.harness.scenarios import scenario_named
 from tidewater.harness.soak import STOPPED_BY_STEPS, STOPPED_BY_TIME, Part, SeedRecord, SoakConfig, SoakResult
-from tidewater.harness.soak_workers import SoakBounds
+from tidewater.harness.soak_workers import SoakBounds, SoakDirectories
 from tidewater.harness.workloads import PROFILES
 from tidewater.harness.world import EngineHandles
 from tidewater.report.documents import dump_json
@@ -243,7 +243,7 @@ def test_soak_with_two_workers_uses_separate_processes(tmp_path: Path) -> None:
     configs = [
         replace(config, steps_per_seed=SHORT_SEED) for config in soak_workers.worker_configs(SoakBounds(20, 600.0, 2))
     ]
-    results = soak_workers.run_workers(configs, tmp_path)
+    results = soak_workers.run_workers(configs, SoakDirectories(tmp_path, tmp_path / "failures"))
     assert len(results) == 2
     assert all(result.steps >= 10 and result.violations == 0 for result in results)
     assert {record.seed for record in results[1].records}.isdisjoint({record.seed for record in results[0].records})
@@ -345,7 +345,7 @@ def test_a_resumed_soak_counts_the_time_of_a_part_that_was_killed(
 ) -> None:
     """The killed part left no result, only its finished seeds and a torn line."""
 
-    def one_seed(_engines: object, _config: SoakConfig, seed: int, _site: object) -> SeedRecord:
+    def one_seed(_engines: object, _config: SoakConfig, seed: int, *_where: object) -> SeedRecord:
         return SeedRecord(seed, "cdc", 40, 0.0, ())
 
     monkeypatch.setattr("tidewater.harness.soak._one_seed", one_seed)

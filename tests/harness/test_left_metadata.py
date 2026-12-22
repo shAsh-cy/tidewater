@@ -80,3 +80,20 @@ def test_a_left_manifest_violates_nothing_and_goes_with_the_next_cleanup(
     steps = apply_clean(world, cleanup)
     assert not any(world.store.exists(path) for path in left)
     assert [step["deleted_objects"] for step in steps] == [0, 0, len(left), 0]
+
+
+@pytest.mark.parametrize("site", [REJECTED, BUILD_FAILED], ids=["rejected-attempt", "store-failure-while-building"])
+def test_nothing_is_left_when_the_store_takes_the_deletes(
+    make_world: WorldMaker, caplog: pytest.LogCaptureFixture, site: tuple[Op, ...]
+) -> None:
+    """The same failed attempts without the fault on deletes: no line in the log and no file that
+    the table does not name. So the line stands for a refused delete and for nothing else."""
+    world = make_world([reference_engine, reference_engine], WorldConfig(seed=7))
+    compaction = ops.start(COMPACTION, OpKind.COMPACT, engine=0, options={"min_input_files": 2})
+    script = (ops.append(1, 6, days=[0]), ops.append(7, 6, days=[0]), *site, compaction, ops.finish(COMPACTION))
+    with caplog.at_level(logging.WARNING, logger="tidewater"):
+        apply_clean(world, script)
+    assert not left_behind(caplog)
+    state = world.state()
+    stored = {info.path for info in world.store.list(f"{state.metadata.location}/metadata/")}
+    assert {path for path in stored if path.endswith(".avro")} <= world._reachable(state)

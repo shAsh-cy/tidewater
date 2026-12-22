@@ -408,7 +408,7 @@ class Soak(TypedDict):
     steps_per_second: float
     scenarios_per_second_per_core: NotRequired[float]
     workloads: NotRequired[list[str]]
-    # steps, time or interrupted.
+    # steps, time, memory or interrupted.
     stopped_by: NotRequired[str]
 
 

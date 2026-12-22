@@ -16,6 +16,7 @@ from tidewater.core.errors import TidewaterError, UsageError
 from tidewater.core.outcome import EXIT_OK, EXIT_USAGE
 from tidewater.core.types import OpKind
 from tidewater.engine.outcomes import failed_outcome
+from tidewater.harness.processes import unwound_by_sigterm
 
 COMMANDS = (doctor, inspect_table, plan, explain, apply, check, live, mutants, soak, bench, stack, report)
 
@@ -44,7 +45,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return EXIT_OK
     try:
-        return int(handler(args))
+        with unwound_by_sigterm():
+            return int(handler(args))
     except TidewaterError as error:
         print(f"tidewater: {type(error).__name__}: {error}", file=sys.stderr)
         return error_exit_code(error)

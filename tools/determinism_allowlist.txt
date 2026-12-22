@@ -8,5 +8,6 @@ src/tidewater/store/local.py::os.getpid  # name of the temporary file of an atom
 src/tidewater/harness/check.py::tempfile.mkdtemp  # the real directory a check works in; table locations name the fixed root and PlacedStore stands the directory behind it (docs/adr/0097)
 src/tidewater/harness/machine.py::tempfile.mkdtemp  # the real directory of one state-machine example, behind the fixed root (docs/adr/0097)
 src/tidewater/harness/mutants.py::tempfile.mkdtemp  # the real directory of the mutant searches, behind the fixed root (docs/adr/0097)
+src/tidewater/harness/processes.py::tempfile.TemporaryDirectory  # the directory in which the workers of one run make their real directories, each behind the fixed root (docs/adr/0140)
 src/tidewater/harness/repro.py::tempfile.mkdtemp  # the real directory of a replay, behind the fixed root (docs/adr/0097)
 src/tidewater/harness/engine_check.py::tempfile.TemporaryDirectory  # sandbox directories of the engine tier, which runs on the local stack and is not the model tier

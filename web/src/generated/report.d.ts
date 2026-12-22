@@ -420,7 +420,7 @@ export interface Soak {
   scenarios_per_second_per_core?: number;
   workloads?: string[];
   /**
-   * steps, time or interrupted.
+   * steps, time, memory or interrupted.
    */
   stopped_by?: string;
 }

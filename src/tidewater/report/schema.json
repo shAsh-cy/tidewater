@@ -482,7 +482,7 @@
         "steps_per_second": { "type": "number" },
         "scenarios_per_second_per_core": { "type": "number" },
         "workloads": { "type": "array", "items": { "type": "string" } },
-        "stopped_by": { "type": "string", "description": "steps, time or interrupted." }
+        "stopped_by": { "type": "string", "description": "steps, time, memory or interrupted." }
       }
     },
     "Bundle": {

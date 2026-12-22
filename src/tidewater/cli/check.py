@@ -3,25 +3,19 @@
 from __future__ import annotations
 
 import argparse
-import multiprocessing
-import os
-import signal
-import threading
-from collections.abc import Iterator, Sequence
-from concurrent.futures import ProcessPoolExecutor
-from concurrent.futures.process import BrokenProcessPool
-from contextlib import contextmanager
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
 from tidewater.cli.common import Subparsers, add_summary_argument, write_summary
-from tidewater.core.errors import EnvironmentProblemError, UsageError
+from tidewater.core.errors import UsageError
 from tidewater.core.outcome import EXIT_INVARIANT_VIOLATION, EXIT_OK
 from tidewater.harness import documents
 from tidewater.harness.check import CheckOptions, CheckResult, run_check
 from tidewater.harness.engine_check import EngineCheckOptions, EngineCheckResult, run_engine_check
 from tidewater.harness.engine_world import ENGINES
 from tidewater.harness.machine import MachineConfig, MachineResult, run_machine
+from tidewater.harness.processes import worker_processes
 from tidewater.harness.reference import REFERENCE_SPEC
 from tidewater.harness.run import RunResult, load_factory, primary
 from tidewater.harness.scenarios import DEFAULT_SCALE, PUBLISHED_SIZING, SCENARIOS, Sizing, scenario_named
@@ -126,40 +120,6 @@ def _check(scenarios: Sequence[str] | None, seeds: int, options: CheckOptions) -
     return run_check(None, scenarios, seeds, documents.Tier.MODEL, options=options)
 
 
-def _end_with_parent() -> None:
-    parent = multiprocessing.parent_process()
-    if parent is not None:
-        parent.join()
-    os._exit(1)
-
-
-def _start_worker() -> None:
-    """Leave Ctrl-C to the parent, which ends the workers, and end when the parent is gone.
-
-    A worker would take Ctrl-C for the end of one run and begin the next. A parent that ends by
-    a signal tells its workers nothing, and they would wait for their next run forever.
-    """
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
-    threading.Thread(target=_end_with_parent, daemon=True).start()
-
-
-@contextmanager
-def _worker_pool(workers: int) -> Iterator[ProcessPoolExecutor]:
-    """Fresh processes that end at once, in the middle of a run too, when the block fails."""
-    context = multiprocessing.get_context("spawn")
-    with ProcessPoolExecutor(workers, mp_context=context, initializer=_start_worker) as pool:
-        try:
-            yield pool
-        except BaseException as error:
-            for worker in multiprocessing.active_children():
-                worker.terminate()
-            if isinstance(error, BrokenProcessPool):
-                raise EnvironmentProblemError(
-                    "a worker process ended before its run did, killed or out of memory; there is no result"
-                ) from error
-            raise
-
-
 def check_in_processes(options: CheckOptions, scenarios: Sequence[str] | None, seeds: int, workers: int) -> CheckResult:
     """One check whose runs are shared by ``workers`` fresh processes.
 
@@ -177,7 +137,8 @@ def check_in_processes(options: CheckOptions, scenarios: Sequence[str] | None, s
         )
         for offset in range(seeds)
     ]
-    with _worker_pool(workers) as pool:
+    with worker_processes() as start:
+        pool = start(workers)
         futures = [pool.submit(_check, (name,), 0, options) for name in names]
         futures += [pool.submit(_check, (), 1, one) for one in seeded]
         parts = [future.result() for future in futures]

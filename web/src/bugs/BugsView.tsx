@@ -221,6 +221,7 @@ function ControlSection({ control }: { control: Control }) {
 const STOP_REASONS: Readonly<Record<string, string>> = {
   steps: "it reached its step budget",
   time: "it reached its time budget",
+  memory: "a worker reached its memory limit",
   interrupted: "it was interrupted before its budget",
 };
 

@@ -441,7 +441,17 @@ def make(repository: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., sub
     """The Makefile of this repository over a stand-in for uv, which runs the wrapper for real and
     any other command as ``commands.sh``."""
     # The gate that runs these tests hands its own variables down: `make test-fast SEEDS=3`, CACHE=no.
-    for name in ("MAKEFLAGS", "MFLAGS", "RUN_DIR", "SEEDS", "MACHINE", "SOAK_SECONDS", "SOAK_STEPS", "CACHE"):
+    for name in (
+        "MAKEFLAGS",
+        "MFLAGS",
+        "RUN_DIR",
+        "SEEDS",
+        "MACHINE",
+        "SOAK_SECONDS",
+        "SOAK_STEPS",
+        "SOAK_WORKERS",
+        "CACHE",
+    ):
         monkeypatch.delenv(name, raising=False)
     shutil.copy(REPOSITORY / "Makefile", repository)
     shutil.copytree(REPOSITORY / "tools", repository / "tools", ignore=shutil.ignore_patterns("__pycache__"))

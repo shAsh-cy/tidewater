@@ -7,7 +7,9 @@ PW_SYSLIBS := $(HOME)/.cache/ms-playwright/syslibs/root/usr/lib/x86_64-linux-gnu
 SEEDS ?= 25
 MACHINE ?= 20
 SOAK_SECONDS ?= 600
-SOAK_STEPS ?= 20000
+SOAK_STEPS ?= 1000000
+# One process fewer than the cores of the build machine. Each may hold up to 1 GiB (docs/adr/0140).
+SOAK_WORKERS ?= 5
 
 # Every gate. `make <gate>` runs the recipe of `<gate>.run` through tools/run_gate.py, which
 # writes out/gates/<gate>.json. `make status` fills the gate table of docs/STATUS.md from
@@ -20,7 +22,7 @@ GATES := lint typecheck test-fast test-web dup check-fast test-py date-shift har
 SUBMAKE := $(MAKE)
 RUN_DIR ?= $(CURDIR)/out
 # What changes the plain gate: the variables of the command line, and these from the environment.
-SETTINGS := SEEDS MACHINE SOAK_SECONDS SOAK_STEPS CACHE
+SETTINGS := SEEDS MACHINE SOAK_SECONDS SOAK_STEPS SOAK_WORKERS CACHE
 # `make -i` comes first: with it make ends with 0 whatever failed.
 IGNORES_ERRORS = $(findstring i,$(filter-out --%,$(firstword -$(MAKEFLAGS))))
 OVERRIDES = $(strip $(if $(IGNORES_ERRORS),-i) $(MAKEOVERRIDES) \
@@ -160,7 +162,8 @@ engine-required.run:
 
 # A soak in the directory of its run starts from nothing: progress of other code cannot be added to.
 soak.run:
-	$(UV) run tidewater soak --max-seconds $(SOAK_SECONDS) --max-steps $(SOAK_STEPS) --out "$(RUN_DIR)/soak" --publish \
+	$(UV) run tidewater soak --workers $(SOAK_WORKERS) --max-seconds $(SOAK_SECONDS) --max-steps $(SOAK_STEPS) \
+	  --out "$(RUN_DIR)/soak" --failures "$(CURDIR)/out/soak-failures/$(notdir $(RUN_DIR))" --publish \
 	  --summary "$(RUN_DIR)/counts/soak.json"
 
 mutants-quick.run:

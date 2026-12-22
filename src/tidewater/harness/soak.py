@@ -3,8 +3,9 @@
 Progress is appended to a JSONL file, one line per finished seed. A soak started again with
 the same file skips the seeds already there and adds to their totals, so an interrupted run
 can be resumed. A line says which part of the soak it is of and when in that part the seed
-ended, so the time of a part that was killed is known up to its last seed. Elapsed
-time is measured with ``time.perf_counter_ns``.
+ended, so the time of a part that was killed is known up to its last seed. It also says how
+much memory the process held after the seed. Elapsed time is measured with
+``time.perf_counter_ns``.
 """
 
 from __future__ import annotations
@@ -20,7 +21,6 @@ from typing import Any
 
 from tidewater.core.errors import UsageError
 from tidewater.harness import documents
-from tidewater.harness.readers import DuckDBReader
 from tidewater.harness.retention import Retention
 from tidewater.harness.run import invariants_of, run_script
 from tidewater.harness.scheduler import SchedulerConfig, scheduled_script
@@ -30,6 +30,10 @@ from tidewater.harness.world import EngineFactory, WorldConfig
 STOPPED_BY_STEPS = "steps"
 STOPPED_BY_TIME = "time"
 STOPPED_BY_VIOLATION = "interrupted"
+STOPPED_BY_MEMORY = "memory"
+STOPPED_FOR_A_NEW_PROCESS = "new process"
+"""No bound of the soak is reached: the caller goes on in a fresh process."""
+_HELD_MEMORY = ("VmRSS:", "VmSwap:")
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +58,9 @@ class SoakConfig:
     readers: tuple[str, ...] = WorldConfig().readers
     cores: int = 1
     part: Part | None = None
+    max_memory_mib: int | None = None
+    """The soak stops after a seed that leaves its process with more than this."""
+    seeds_per_process: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +73,10 @@ class SeedRecord:
     part: Part | None = None
     ended: float = 0.0
     """Seconds from the start of the part to the end of this seed."""
+    memory_mib: int = 0
+    """What the process held after this seed, in memory and in swap."""
+    kept: str | None = None
+    """Where the warehouse of a seed with a violation is."""
 
     def to_json(self) -> dict[str, Any]:
         part = {"part": asdict(self.part), "ended": self.ended} if self.part else {}
@@ -76,6 +87,8 @@ class SeedRecord:
             "steps": self.steps,
             "seconds": self.seconds,
             "invariants": list(self.invariants),
+            "memory_mib": self.memory_mib,
+            **({"kept": self.kept} if self.kept else {}),
         }
 
     @staticmethod
@@ -88,6 +101,8 @@ class SeedRecord:
             invariants=tuple(raw["invariants"]),
             part=Part(**raw["part"]) if "part" in raw else None,
             ended=float(raw.get("ended", 0.0)),
+            memory_mib=int(raw.get("memory_mib", 0)),
+            kept=raw.get("kept"),
         )
 
 
@@ -146,14 +161,24 @@ def _append(path: Path, record: SeedRecord) -> None:
         handle.write(json.dumps(record.to_json(), sort_keys=True).encode() + b"\n")
 
 
-def _stop_reason(records: Sequence[SeedRecord], config: SoakConfig) -> str | None:
+def held_memory_mib(status: str) -> int:
+    """What a process holds according to its ``/proc/<pid>/status``. Swap counts: on a full
+    machine a process that grows is moved there, and its resident memory alone looks steady."""
+    fields = [line.split() for line in status.splitlines() if line.startswith(_HELD_MEMORY)]
+    return sum(int(size) for _name, size, _unit in fields) // 1024
+
+
+def _stop_reason(records: Sequence[SeedRecord], fresh: int, config: SoakConfig) -> str | None:
+    """Why no further seed is run. The last ``fresh`` records are of this process."""
     if config.stop_at_violation and any(record.invariants for record in records):
         return STOPPED_BY_VIOLATION
     if sum(record.steps for record in records) >= config.max_steps:
         return STOPPED_BY_STEPS
     if sum(record.seconds for record in records) >= config.max_seconds:
         return STOPPED_BY_TIME
-    return None
+    if fresh and config.max_memory_mib is not None and records[-1].memory_mib > config.max_memory_mib:
+        return STOPPED_BY_MEMORY
+    return STOPPED_FOR_A_NEW_PROCESS if fresh == config.seeds_per_process else None
 
 
 def run_soak(
@@ -172,33 +197,24 @@ def run_soak(
     done = {record.seed for record in records}
     retention = Retention(failures_dir if failures_dir is not None else work_dir / "failures")
     progress_path.parent.mkdir(parents=True, exist_ok=True)
-    duckdb_reader = DuckDBReader()
     seed = config.first_seed
-    try:
-        while (stopped_by := _stop_reason(records, config)) is None:
-            if seed not in done:
-                record = _one_seed(engines, config, seed, _Site(work_dir, retention, duckdb_reader))
-                if config.part:
-                    ended = (time.perf_counter_ns() - config.part.started_ns) / 1e9
-                    record = replace(record, part=config.part, ended=round(ended, 4))
-                records.append(record)
-                _append(progress_path, record)
-            seed += 1
-    finally:
-        duckdb_reader.close()
+    resumed = len(records)
+    while (stopped_by := _stop_reason(records, len(records) - resumed, config)) is None:
+        if seed not in done:
+            record = _one_seed(engines, config, seed, work_dir, retention)
+            if config.part:
+                ended = (time.perf_counter_ns() - config.part.started_ns) / 1e9
+                record = replace(record, part=config.part, ended=round(ended, 4))
+            records.append(record)
+            _append(progress_path, record)
+        seed += 1
     return SoakResult(tuple(records), stopped_by, config.workloads, config.cores)
 
 
-@dataclass(frozen=True, slots=True)
-class _Site:
-    """Where the seeds of one soak run work and what they share."""
-
-    work_dir: Path
-    retention: Retention
-    duckdb_reader: DuckDBReader
-
-
-def _one_seed(engines: Sequence[EngineFactory], config: SoakConfig, seed: int, site: _Site) -> SeedRecord:
+def _one_seed(
+    engines: Sequence[EngineFactory], config: SoakConfig, seed: int, work_dir: Path, retention: Retention
+) -> SeedRecord:
+    """Nothing outlives the seed but its record: the world opens and closes a DuckDB reader of its own."""
     workload = config.workloads[seed % len(config.workloads)]
     schedule = SchedulerConfig(
         profile=workload,
@@ -206,14 +222,23 @@ def _one_seed(engines: Sequence[EngineFactory], config: SoakConfig, seed: int, s
         faults=config.faults,
         pyiceberg_append_percent=config.pyiceberg_append_percent,
     )
-    root = site.work_dir / f"seed-{seed}"
+    root = work_dir / f"seed-{seed}"
     shutil.rmtree(root, ignore_errors=True)
     started = time.perf_counter_ns()
     world = WorldConfig(seed=seed, readers=config.readers)
-    result = run_script(root, engines, world, scheduled_script(seed, schedule), duckdb_reader=site.duckdb_reader)
+    result = run_script(root, engines, world, scheduled_script(seed, schedule))
     seconds = round((time.perf_counter_ns() - started) / 1e9, 4)
+    kept = None
     if result.passed:
-        site.retention.passed(root)
+        retention.passed(root)
     else:
-        site.retention.failed(root, f"soak-seed-{seed}-{workload}")
-    return SeedRecord(seed, workload, len(result.steps), seconds, tuple(invariants_of(result.violations)))
+        kept = str(retention.failed(root, f"soak-seed-{seed}-{workload}"))
+    return SeedRecord(
+        seed,
+        workload,
+        len(result.steps),
+        seconds,
+        tuple(invariants_of(result.violations)),
+        memory_mib=held_memory_mib(Path("/proc/self/status").read_text(encoding="utf-8")),
+        kept=kept,
+    )
