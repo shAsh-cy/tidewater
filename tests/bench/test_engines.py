@@ -24,6 +24,7 @@ from bench.raw import RawLog
 from bench.suite import Options
 
 from bench import engines
+from tidewater.adapters.config import CatalogConfig
 from tidewater.core.errors import StoreError
 from tidewater.core.outcome import Outcome, OutcomeKind
 from tidewater.core.plan import Requests
@@ -131,12 +132,25 @@ def test_without_the_stack_every_engine_is_not_run(tmp_path: Path, monkeypatch: 
     ]
     assert {row["status"] for row in output.engines} == {"not_run"}
     assert output.engines[0]["reason"] == "the local service stack is not installed: lakekeeper, versitygw"
-    assert output.engines[-1]["reason"] == "Spark is not installed on this machine"
     assert not output.operations
     assert not_run_output("why").engines == [
-        *({"engine": name, "status": "not_run", "reason": "why"} for name in engines.MEASURED),
-        {"engine": "spark", "status": "not_run", "reason": "Spark is not installed on this machine"},
+        {"engine": name, "status": "not_run", "reason": "why"} for name in engines.MEASURED
     ]
+
+
+def test_a_missing_spark_is_not_run_and_names_what_is_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class NoTable(engines.Clients):
+        def __init__(self) -> None:
+            self.configs = {"engine": CatalogConfig("rest", "http://c", "wh")}
+            self.sandbox = tmp_path
+
+        def build(self, table: str) -> None:
+            raise AssertionError(f"{table} must not be built for an engine that cannot run")
+
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    sample = engines.run_third_party(NoTable(), "spark")
+    assert sample.status == "not_run"
+    assert sample.reason.startswith("Spark is not installed: jdk-21")
 
 
 @pytest.mark.engine
@@ -150,7 +164,6 @@ def test_quick_engine_comparison_through_the_stack(tmp_path: Path) -> None:
     assert output.engines is not None
     by_name = {row["engine"]: row for row in output.engines}
     assert list(by_name) == ["none", "pyiceberg", "tidewater", "zamboni", "iceberg-go", "spark"]
-    assert by_name["spark"]["status"] == "not_run"
 
     untouched = by_name["none"]
     assert untouched["status"] == "ran"
@@ -171,7 +184,7 @@ def test_quick_engine_comparison_through_the_stack(tmp_path: Path) -> None:
     assert tidewater["query_ms_after"]["median"] > 0
     assert "reason" not in tidewater
 
-    for name in ("pyiceberg", "zamboni", "iceberg-go"):
+    for name in ("pyiceberg", "zamboni", "iceberg-go", "spark"):
         assert by_name[name]["status"] in ("ran", "not_run", "failed")
         if by_name[name]["status"] != "ran":
             assert by_name[name]["reason"]

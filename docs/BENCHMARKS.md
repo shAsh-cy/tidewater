@@ -173,7 +173,9 @@ Each engine then compacts its own table with its default settings.
 - `none` is the table with no maintenance.
 - `pyiceberg` is the user recipe `table.overwrite(table.scan().to_arrow())`, because
   PyIceberg has no compaction API (ADR 0043).
-- `spark` is not installed on this machine and is reported as not run.
+- `spark` is `rewrite_data_files` followed by `rewrite_position_delete_files`, both with their
+  defaults (ADR 0133). Its JVM is started before the measured time. Where Spark is not
+  installed the row is `not_run` and names what is missing.
 - Requests are the engine's own, as counted on the `engine` listener of the proxy. Dollars
   price those requests with the R2 table and no free tier.
 - Query latency is DuckDB through the `reader` listener over a fixed set: a full-scan

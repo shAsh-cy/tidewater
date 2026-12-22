@@ -42,3 +42,18 @@ They were unpacked without root from Ubuntu packages into
 |---|---|---|
 | Stock PyIceberg environment | 0.12.0 | `uv venv ~/.local/opt/pyiceberg-venv` then `uv pip install "pyiceberg[pyarrow,pyiceberg-core]==0.12.0"`; `uv run python tools/pyiceberg_environment.py` creates it |
 | iceberg-go CLI | 0.8.0 | `GOBIN=~/.local/bin go install github.com/apache/iceberg-go/cmd/iceberg@v0.8.0` (the build takes several minutes) |
+
+## Spark (optional)
+
+Installed on 2026-12-22 under `~/.local/opt`. No gate needs it; `tidewater doctor` says whether it is
+complete, and `tools/checksums.txt` has the hashes and URLs (ADR 0133).
+
+| Part | Version | Source and check before unpacking |
+|---|---|---|
+| Temurin JDK | 21.0.13.1+2 | was already present in `jdk-21.0.13.1+2`; the release archive from github.com/adoptium matched its published SHA-256, and the directory is identical to the content of that archive |
+| Spark | 4.0.5 (`spark-4.0.5-bin-hadoop3`) | downloads.apache.org; published SHA-512 and PGP signature |
+| `iceberg-spark-runtime-4.0_2.13` | 1.12.0 | Maven Central; published SHA-256 and PGP signature |
+| `iceberg-aws-bundle` | 1.12.0 | Maven Central; published SHA-256 and PGP signature |
+| `sqlite-jdbc` | 3.55.0.0 | Maven Central; published SHA-256 |
+
+To install: check each file, unpack the two archives in `~/.local/opt` and put the jars beside them.

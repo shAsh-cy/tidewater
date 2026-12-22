@@ -1,4 +1,4 @@
-"""``tidewater doctor``: versions, PyIceberg private-API probes, download checksums, audit chains."""
+"""``tidewater doctor``: versions, PyIceberg private-API probes, Spark, download checksums, audit chains."""
 
 from __future__ import annotations
 
@@ -8,8 +8,10 @@ from importlib import metadata
 from pathlib import Path
 
 import tidewater
+from tidewater.adapters.spark import SparkInstallation
 from tidewater.cli.common import Subparsers
 from tidewater.cli.wiring import audit_directory
+from tidewater.core.errors import EnvironmentProblemError
 from tidewater.core.outcome import EXIT_ENVIRONMENT, EXIT_OK
 from tidewater.engine.audit import head, tables_in, verify
 from tidewater.iceberg import compat
@@ -50,11 +52,20 @@ def audit_head_line(directory: Path, table: str) -> str:
     return f"audit head {table}: line {newest.seq}, sha256 {newest.sha256}"
 
 
+def spark_line() -> str:
+    """Whether the optional Spark reader and baseline can be used. Its absence is no failure."""
+    try:
+        return f"spark (optional): installed in {SparkInstallation.find().opt}"
+    except EnvironmentProblemError as err:
+        return f"spark (optional): not used: {err}"
+
+
 def run(args: argparse.Namespace) -> int:
     print(f"tidewater {tidewater.__version__}")
     print(f"python {platform.python_version()}")
     for package in _PACKAGES:
         print(f"{package} {metadata.version(package)}")
+    print(spark_line())
     failed = 0
     for probe in compat.run_probes():
         print(f"probe {probe.name}: {'ok' if probe.ok else 'FAILED'}: {probe.detail}")

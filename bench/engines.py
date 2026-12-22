@@ -10,7 +10,9 @@ For every engine the suite records DuckDB query latency before and after over a 
 set, file and manifest counts before and after, the engine's own requests as the proxy
 counted them on the ``engine`` listener, dollars at R2 prices, bytes written and wall time.
 The catalog's requests arrive on another listener and are not part of an engine's figures.
-An engine that does not commit is reported with its own message and no judgement.
+An engine that does not commit is reported with its own message and no judgement. Spark is
+optional: where it is not installed it is ``not_run``, naming what is missing. Its JVM is
+started before the measured time, which is that of the two procedures.
 """
 
 from __future__ import annotations
@@ -36,6 +38,7 @@ from tidewater.adapters.config import CatalogConfig
 from tidewater.adapters.duck import open_session, qualified_table
 from tidewater.adapters.iceberg_go import IcebergGoEngine
 from tidewater.adapters.pyiceberg_engine import PyIcebergEngine
+from tidewater.adapters.spark import SparkEngine
 from tidewater.adapters.writers import DuckDBWriter, PyIcebergWriter
 from tidewater.adapters.zamboni import ZamboniEngine
 from tidewater.cli.wiring import system_context
@@ -62,9 +65,7 @@ from tidewater.store.s3 import S3Store
 NAMESPACE = "ns"
 SMALL_FILE_PROPERTY = "write.target-file-size-bytes"
 NO_MAINTENANCE = "none"
-SPARK = "spark"
-SPARK_REASON = "Spark is not installed on this machine"
-COMPARED = ("pyiceberg", "tidewater", "zamboni", "iceberg-go")
+COMPARED = ("pyiceberg", "tidewater", "zamboni", "iceberg-go", "spark")
 DATA_KEY_PART = "/data/"
 MEASURED = (NO_MAINTENANCE, *COMPARED)
 ENGINE_TIMEOUT_S = 600.0
@@ -256,6 +257,8 @@ class Clients:
             return PyIcebergEngine.discover(config, sandbox, timeout_s=ENGINE_TIMEOUT_S)
         if name == "zamboni":
             return ZamboniEngine.discover(config, sandbox, SystemClock(), timeout_s=ENGINE_TIMEOUT_S)
+        if name == "spark":
+            return SparkEngine.discover(config, sandbox, timeout_s=ENGINE_TIMEOUT_S)
         return IcebergGoEngine.discover(config, sandbox, SystemClock(), timeout_s=ENGINE_TIMEOUT_S)
 
     def metered(self, label: str, call: Callable[[], Outcome]) -> Metered:
@@ -526,7 +529,6 @@ def comparison(name: str, samples: Sequence[EngineSample]) -> dict[str, Any]:
 
 def output_of(collected: Collected) -> SuiteOutput:
     engines = [comparison(name, collected.samples[name]) for name in MEASURED]
-    engines.append({"engine": SPARK, "status": "not_run", "reason": SPARK_REASON})
     output = SuiteOutput(engines=engines)
     if collected.reads_per_file is not None:
         output.coefficients["requests_per_file_read"] = collected.reads_per_file
@@ -540,7 +542,6 @@ def output_of(collected: Collected) -> SuiteOutput:
 
 def not_run_output(reason: str) -> SuiteOutput:
     engines = [{"engine": name, "status": "not_run", "reason": reason} for name in MEASURED]
-    engines.append({"engine": SPARK, "status": "not_run", "reason": SPARK_REASON})
     return SuiteOutput(engines=engines)
 
 

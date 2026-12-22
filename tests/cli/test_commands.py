@@ -19,8 +19,10 @@ from pyiceberg.partitioning import UNPARTITIONED_PARTITION_SPEC
 from pyiceberg.schema import Schema
 from pyiceberg.types import LongType, NestedField, StringType
 
+from tidewater.adapters.spark import JARS, JDK, SPARK
 from tidewater.cli import wiring
 from tidewater.cli.common import exit_code, parse_ops, parse_settings
+from tidewater.cli.doctor import spark_line
 from tidewater.cli.main import COMMANDS, error_exit_code, main
 from tidewater.core.deterministic import ManualClock, SeededIds
 from tidewater.core.errors import (
@@ -161,6 +163,18 @@ def test_doctor_reports_versions_and_probes(warehouse: Warehouse, capsys: pytest
     assert "duckdb " in out
     assert "probe manifest-list-writer: ok" in out
     assert "FAILED" not in out
+
+
+def test_doctor_says_what_is_missing_of_the_optional_spark_and_still_passes(
+    warehouse: Warehouse, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    assert main(["doctor"]) == 0
+    assert "spark (optional): not used: Spark is not installed: jdk-21" in capsys.readouterr().out
+    for part in (f"{JDK}/bin/java", f"{SPARK}/bin/spark-submit", *JARS):
+        (tmp_path / ".local/opt" / part).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / ".local/opt" / part).touch()
+    assert spark_line() == f"spark (optional): installed in {tmp_path}/.local/opt"
 
 
 def test_doctor_exits_6_when_a_probe_fails(

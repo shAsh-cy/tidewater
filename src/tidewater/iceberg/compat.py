@@ -62,7 +62,9 @@ from pyiceberg.manifest import (
     data_file_with_partition,
     manifest_entry_schema_with_data_file,
     read_manifest_list,
+    write_manifest,
 )
+from pyiceberg.manifest import write_manifest_list as pyiceberg_write_manifest_list
 from pyiceberg.partitioning import UNPARTITIONED_PARTITION_SPEC, PartitionSpec
 from pyiceberg.schema import Schema
 from pyiceberg.table import CreateTableTransaction, StagedTable, Table
@@ -100,6 +102,7 @@ _RECORD_VERSION: TableVersion = 3
 """DataFile records use the v3 layout in memory, so the v3-only fields have a slot."""
 _REFERENCED_DATA_FILE_ID = 143
 _EQUALITY_IDS = NestedField(135, "equality_ids", ListType(136, IntegerType(), element_required=True), required=False)
+_INT_MIN, _INT_MAX = -(2**31), 2**31 - 1
 _DV_MAGIC = bytes([0xD1, 0xD3, 0x39, 0x64])
 _STALE_SEQUENCE_MARKER = "older than last sequence number"
 _ENTRY_READ_TYPES: Final[dict[int, Callable[..., Any]]] = {-1: ManifestEntry, 2: DataFile}
@@ -332,6 +335,13 @@ class _ManifestWriter(ManifestWriterV2):
             MANIFEST_CONTENT_DELETES if self._tidewater_content == ManifestContent.DELETES else MANIFEST_CONTENT_DATA
         )
         return {**super()._meta, "content": label}
+
+    def prepare_entry(self, entry: ManifestEntry) -> ManifestEntry:
+        """Refuse an equality id the declared ``int`` cannot hold. A carried entry can come with one."""
+        for field_id in entry.data_file.equality_ids or ():
+            if not _INT_MIN <= field_id <= _INT_MAX:
+                raise UntrustedMetadataError(f"equality id {field_id} of {entry.data_file.file_path} is not an int")
+        return super().prepare_entry(entry)
 
     def new_writer(self) -> AvroOutputFile[ManifestEntry]:
         partition_type = self._spec.partition_type(self._schema)
@@ -976,6 +986,34 @@ def _probe_parquet_metrics() -> str:
     return "parquet statistics computed with field ids"
 
 
+def _v3_writers() -> dict[str, Callable[[], object]]:
+    """The PyIceberg calls a rewrite of a format v3 table needs, by the name of the API."""
+    output = StoreFileIO(InMemoryStore()).new_output(f"{_PROBE_ROOT}/metadata/v3.avro")
+    metadata = new_table_metadata(
+        _PROBE_SCHEMA, UNPARTITIONED_PARTITION_SPEC, UNSORTED_SORT_ORDER, _PROBE_ROOT, {"format-version": "3"}
+    )
+    return {
+        "manifest.write_manifest": lambda: write_manifest(
+            3, UNPARTITIONED_PARTITION_SPEC, _PROBE_SCHEMA, output, 1, AVRO_CODEC
+        ),
+        "manifest.write_manifest_list": lambda: pyiceberg_write_manifest_list(3, output, 1, None, 1, AVRO_CODEC),
+        "table.metadata.TableMetadataV3.model_dump_json": metadata.model_dump_json,
+    }
+
+
+def _probe_v3_writers_absent() -> str:
+    """Compaction of format v3 is refused because these calls refuse it (docs/adr/0132). The
+    probe fails once one of them works, so that the refusal is decided again."""
+    writers = _v3_writers()
+    for name, write in writers.items():
+        try:
+            write()
+        except (ValueError, NotImplementedError):
+            continue
+        raise EnvironmentProblemError(f"pyiceberg.{name} now accepts format v3; decide docs/adr/0132 again")
+    return f"no format v3 writer in {', '.join(writers)}; rewrites of v3 tables stay refused"
+
+
 _PROBES: tuple[tuple[str, Callable[[], str]], ...] = (
     ("delete-manifest-writer", _probe_delete_manifest),
     ("explicit-sequence-number", _probe_explicit_sequence),
@@ -986,6 +1024,7 @@ _PROBES: tuple[tuple[str, Callable[[], str]], ...] = (
     ("injected-catalog", _probe_injected_catalog),
     ("deletion-vector-reader", _probe_deletion_vector),
     ("parquet-statistics", _probe_parquet_metrics),
+    ("format-v3-writers-absent", _probe_v3_writers_absent),
 )
 
 

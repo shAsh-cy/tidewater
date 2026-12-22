@@ -5,3 +5,11 @@
 # The micromamba hash is of release 2.10.0. It was fetched through the moving /latest URL below,
 # which serves other bytes once a newer release exists; a mismatch then means a new release.
 9a97976244929bbae28fb1fae504e74a3e7e6d1932870e3a03321f01b7fbd07b  micromamba-linux-64-2.10.0.tar.bz2  https://micro.mamba.pm/api/micromamba/linux-64/latest
+# Spark, the optional reader and baseline (docs/adr/0133). The archives and jars were checked against
+# the published SHA-512 (Spark), SHA-256 (JDK, Iceberg, sqlite-jdbc) and PGP signature (Spark, Iceberg)
+# before anything was unpacked; the SHA-256 of the Spark archive was computed from the checked file.
+bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e  OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz  https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz
+24b26f8b11e8478cc72cd8ee20842994e9e6e9bcfe45a50abc8ad6111b67ae8b  spark-4.0.5-bin-hadoop3.tgz  https://downloads.apache.org/spark/spark-4.0.5/spark-4.0.5-bin-hadoop3.tgz
+3f50e93e8ed322ae0da0e380f1b6c27116404329c62e55f0586697b1b8378306  iceberg-spark-runtime-4.0_2.13-1.12.0.jar  https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-spark-runtime-4.0_2.13/1.12.0/iceberg-spark-runtime-4.0_2.13-1.12.0.jar
+dd7e49ffa4ac9b215bed846581991259e3aec9bb2fa08d6cec029c46cd66d957  iceberg-aws-bundle-1.12.0.jar  https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-aws-bundle/1.12.0/iceberg-aws-bundle-1.12.0.jar
+e3c658125a6faf6399baa84bb4418c739f4eab8266be9648c0c1a0df97ec2c0f  sqlite-jdbc-3.55.0.0.jar  https://repo1.maven.org/maven2/org/xerial/sqlite-jdbc/3.55.0.0/sqlite-jdbc-3.55.0.0.jar

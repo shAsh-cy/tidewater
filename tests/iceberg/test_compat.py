@@ -28,6 +28,7 @@ def test_every_probe_passes_on_the_pinned_pyiceberg() -> None:
         "injected-catalog",
         "deletion-vector-reader",
         "parquet-statistics",
+        "format-v3-writers-absent",
     ]
     assert [r for r in results if not r.ok] == []
     assert all(r.detail for r in results)
@@ -43,6 +44,16 @@ def test_a_failing_probe_is_reported_not_raised(monkeypatch: pytest.MonkeyPatch)
         compat.ProbeResult("broken", ok=False, detail="AttributeError: private API moved"),
         compat.ProbeResult("fine", ok=True, detail="ok"),
     ]
+
+
+@pytest.mark.parametrize("api", ["write_manifest", "pyiceberg_write_manifest_list"])
+def test_a_pyiceberg_that_writes_format_v3_fails_the_probe_of_the_refusal(
+    monkeypatch: pytest.MonkeyPatch, api: str
+) -> None:
+    monkeypatch.setattr(compat, api, lambda *_args: None)
+    (failed,) = [result for result in compat.run_probes() if not result.ok]
+    assert failed.name == "format-v3-writers-absent"
+    assert "now accepts format v3; decide docs/adr/0132 again" in failed.detail
 
 
 def _ref(content: FileContent = FileContent.DATA, **changes: object) -> FileRef:
@@ -281,6 +292,18 @@ def test_an_entry_that_cannot_inherit_a_sequence_number_is_refused() -> None:
     entry.sequence_number = None  # type: ignore[assignment]  # the invalid state a hostile manifest holds
     with pytest.raises(UntrustedMetadataError, match="no data sequence number"):
         compat.file_ref_from_entry(entry, DAY_SPEC, SCHEMA)
+
+
+@pytest.mark.parametrize("outside", [2**31, -(2**31) - 1])
+def test_an_equality_id_that_is_no_int_is_refused(outside: int) -> None:
+    """A manifest that declares a list of long can hold one; the file we write declares int."""
+    output = StoreFileIO(InMemoryStore()).new_output("mem://t/metadata/m.avro")
+    ref = _ref(FileContent.EQUALITY_DELETES, equality_ids=(2**31 - 1, outside))
+    with (
+        compat.manifest_writer("deletes", DAY_SPEC, SCHEMA, output, 11) as writer,
+        pytest.raises(UntrustedMetadataError, match=str(outside)),
+    ):
+        writer.add_entry(compat.added_entry(11, compat.data_file_from_ref(ref), None))
 
 
 def test_a_spec_without_fields_or_with_only_void_fields_is_unpartitioned() -> None:

@@ -1,4 +1,7 @@
-# Written but never run. See docs/PUBLISHING.md.
+# Linted with actionlint and never executed on GitHub. On 2026-12-22 the steps were run locally, in
+# order, in a fresh clone with an empty home directory, except `apt-get`, which needs root, and the
+# `tidewater check` of the engine tier.
+# See docs/PUBLISHING.md.
 # Runs the curated scenarios against pinned releases of the engines under test.
 # The versions are the ones the evidence in this repository was recorded with
 # (docs/adr/0004). Raise them here on purpose, in a commit that says so.
@@ -39,6 +42,7 @@ jobs:
         run: |
           uv venv "$HOME/.local/opt/zamboni-venv" && uv pip install --python "$HOME/.local/opt/zamboni-venv/bin/python" "iceberg-zamboni==0.8.1"
           uv venv "$HOME/.local/opt/pyiceberg-venv" && uv pip install --python "$HOME/.local/opt/pyiceberg-venv/bin/python" "pyiceberg[pyarrow,pyiceberg-core]==0.12.0"
+          GOBIN="$HOME/.local/bin" go install github.com/apache/iceberg-go/cmd/iceberg@v0.8.0
       - run: uv run tidewater check --engine all --tier engine
       - uses: actions/upload-artifact@v4
         if: always()

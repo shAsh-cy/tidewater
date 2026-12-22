@@ -28,6 +28,7 @@ from pyiceberg.typedef import TableVersion
 
 from tidewater.adapters import readers as adapter_readers
 from tidewater.adapters.duck import DuckConnection, open_local_session, sql_literal
+from tidewater.adapters.spark import SparkProcess, SparkReader, mounted_file_io
 from tidewater.core.errors import (
     EnvironmentProblemError,
     ReaderUnsupportedError,
@@ -45,7 +46,7 @@ from tidewater.harness.manifests import (
     ManifestStore,
     SnapshotFiles,
 )
-from tidewater.harness.placement import Placement
+from tidewater.harness.placement import VIRTUAL_ROOT, Placement
 from tidewater.iceberg import compat
 from tidewater.store.fileio import StoreFileIO, StoreInputFile
 from tidewater.store.local import local_fs_path
@@ -372,6 +373,21 @@ class PlacedDuckDBReader:
         table_root = local_fs_path(self._placement.real(state.metadata_location)).rsplit("/metadata/", 1)[0]
         with self._placement.errors():
             return self._reader.read_moved(state, snapshot_id, table_root)
+
+
+class PlacedSparkReader:
+    """Spark on a warehouse whose locations name the fixed root (docs/adr/0133). Optional: it
+    joins a world through ``extra_readers``, and worlds can share one process."""
+
+    name = "spark"
+
+    def __init__(self, process: SparkProcess, placement: Placement) -> None:
+        self._reader = SparkReader(process, mounted_file_io(VIRTUAL_ROOT, placement.real_root))
+        self._placement = placement
+
+    def read(self, state: TableState, snapshot_id: int | None = None) -> pa.Table:
+        with self._placement.errors():
+            return self._reader.read(state, snapshot_id)
 
 
 @dataclass(frozen=True, slots=True)

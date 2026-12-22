@@ -1,4 +1,7 @@
-# Written but never run. See docs/PUBLISHING.md.
+# Linted with actionlint and never executed on GitHub. On 2026-12-22 the steps were run locally, in
+# order, in a fresh clone with an empty home directory, except `make check-fast`, `make check` and the
+# Playwright install, which needs root for its system packages.
+# See docs/PUBLISHING.md.
 name: gate
 on:
   push:

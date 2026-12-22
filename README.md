@@ -100,7 +100,7 @@ uv run tidewater apply --help     # deletes nothing without --allow-delete
   (`docs/RETRO.md`). They are fixed and the harness was extended; the section "What the
   harness does not cover" of `docs/HARNESS.md` is the current list of what it still cannot express.
 - Third-party engines were tested at one version each, with their default settings, on small
-  tables. Spark was not run. A cell says what happened in this setup and nothing about other
+  tables. Spark was not tested as an engine; it serves as an optional third reader (ADR 0133). A cell says what happened in this setup and nothing about other
   versions or settings.
 - Benchmarks come from one machine under WSL2. `docs/BENCHMARKS.md` records the load average
   at the time of each run. Other work was running on the machine during the published
