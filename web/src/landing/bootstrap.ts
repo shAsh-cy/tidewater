@@ -40,7 +40,11 @@ function followTheme({ store, window: win }: LandingSetup, water: Water): void {
 
 function followMotion({ store, window: win }: LandingSetup, water: Water): void {
   win.matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", ({ matches }) => {
-    store.update((state) => ({ ...state, reducedMotion: matches }));
+    store.update((state) => ({
+      ...state,
+      reducedMotion: matches,
+      lapse: { ...state.lapse, playing: state.lapse.playing && !matches },
+    }));
     water.setReducedMotion(matches);
   });
 }

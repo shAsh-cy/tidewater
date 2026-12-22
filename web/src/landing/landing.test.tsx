@@ -134,6 +134,15 @@ describe("the theme and the motion preference", () => {
     expect(store.getSnapshot()).toMatchObject({ reducedMotion: true, water: "still" });
   });
 
+  it("stops the time-lapse that plays by itself when the system asks for less motion", () => {
+    const { store } = open();
+    expect(store.getSnapshot().lapse.playing).toBe(true);
+    act(() => {
+      motion.dispatchEvent(Object.assign(new Event("change"), { matches: true }));
+    });
+    expect(store.getSnapshot().lapse.playing).toBe(false);
+  });
+
   it("works without storage", () => {
     vi.stubGlobal("localStorage", undefined);
     open();

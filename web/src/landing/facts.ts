@@ -4,6 +4,7 @@ import { isSmall, mergesAt } from "../basin/plan";
 import { fullReads, requestDollars } from "../cost/model";
 import { formatBytes, formatCount, plural } from "../format/format";
 import type {
+  Cell,
   Cost,
   CostOperation,
   FileBox,
@@ -110,6 +111,17 @@ export function matrixCounts({ cells }: LandingMatrix): string {
       return count ? [`${formatCount(count)} ${STATUS_INFO[status].label.toLowerCase()}`] : [];
     }),
   );
+}
+
+/** A run with one of these results ended without the case its scenario is about. */
+const WITHOUT_CASE: readonly Cell["status"][] = ["not_exercised", "not_run", "unsupported"];
+
+/** "every engine", or how many of them ran into the case of a scenario. */
+export function enginesWithCase({ cells }: LandingMatrix, scenario: string): string {
+  const runs = cells.filter((cell) => cell.scenario === scenario);
+  const met = runs.filter((cell) => !WITHOUT_CASE.includes(cell.status));
+  if (runs.length > 0 && met.length === runs.length) return "every engine";
+  return `${formatCount(met.length)} of ${plural(runs.length, "engine")}`;
 }
 
 /** The part of an engine's note that says what its column does and does not judge. */

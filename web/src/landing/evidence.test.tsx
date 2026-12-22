@@ -95,6 +95,16 @@ describe("the published numbers", () => {
     );
   });
 
+  it("says that the scenario of the story sets up the case only for the engines where it did", () => {
+    openLanding(readPublished());
+    const { cells } = raw("matrix.json") as MatrixFile;
+    const runs = cells.filter(({ scenario }) => scenario === "race-the-merge");
+    const missed = runs.filter(({ status }) => ["not_exercised", "not_run", "unsupported"].includes(status));
+    // One run ended without the race, and the table further down says so.
+    expect(missed.length).toBeGreaterThan(0);
+    expect(textOf("story")).not.toContain("for every engine");
+  });
+
   it("shows the requests and the price of the run, row by row and in total", () => {
     openLanding(readPublished());
     const { operations, price_tables: tables } = raw("cost.json") as CostFile;

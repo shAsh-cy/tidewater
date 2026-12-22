@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 import { readLandingEvidence } from "../../scripts/landing-evidence.ts";
 import type { Frame, Scenario } from "../generated/report";
 import { fixture, published, validators } from "../testing/harness";
+import type { LandingCell } from "./evidence";
 import {
   bugCounts,
   costFacts,
   describeFiles,
   engineNotes,
+  enginesWithCase,
   heroFacts,
   matrixCounts,
   partitionLabel,
@@ -117,6 +119,20 @@ describe("the findings", () => {
     );
     expect(matrix.cells).toHaveLength(matrix.engines.length * matrix.scenarios.length);
     expect(matrixCounts({ ...matrix, cells: [] })).toBe("");
+  });
+
+  it("says for how many engines a scenario ran into its case", () => {
+    const race = (statuses: readonly LandingCell["status"][]) =>
+      enginesWithCase(
+        {
+          ...matrix,
+          cells: statuses.map((status, i) => ({ engine: String(i), scenario: "race", status })),
+        },
+        "race",
+      );
+    expect(race(["pass", "finding", "observed"])).toBe("every engine");
+    expect(race(["pass", "not_exercised", "unsupported", "not_run"])).toBe("1 of 4 engines");
+    expect(race([])).toBe("0 of 0 engines");
   });
 
   it("says what a column does not judge", () => {

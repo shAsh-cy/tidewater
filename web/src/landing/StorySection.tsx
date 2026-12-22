@@ -3,6 +3,7 @@ import { document, explorer } from "../shell/links";
 import { Story } from "../story/Story";
 import type { LandingController } from "./controller";
 import type { LandingMatrix } from "./evidence";
+import { enginesWithCase } from "./facts";
 import { Section } from "./Section";
 import { useStore } from "./store";
 
@@ -18,6 +19,7 @@ export function StorySection({
 }) {
   const state = useStore((s) => s.story);
   const scenario = matrix?.scenarios.find((s) => s.name === SCENARIO);
+  const engines = matrix && enginesWithCase(matrix, SCENARIO);
   return (
     <Section
       id="story"
@@ -35,7 +37,7 @@ export function StorySection({
         This is an example with an invented row, not the result of a run.{" "}
         {scenario ? (
           <>
-            The scenario <a href={explorer("matrix")}>{scenario.title}</a> creates this case for every engine,
+            The scenario <a href={explorer("matrix")}>{scenario.title}</a> created this case for {engines},
             and the check <a href={document("docs/HARNESS.md")}>{invariantLabel("I5")}</a> looks for the row.
           </>
         ) : null}

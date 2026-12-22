@@ -181,6 +181,16 @@ describe("the change between two frames", () => {
     expect(picture(plan, MERGE, 1)).not.toEqual(picture(plan, MERGE - 1, 1));
   });
 
+  it("leaves a basin without files dry", () => {
+    const [, empty] = plan.at(0, 1);
+    expect(empty?.blocks).toEqual([]);
+    const [from, to] = [empty?.top ?? 0, (empty?.top ?? 0) + (empty?.height ?? 0)];
+    for (const time of [0, 1, 2.5]) {
+      const cells = picture(plan, 0, 1, time).slice(from * plan.width, to * plan.width);
+      expect(cells.filter((cell) => cell !== SKINS.light.air)).toHaveLength(0);
+    }
+  });
+
   it("covers as many cells of a file as the plan says", () => {
     const [small, body, edge] = SKINS.light.good;
     const cells = picture(plan, MERGE, 1).filter((c) => c === small || c === body || c === edge).length;

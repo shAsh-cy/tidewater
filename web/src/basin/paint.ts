@@ -63,10 +63,11 @@ const VEIN = 0.022;
 /** The water of one basin: its surface moves with time, and more when it is stirred. */
 function paintWater(to: Pixels, basin: BasinPicture, k: number, time: number, colors: Skin): void {
   const { data, width } = to;
-  const { top, height } = basin;
+  const { top, height, level } = basin;
   const surface = surfaceOf(basin, k, time, width);
-  // Everything above the highest wave is air.
-  const highest = Math.min(height, Math.max(0, Math.floor(Math.min(...surface))));
+  // Everything above the highest wave is air, and so is a basin without files.
+  const crest = level > 0 ? Math.floor(Math.min(...surface)) : height;
+  const highest = Math.min(height, Math.max(0, crest));
   data.fill(colors.air, top * width, (top + highest) * width);
   for (let r = highest; r < height; r += 1) {
     const bend = (Math.sin(r * 0.13 + time * 0.7) * 1.6 + k) / Math.PI + 0.5;
