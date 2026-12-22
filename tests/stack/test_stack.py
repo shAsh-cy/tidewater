@@ -4,6 +4,7 @@ import json
 import os
 import socket
 import sys
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -394,6 +395,41 @@ def test_occupied_proxy_port_fails_up_cleanly(stack: Stack, root: Path) -> None:
             stack.up()
     assert pids(root) == []
     assert not stack.status().proxies
+
+
+@pytest.mark.model
+def test_a_client_gets_its_own_listeners_and_gives_them_back(stack: Stack) -> None:
+    stack.up()
+    known = (stack.s3_proxy.ports, stack.catalog_proxy.ports)
+    endpoints = [stack.open_client(client) for client in ("engine0", "engine1")]
+    addresses = {e.catalog_uri for e in endpoints} | {e.s3_endpoint for e in endpoints}
+    assert len(addresses) == 4
+    assert stack.endpoints("engine0") == endpoints[0]
+    hold = stack.s3_proxy.hold("engine0", lambda _request: True)
+    stack.hang_up("engine0")
+    assert hold.ended is not None
+    assert stack.endpoints("engine0") == endpoints[0]
+    assert http_json(stack.catalog_proxy.ports["engine0"], "GET", "/health") == (200, {"health": "ok"})
+    for client in ("engine0", "engine1"):
+        stack.close_client(client)
+    assert (stack.s3_proxy.ports, stack.catalog_proxy.ports) == known
+    with pytest.raises(UsageError, match="unknown client"):
+        stack.endpoints("engine0")
+    assert stack.open_client("engine0").client == "engine0"
+
+
+@pytest.mark.model
+@pytest.mark.parametrize("taken", ["s3_port", "catalog_port"])
+def test_a_client_whose_port_is_in_use_gets_no_listener_at_all(stack: Stack, taken: str) -> None:
+    stack.up()
+    known = (stack.s3_proxy.ports, stack.catalog_proxy.ports)
+    with socket.socket() as blocker:
+        blocker.bind(("127.0.0.1", 0))
+        blocker.listen(1)
+        with pytest.raises(EnvironmentProblemError, match="cannot listen"):
+            stack.open_client("engine0", **{taken: blocker.getsockname()[1]})
+    assert (stack.s3_proxy.ports, stack.catalog_proxy.ports) == known
+    assert not any(thread.name == "proxy-engine0" for thread in threading.enumerate())
 
 
 @pytest.mark.model

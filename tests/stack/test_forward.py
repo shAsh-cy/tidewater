@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import http.client
 import json
@@ -329,3 +330,84 @@ def test_request_body_prefix_can_be_captured(hooks: Recorder, port: int) -> None
     hooks.decision = FORWARD
     call(port, "POST", "/bucket?delete", b"0123456789abcdef")
     assert hooks.last().request_body == b""
+
+
+def test_drop_closes_without_asking_the_upstream(upstream: Upstream, hooks: Recorder, port: int) -> None:
+    hooks.decision = Decision(Action.DROP)
+    with pytest.raises((http.client.HTTPException, ConnectionError)):
+        call(port, "PUT", "/bucket/k", b"payload")
+    assert upstream.seen == []
+    exchange = hooks.last()
+    assert (exchange.status, exchange.upstream_status) == (0, 0)
+
+
+def test_hanging_up_cuts_one_client_and_keeps_its_port(upstream: Upstream, hooks: Recorder) -> None:
+    server = ForwardingServer(("127.0.0.1", upstream.port), hooks)
+    try:
+        cut = http.client.HTTPConnection("127.0.0.1", server.add_listener("engine0"), timeout=10)
+        kept = http.client.HTTPConnection("127.0.0.1", server.add_listener("engine1"), timeout=10)
+        for connection in (cut, kept):
+            connection.request("GET", "/first")
+            connection.getresponse().read()
+        ports = server.ports
+        server.hang_up("engine0")
+        kept.request("GET", "/kept")
+        assert kept.getresponse().read()
+        cut.request("GET", "/cut")
+        with pytest.raises((http.client.HTTPException, ConnectionError)):
+            cut.getresponse()
+        assert server.ports == ports
+        assert call(ports["engine0"], "GET", "/next").status == 200
+        assert "GET /cut" not in upstream.targets()
+        kept.close()
+    finally:
+        server.stop()
+
+
+def test_a_connection_still_waiting_to_be_accepted_is_cut_too(upstream: Upstream, hooks: Recorder) -> None:
+    """The last request of a process that was killed can sit in the queue of the port. It must
+    not be served to the next process: that is a matter of the port, not of the moment."""
+    server = ForwardingServer(("127.0.0.1", upstream.port), hooks)
+    try:
+        port = server.add_listener("engine0")
+        listener = server._listener("engine0")
+        listener._server.shutdown()  # nobody accepts, as on a machine that is too busy to
+        listener._thread.join(10)  # a second shutdown before its end would stop the next listener
+        with socket.create_connection(("127.0.0.1", port), timeout=10) as late:
+            late.sendall(b"PUT /bucket/late HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n")
+            listener._cut()
+            listener._listen()
+            with contextlib.suppress(ConnectionError):
+                assert late.recv(100) == b""
+        assert call(port, "GET", "/next").status == 200
+    finally:
+        server.stop()
+    assert upstream.targets() == ["GET /next"]
+
+
+def test_a_removed_listener_leaves_no_port_and_no_thread(upstream: Upstream, hooks: Recorder) -> None:
+    server = ForwardingServer(("127.0.0.1", upstream.port), hooks)
+    port = server.add_listener("engine0")
+    idle = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    idle.request("GET", "/a")
+    idle.getresponse().read()
+    server.remove_listener("engine0")
+    assert not any(thread.name.startswith("proxy-engine0") for thread in threading.enumerate())
+    with pytest.raises(ConnectionRefusedError):
+        socket.create_connection(("127.0.0.1", port), timeout=10)
+    with pytest.raises(UsageError, match="no listener"):
+        server.remove_listener("engine0")
+    idle.close()
+
+
+def test_a_listener_that_died_is_reported(upstream: Upstream, hooks: Recorder) -> None:
+    server = ForwardingServer(("127.0.0.1", upstream.port), hooks)
+    try:
+        server.add_listener("engine0")
+        listener = server._listener("engine0")
+        listener._server.shutdown()
+        listener._thread.join(10)
+        with pytest.raises(EnvironmentProblemError, match="stopped by itself"):
+            server.hang_up("engine0")
+    finally:
+        server.stop()

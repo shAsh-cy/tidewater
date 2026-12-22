@@ -22,11 +22,13 @@ from urllib.parse import quote
 from tidewater.core.errors import EnvironmentProblemError, UsageError
 from tidewater.core.protocols import Clock, Meter
 from tidewater.stack.catalog_proxy import CatalogProxy
-from tidewater.stack.config import CATALOG_CLIENTS, S3_CLIENTS, Binaries, StackConfig, StackPorts, find_binaries
+from tidewater.stack.config import CATALOG_CLIENTS, Binaries, StackConfig, StackPorts, find_binaries
 from tidewater.stack.forward import LOCALHOST
 from tidewater.stack.process import ServiceProcess, ServiceSpec, base_environment, run_to_completion, wait_until
 from tidewater.stack.proxy import S3Proxy
 
+_CATALOG = "catalog"
+"""The S3 proxy listener Lakekeeper itself uses. It has no counterpart on the catalog proxy."""
 _DATABASE = "lakekeeper"
 _DB_USER = "tw"
 _PROJECT_ID = "00000000-0000-0000-0000-000000000000"
@@ -84,6 +86,10 @@ def http_json(port: int, method: str, path: str, body: Mapping[str, Any] | None 
         return response.status, json.loads(text) if text else None
     except ValueError:
         return response.status, text
+
+
+def _local(port: int) -> str:
+    return f"http://{LOCALHOST}:{port}"
 
 
 def _answers(port: int, path: str, *, ok_only: bool) -> bool:
@@ -214,13 +220,37 @@ class Stack:
 
     def _start_proxies(self, ports: StackPorts) -> None:
         self._s3_proxy = S3Proxy((LOCALHOST, ports.s3), self._meter)
-        for client in S3_CLIENTS:
-            self._s3_proxy.add_listener(client, ports.s3_proxy[client])
         self._catalog_proxy = CatalogProxy((LOCALHOST, ports.lakekeeper))
-        advertised = f"http://{LOCALHOST}:{ports.s3_proxy['catalog']}"
+        self._s3_proxy.add_listener(_CATALOG, ports.s3_proxy[_CATALOG])
         for client in CATALOG_CLIENTS:
-            self._catalog_proxy.add_listener(client, ports.catalog_proxy[client])
-            self._catalog_proxy.set_endpoint_rewrite(client, advertised, f"http://{LOCALHOST}:{ports.s3_proxy[client]}")
+            self.open_client(client, s3_port=ports.s3_proxy[client], catalog_port=ports.catalog_proxy[client])
+
+    def open_client(self, client: str, *, s3_port: int = 0, catalog_port: int = 0) -> Endpoints:
+        """Give ``client`` its own listener on both proxies, or on neither when one cannot listen.
+
+        Port 0 lets the system choose, at the moment the port is bound.
+        """
+        s3, catalog = self.s3_proxy, self.catalog_proxy
+        port = s3.add_listener(client, s3_port)
+        try:
+            catalog.add_listener(client, catalog_port)
+        except EnvironmentProblemError:
+            s3.remove_listener(client)
+            raise
+        catalog.set_endpoint_rewrite(client, _local(s3.ports[_CATALOG]), _local(port))
+        return self.endpoints(client)
+
+    def hang_up(self, client: str) -> None:
+        """Cut everything ``client`` has open on both proxies and end its holds. It can connect again."""
+        self.s3_proxy.hang_up(client)
+        self.catalog_proxy.hang_up(client)
+
+    def close_client(self, client: str) -> None:
+        """Close the listeners of ``client`` with its connections, holds and faults."""
+        try:
+            self.s3_proxy.remove_listener(client)
+        finally:
+            self.catalog_proxy.remove_listener(client)
 
     def up(self) -> None:
         """Start everything that is not running yet. On failure, stop what was started."""
@@ -262,13 +292,13 @@ class Stack:
 
     def endpoints(self, client: str) -> Endpoints:
         """Catalog URI and S3 endpoint of the proxy listeners labelled ``client``."""
-        ports = self.ports
-        if client not in ports.catalog_proxy or client not in ports.s3_proxy:
-            raise UsageError(f"unknown client {client!r}; known: {sorted(ports.catalog_proxy)}")
+        catalog_ports = self.catalog_proxy.ports
+        if client not in catalog_ports:
+            raise UsageError(f"unknown client {client!r}; known: {sorted(catalog_ports)}")
         return Endpoints(
             client=client,
-            catalog_uri=f"http://{LOCALHOST}:{ports.catalog_proxy[client]}/catalog",
-            s3_endpoint=f"http://{LOCALHOST}:{ports.s3_proxy[client]}",
+            catalog_uri=f"{_local(catalog_ports[client])}/catalog",
+            s3_endpoint=_local(self.s3_proxy.ports[client]),
             access_key_id=self.config.access_key_id,
             secret_access_key=self.config.secret_access_key,
             region=self.config.region,
@@ -307,7 +337,7 @@ class Stack:
                 "bucket": bucket,
                 "key-prefix": "wh",
                 "region": self.config.region,
-                "endpoint": f"http://{LOCALHOST}:{self.ports.s3_proxy['catalog']}",
+                "endpoint": _local(self.ports.s3_proxy[_CATALOG]),
                 "path-style-access": True,
                 "flavor": "s3-compat",
                 "sts-enabled": False,

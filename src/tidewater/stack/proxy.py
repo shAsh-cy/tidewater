@@ -8,7 +8,7 @@ every client of the local stack is configured to use.
 
 The proxy also has a gate for race scenarios: ``hold(client, predicate)`` parks the first
 matching request of that client before it is forwarded, until the returned ``Hold`` is
-released. See docs/adr/0040.
+released. See docs/adr/0040 and 0129.
 
 Run standalone with ``python -m tidewater.stack.proxy --upstream HOST:PORT --listen engine=0``.
 """
@@ -24,13 +24,14 @@ import sys
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
 from tidewater.core.errors import UsageError
 from tidewater.core.protocols import Meter, Stage, StoreOp
 from tidewater.core.units import MIB
 from tidewater.meter.meter import RequestMeter
-from tidewater.stack.forward import FORWARD, Decision, Exchange, ForwardingServer, ProxiedRequest
+from tidewater.stack.forward import FORWARD, Action, Decision, Exchange, ForwardingServer, ProxiedRequest
 
 Query = Mapping[str, tuple[str, ...]]
 Classified = tuple[StoreOp, str]
@@ -68,6 +69,7 @@ _STAGES: Mapping[StoreOp, Stage] = {
 }
 _WRITE_OPS: frozenset[StoreOp] = frozenset({StoreOp.PUT, StoreOp.COPY, StoreOp.MULTIPART})
 _DELETE_KEY = re.compile(r"<Key>([^<]*)</Key>")
+_DROP = Decision(Action.DROP)
 _FORWARD_AND_CAPTURE = Decision(capture_request_bytes=4 * MIB)
 
 
@@ -181,34 +183,69 @@ def multi_delete_keys(body: bytes) -> tuple[str, ...]:
     return tuple(html.unescape(key) for key in _DELETE_KEY.findall(body.decode(errors="replace")))
 
 
+class HoldEnd(StrEnum):
+    """How a hold ended: opened by the test, given up with its process, or run out of time."""
+
+    RELEASED = "released"
+    DISCARDED = "discarded"
+    EXPIRED = "expired"
+
+
 class Hold:
-    """A parked request. ``release`` lets it continue; ``wait_reached`` reports arrival."""
+    """Parks the first matching request of one listener, and every repeat of that request.
+
+    A client that gets no answer sends the request again (seen after 3 s for a delete and
+    10 s for an upload). The repeats wait with the first one: a repeat that went through
+    would let the client go on while the test takes it for parked. ``release`` forwards what
+    is parked, ``discard`` drops it unforwarded; whichever comes first counts, and after it
+    the hold parks nothing.
+    """
 
     def __init__(self, client: str, predicate: Callable[[ProxiedRequest], bool], timeout_s: float) -> None:
         self.client = client
         self.timeout_s = timeout_s
         self._predicate = predicate
-        self._reached = threading.Event()
-        self._released = threading.Event()
-        self._expired = threading.Event()
+        self._changed = threading.Condition()
         self._request: ProxiedRequest | None = None
+        self._ended: HoldEnd | None = None
 
-    def matches(self, request: ProxiedRequest) -> bool:
-        return request.client == self.client and self._predicate(request)
+    def takes(self, request: ProxiedRequest) -> bool:
+        """Whether ``request`` is to be parked here. The first one that is defines the repeats."""
+        with self._changed:
+            if self._ended is not None or request.client != self.client:
+                return False
+            if self._request is not None:
+                return (request.method, request.target) == (self._request.method, self._request.target)
+            if not self._predicate(request):
+                return False
+            self._request = request
+            self._changed.notify_all()
+            return True
 
-    def park(self, request: ProxiedRequest) -> None:
-        """Called on the request's thread: announce arrival, then wait for the release."""
-        self._request = request
-        self._reached.set()
-        if not self._released.wait(self.timeout_s):
-            self._expired.set()
+    def park(self) -> bool:
+        """Called on the request's thread: wait for the end. True when the request is to be forwarded."""
+        with self._changed:
+            if not self._changed.wait_for(lambda: self._ended is not None, self.timeout_s):
+                self._end(HoldEnd.EXPIRED)
+            return self._ended is not HoldEnd.DISCARDED
 
     def wait_reached(self, timeout: float) -> bool:
-        """True once a matching request is parked at the gate (or was, and went on)."""
-        return self._reached.wait(timeout)
+        """True once a request is (or was) parked here. Returns early when the hold has ended."""
+        with self._changed:
+            self._changed.wait_for(lambda: self._request is not None or self._ended is not None, timeout)
+            return self._request is not None
+
+    def _end(self, how: HoldEnd) -> None:
+        with self._changed:
+            if self._ended is None:
+                self._ended = how
+                self._changed.notify_all()
 
     def release(self) -> None:
-        self._released.set()
+        self._end(HoldEnd.RELEASED)
+
+    def discard(self) -> None:
+        self._end(HoldEnd.DISCARDED)
 
     @property
     def request(self) -> ProxiedRequest | None:
@@ -216,9 +253,14 @@ class Hold:
         return self._request
 
     @property
+    def ended(self) -> HoldEnd | None:
+        """How the hold ended, or None while it stands."""
+        return self._ended
+
+    @property
     def expired(self) -> bool:
         """True when the request went on because the hold timed out, not because of ``release``."""
-        return self._expired.is_set()
+        return self._ended is HoldEnd.EXPIRED
 
 
 class S3Proxy:
@@ -230,13 +272,28 @@ class S3Proxy:
         self._lock = threading.Lock()
         self._records: list[S3Record] = []
         self._holds: list[Hold] = []
-        self._parked: list[Hold] = []
         self._operations: dict[str, str] = {}
         self._labels: dict[int, str] = {}
 
     def add_listener(self, client: str, port: int = 0) -> int:
         """Start a listener whose requests are attributed to ``client``. Returns its port."""
         return self._server.add_listener(client, port)
+
+    def hang_up(self, client: str) -> None:
+        """End every hold of ``client`` and cut its connections. See ``ForwardingServer.hang_up``."""
+        self._discard_holds(client)
+        self._server.hang_up(client)
+
+    def remove_listener(self, client: str) -> None:
+        """End every hold of ``client`` and close its port."""
+        self._discard_holds(client)
+        self._server.remove_listener(client)
+
+    def _discard_holds(self, client: str) -> None:
+        with self._lock:
+            holds = [hold for hold in self._holds if hold.client == client]
+        for hold in holds:
+            hold.discard()
 
     @property
     def ports(self) -> dict[str, int]:
@@ -247,13 +304,9 @@ class S3Proxy:
         return self._server.settle(timeout)
 
     def stop(self) -> None:
-        """Release every hold and stop every listener."""
-        with self._lock:
-            holds = [*self._holds, *self._parked]
-            self._holds.clear()
-            self._parked.clear()
-        for hold in holds:
-            hold.release()
+        """Drop every parked request and stop every listener."""
+        for client in self.ports:
+            self._discard_holds(client)
         self._server.stop()
 
     def set_operation(self, client: str, operation: str | None) -> None:
@@ -268,31 +321,29 @@ class S3Proxy:
                 self._operations[client] = f"{client}:{operation}"
 
     def hold(self, client: str, predicate: Callable[[ProxiedRequest], bool], *, timeout_s: float = 60.0) -> Hold:
-        """Park the first request of ``client`` for which ``predicate`` is true.
+        """Park the first request on ``client``'s listener for which ``predicate`` is true.
 
-        The request waits before anything is sent upstream. It continues when the returned
-        hold is released, when the proxy stops, or after ``timeout_s`` (then ``Hold.expired``
-        is true), so a forgotten hold cannot hang an engine forever.
+        The request and its repeats wait before anything is sent upstream. They continue when
+        the returned hold is released or after ``timeout_s`` (then ``Hold.expired`` is true),
+        so a forgotten hold cannot hang an engine forever. They are dropped when the hold is
+        discarded, which hanging up on the client and stopping the proxy do as well.
         """
         if timeout_s <= 0:
             raise UsageError("hold timeout must be positive")
+        if client not in self.ports:
+            raise UsageError(f"cannot hold requests of {client!r}: it has no listener")
         hold = Hold(client, predicate, timeout_s)
         with self._lock:
+            self._holds = [standing for standing in self._holds if standing.ended is None]
             self._holds.append(hold)
         return hold
 
     def decide(self, request: ProxiedRequest) -> Decision:
         with self._lock:
             self._labels[id(request)] = self._operations.get(request.client, request.client)
-            hold = next((h for h in self._holds if h.matches(request)), None)
-            if hold is not None:
-                self._holds.remove(hold)
-                self._parked.append(hold)
-        if hold is not None:
-            hold.park(request)
-            with self._lock:
-                if hold in self._parked:
-                    self._parked.remove(hold)
+            hold = next((h for h in self._holds if h.takes(request)), None)
+        if hold is not None and not hold.park():
+            return _DROP
         if request.method == "POST" and "delete" in request.query:
             return _FORWARD_AND_CAPTURE
         return FORWARD

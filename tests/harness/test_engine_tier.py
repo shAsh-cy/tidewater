@@ -2,16 +2,158 @@
 
 from __future__ import annotations
 
+import os
+import signal
+import threading
+from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from tests.stack.live import live_stack
-from tidewater.harness import documents
-from tidewater.harness.engine_check import EngineCheckOptions, run_engine_check
+from tests.stack.live import Live, live_stack
+from tidewater.core.errors import EnvironmentProblemError
+from tidewater.core.types import OpKind
+from tidewater.harness import documents, ops
+from tidewater.harness.engine_check import EngineCheckOptions, EngineCheckResult, run_engine_check
+from tidewater.harness.engine_world import ENGINES, EngineWorld, run_engine_script
+from tidewater.harness.scenarios import Driver, guarded
+from tidewater.harness.world import World, WorldConfig
 from tidewater.report.validate import validate_document
+from tidewater.stack.proxy import split_path
 
 pytestmark = pytest.mark.engine
+MAINTAINERS = ("engine0", "engine1")
+VERDICT = {"pyiceberg": documents.CellStatus.NOT_EXERCISED}
+"""What two-maintainers ends with where it is not a pass. The second PyIceberg run ends with a
+ValidationException, which its driver reports as a failure, so the overlap is not counted."""
+
+
+@pytest.fixture(scope="module")
+def live(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Live]:
+    with live_stack(tmp_path_factory.mktemp("held")) as running:
+        yield running
+
+
+def processes_under(directory: Path) -> list[int]:
+    """The processes that work in ``directory``: the engine processes of a world's sandbox."""
+    found = []
+    for entry in Path("/proc").glob("[0-9]*"):
+        try:
+            if (entry / "cwd").resolve().is_relative_to(directory):
+                found.append(int(entry.name))
+        except OSError:
+            continue
+    return found
+
+
+def gateway_requests(live: Live) -> int:
+    """How many requests the store behind the proxy has answered, by its own log."""
+    with (live.root / "logs" / "versitygw.log").open(encoding="utf-8", errors="replace") as log:
+        return sum(1 for _line in log)
+
+
+def two_maintainers(live: Live, engine: str, work_dir: Path) -> EngineCheckResult:
+    options = EngineCheckOptions(engines=(engine,), scenarios=("two-maintainers",), work_dir=work_dir)
+    result = run_engine_check(options, stack=live.stack)
+    if "is not installed" in result.cells[0].reason or "environment is missing" in result.cells[0].reason:
+        pytest.skip(result.cells[0].reason)
+    return result
+
+
+def open_world(live: Live, engine: str, work_dir: Path) -> EngineWorld:
+    """A world of its own for two maintainers. Skips when the engine is not installed."""
+    config = WorldConfig(seed=1, sample_every=1)
+    try:
+        return EngineWorld(live.stack, f"held-{engine}", [engine, engine], config, sandbox=work_dir)
+    except EnvironmentProblemError as err:
+        pytest.skip(str(err))
+
+
+def nothing_is_left(live: Live, work_dir: Path) -> None:
+    assert set(live.stack.s3_proxy.ports) == {"engine", "writer", "reader", "catalog"}
+    assert set(live.stack.catalog_proxy.ports) == {"engine", "writer", "reader"}
+    names = [thread.name for thread in threading.enumerate()]
+    assert not {f"proxy-{client}-connection" for client in (*MAINTAINERS, "writer", "reader")} & set(names)
+    assert not {f"proxy-{client}" for client in MAINTAINERS} & set(names)
+    assert processes_under(work_dir) == []
+
+
+@pytest.mark.parametrize("engine", list(ENGINES))
+def test_each_maintainer_uses_its_own_listeners_and_nothing_goes_past_the_proxy(
+    live: Live, engine: str, tmp_path: Path
+) -> None:
+    s3, catalog = live.stack.s3_proxy, live.stack.catalog_proxy
+    assert s3.settle()
+    s3.clear_records()
+    catalog.clear_records()
+    asked = gateway_requests(live)
+    (cell,) = two_maintainers(live, engine, tmp_path).cells
+    assert cell.status == VERDICT.get(engine, documents.CellStatus.PASS), cell.reason
+    assert cell.violated == 0
+    assert s3.settle()
+    assert catalog.settle()
+    records = s3.records()
+    assert gateway_requests(live) - asked == len(records)
+    assert {record.client for record in records} == {*MAINTAINERS, "writer", "reader", "catalog"}
+    uploads = Counter(
+        record.client for record in records if "/data/" in record.key and record.op in ("put", "multipart")
+    )
+    loads = Counter(record.client for record in catalog.records() if record.path.endswith("/tables/t"))
+    commits = Counter(record.client for record in catalog.records() if record.commit_target)
+    for maintainer in MAINTAINERS:
+        assert uploads[maintainer] > 0
+        assert loads[maintainer] > 0
+        assert commits[maintainer] > 0
+    assert "engine" not in {record.client for record in catalog.records()}
+    nothing_is_left(live, tmp_path)
+
+
+@pytest.mark.parametrize("engine", list(ENGINES))
+def test_an_interrupted_run_leaves_nothing_and_the_next_one_passes(live: Live, engine: str, tmp_path: Path) -> None:
+    def interrupted(world: World) -> None:
+        driver = Driver(world)
+        driver.append(24, days=[0, 1], files=10)
+        for index in range(2):
+            driver.start(OpKind.COMPACT, engine=index)
+        assert len(live.stack.s3_proxy.ports) == 6
+        refused = driver.world.apply(ops.start(9, OpKind.COMPACT, engine=0))
+        assert "engine0 has a run in flight" in refused.step["reason"]
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        run_engine_script(open_world(live, engine, tmp_path / "interrupted"), interrupted)
+    nothing_is_left(live, tmp_path)
+    (cell,) = two_maintainers(live, engine, tmp_path / "next").cells
+    assert cell.status == VERDICT.get(engine, documents.CellStatus.PASS), cell.reason
+    assert cell.violated == 0
+
+
+@pytest.mark.parametrize("engine", ["zamboni", "iceberg-go", "pyiceberg"])
+def test_a_process_killed_while_held_is_not_judged_and_its_upload_is_dropped(
+    live: Live, engine: str, tmp_path: Path
+) -> None:
+    def killed(driver: Driver) -> None:
+        driver.append(24, days=[0, 1], files=10)
+        run = driver.start(OpKind.COMPACT)
+        groups = {os.getpgid(pid) for pid in processes_under(tmp_path)}
+        assert groups
+        assert os.getpgrp() not in groups
+        for group in groups:
+            os.killpg(group, signal.SIGKILL)
+        assert world._links.launched["engine0"].join(30)
+        driver.do(ops.finish(run))
+
+    live.stack.s3_proxy.clear_records()
+    world = open_world(live, engine, tmp_path)
+    with pytest.raises(EnvironmentProblemError, match="did not stay parked"):
+        run_engine_script(world, guarded(killed))
+    nothing_is_left(live, tmp_path)
+    parked = world._links.launched["engine0"]._hold.request
+    assert parked is not None
+    sent = {(record.api, record.key) for record in live.stack.s3_proxy.records(client="engine0")}
+    key = split_path(parked.path)[1]
+    assert not {("PutObject", key), ("UploadPart", key)} & sent
 
 
 def test_tidewater_passes_a_race_and_a_refused_commit_on_the_stack(tmp_path: Path) -> None:

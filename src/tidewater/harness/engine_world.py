@@ -15,19 +15,21 @@ Every engine runs as a black box in its own thread, Tidewater included:
   refused", which leaves the same thing behind: written files and no commit.
 - Engines run on the wall clock. ``advance`` moves only the harness's own clock; the age
   thresholds handed to an engine are shortened by the time advanced so far.
-- Deletes are taken from the S3 proxy's records and attributed to the run that was driven
-  in that step.
+- Every maintainer has its own listener on both proxies, labelled like the maintainer, and
+  drives one process at a time. The listener a request arrives on says whose it is: that is
+  what holds, faults, request tallies and deletes go by. When a run has ended its
+  connections are cut, so nothing its process sent can arrive during the next run
+  (docs/adr/0129).
 """
 
 from __future__ import annotations
 
 import threading
-import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
 import pyarrow as pa
 from pyiceberg.catalog import load_catalog
@@ -87,12 +89,11 @@ from tidewater.meter.null import NullMeter
 from tidewater.stack.catalog_proxy import Fault
 from tidewater.stack.catalog_proxy import FaultKind as ProxyFault
 from tidewater.stack.forward import ProxiedRequest
-from tidewater.stack.proxy import Hold, split_path
+from tidewater.stack.proxy import Hold, HoldEnd, split_path
 from tidewater.stack.stack import Endpoints, Stack, Warehouse
 from tidewater.store.clock import SystemClock
 from tidewater.store.s3 import S3Store
 
-ENGINE_CLIENT = "engine"
 WRITER_CLIENT = "writer"
 READER_CLIENT = "reader"
 TIDEWATER = "tidewater"
@@ -103,16 +104,11 @@ HELD_STEPS = 8
 HOLD_TIMEOUT_S = 600.0
 PARK_WAIT_S = 300.0
 RUN_TIMEOUT_S = 900.0
-REPEAT_HOLDS = 6
-"""How many repeats of a parked request a gate parks as well."""
-QUIET_S = 1.0
-"""How long the engine listener must be silent after a run parked before the launch returns."""
-QUIET_LIMIT_S = 30.0
 REFUSE_EVERY_COMMIT = 1000
 READ_ATTEMPTS = 2
 NOT_HELD_APART = (
-    "a run ended while a request was still parked at its gate: the parked request was not its "
-    "own, so the runs were not held apart and nothing is concluded from this run"
+    "a run did not stay parked until its release: its process ended or gave up, or its hold ran out, "
+    "so the runs were not held apart and nothing is concluded from this run"
 )
 UNKNOWN_STATE_STATUS = 500
 """The REST specification's "commit state is unknown" answers are 500, 502 and 504 (docs/adr/0039)."""
@@ -164,6 +160,11 @@ ENGINES: Mapping[str, EngineBuilder] = {
 }
 
 
+def _label(index: int) -> str:
+    """The name of a maintainer, in the journal and on both proxies."""
+    return f"engine{index}"
+
+
 class GuardedReader:
     """A stack reader whose failures are reported the way the panel expects them.
 
@@ -199,81 +200,8 @@ def first_write(op: OpKind) -> Callable[[ProxiedRequest], bool]:
     return data_put if op is OpKind.COMPACT else delete
 
 
-class HoldPoint(Protocol):
-    """Where the proxy parks requests: a method that makes a hold for a listener."""
-
-    def hold(self, client: str, predicate: Callable[[ProxiedRequest], bool], *, timeout_s: float = 60.0) -> Hold: ...
-
-
-class Gate:
-    """The holds of one run: one for its first write and some for repeats of that request.
-
-    A client that gets no answer sends the request again (seen after 3 s for a delete and
-    10 s for an upload). A repeat that found no hold would go through, and the engine would
-    go on while the harness takes it for parked; one that found the hold of another run
-    would be parked there in that run's place. So the repeats of the parked request are
-    parked at this gate too. Once the run has ended or was released the gate matches
-    nothing: a hold that was never reached must not wait for a request of a later run.
-    """
-
-    def __init__(self, first_write: Callable[[ProxiedRequest], bool]) -> None:
-        self._first_write = first_write
-        self._armed = True
-        self._parked: tuple[str, str] | None = None
-        self._holds: list[Hold] = []
-
-    @staticmethod
-    def at(proxy: HoldPoint, first_write: Callable[[ProxiedRequest], bool]) -> Gate:
-        gate = Gate(first_write)
-        gate._holds = [proxy.hold(ENGINE_CLIENT, gate._first, timeout_s=HOLD_TIMEOUT_S)]
-        gate._holds += [proxy.hold(ENGINE_CLIENT, gate._again, timeout_s=HOLD_TIMEOUT_S) for _ in range(REPEAT_HOLDS)]
-        return gate
-
-    def _first(self, request: ProxiedRequest) -> bool:
-        """The proxy takes the first hold that matches, so a true answer means: parked here."""
-        if not self._armed or self._parked is not None or not self._first_write(request):
-            return False
-        self._parked = (request.method, request.target)
-        return True
-
-    def _again(self, request: ProxiedRequest) -> bool:
-        return self._armed and self._parked == (request.method, request.target)
-
-    def wait_reached(self, timeout: float) -> bool:
-        return self._holds[0].wait_reached(timeout)
-
-    def disarm(self) -> None:
-        self._armed = False
-
-    def release(self) -> None:
-        self._armed = False
-        for hold in self._holds:
-            hold.release()
-
-
-def wait_until_quiet(count: Callable[[], int], quiet_s: float = QUIET_S, limit_s: float = QUIET_LIMIT_S) -> bool:
-    """Wait until ``count`` has not changed for ``quiet_s``. False when ``limit_s`` passed first.
-
-    A gate parks one request, and the proxy tells requests apart by listener, not by
-    process. An engine that uploads several files at once sends the others while the first
-    is parked; one that arrived after the next run's gate was set would be parked there in
-    place of that run's own first write, and that run would go on unheld. So a launch
-    returns only when the parked engine has stopped sending.
-    """
-    started = quiet_from = time.perf_counter_ns()
-    seen = count()
-    while (now := time.perf_counter_ns()) - quiet_from < quiet_s * 1e9:
-        if now - started > limit_s * 1e9:
-            return False
-        time.sleep(min(0.05, quiet_s))
-        current = count()
-        if current != seen:
-            seen, quiet_from = current, time.perf_counter_ns()
-    return True
-
-
 class GatedRun:
-    """One black-box run in a thread, parked at the hold gate until it is released.
+    """One black-box run in a thread, parked at the hold of its listener until it is released.
 
     ``step`` answers with a phase while the run is parked and the caller has stepped fewer
     than ``HELD_STEPS`` times; after that it releases the gate, waits for the engine and
@@ -281,21 +209,22 @@ class GatedRun:
     """
 
     def __init__(
-        self, execute: Callable[[], Outcome], hold: Hold | Gate, parked_phase: Phase, snapshots_before: frozenset[int]
+        self, execute: Callable[[], Outcome], hold: Hold, parked_phase: Phase, snapshots_before: frozenset[int]
     ) -> None:
         self.snapshots_before = snapshots_before
         """Snapshot ids of the table when the run was launched: it may commit before it parks."""
         self._hold = hold
-        self._released = False
         self._phase = parked_phase
         self._calls = 0
         self._outcome: Outcome | None = None
         self._error: BaseException | None = None
+        self._ended = threading.Event()
         self._thread = threading.Thread(target=self._work, args=(execute,), daemon=True)
         self._thread.start()
-        waited = 0.0
-        while self._thread.is_alive() and not hold.wait_reached(0.05) and waited < PARK_WAIT_S:
-            waited += 0.05
+
+    def wait_parked(self) -> None:
+        """Wait until the run is parked or has ended without a write."""
+        self._hold.wait_reached(PARK_WAIT_S)
 
     def _work(self, execute: Callable[[], Outcome]) -> None:
         try:
@@ -303,34 +232,29 @@ class GatedRun:
         except BaseException as err:  # noqa: BLE001 - carried to the stepping thread and raised there
             self._error = err
         finally:
-            if isinstance(self._hold, Gate):
-                self._hold.disarm()
+            self._ended.set()
+            self._hold.discard()
 
     @property
-    def parked(self) -> bool:
-        return self._thread.is_alive()
+    def running(self) -> bool:
+        return not self._ended.is_set()
 
     @property
-    def passed_its_gate(self) -> bool:
-        """True when the engine ended while a request was still parked at its gate.
+    def left_its_gate(self) -> bool:
+        """True when the run was parked and went on or ended without having been released.
 
-        The parked request was then not this run's own (or the engine gave it up): the run
-        was not held, and what it did in the meantime cannot be told from the work of the
-        run being observed.
+        What it did in the meantime cannot be told from the work of the run being observed.
         """
-        return not self._thread.is_alive() and not self._released and self._hold.wait_reached(0)
+        return self._hold.request is not None and self._hold.ended in (HoldEnd.DISCARDED, HoldEnd.EXPIRED)
 
     def step(self) -> Phase | None:
         self._calls += 1
-        if self.parked and self._calls <= HELD_STEPS:
+        if self.running and not self.left_its_gate and self._calls <= HELD_STEPS:
             return self._phase
-        if self.passed_its_gate:
-            self._hold.release()
-            raise EnvironmentProblemError(NOT_HELD_APART)
-        self._released = True
         self._hold.release()
-        self._thread.join(RUN_TIMEOUT_S)
-        if self._thread.is_alive():
+        if self.left_its_gate:
+            raise EnvironmentProblemError(NOT_HELD_APART)
+        if not self._ended.wait(RUN_TIMEOUT_S):
             raise EnvironmentProblemError(f"the engine did not finish within {RUN_TIMEOUT_S:g} s of its release")
         if self._error is not None:
             raise self._error
@@ -341,9 +265,14 @@ class GatedRun:
             raise EnvironmentProblemError("the run has no outcome yet")
         return self._outcome
 
-    def let_go(self) -> None:
-        """Open the gate without waiting for the engine: the world is being closed."""
-        self._hold.release()
+    def give_up(self) -> None:
+        """Drop what is parked without forwarding it: the world is being closed."""
+        self._hold.discard()
+
+    def join(self, limit_s: float) -> bool:
+        """Wait for the engine's end. False when it still runs after ``limit_s``."""
+        self._thread.join(limit_s)
+        return not self._thread.is_alive()
 
 
 def _s3_store(endpoints: Endpoints) -> S3Store:
@@ -361,17 +290,20 @@ class _Links:
 
     stack: Stack
     warehouse: Warehouse
-    engine_config: CatalogConfig
     sandbox: Path
     duckdb_writer: DuckDBWriter
     pyiceberg_writer: PyIcebergWriter
     duckdb_reader: StackDuckDBReader
-    faults: list[tuple[FaultKind, Fault]] = field(default_factory=list)
-    fired: list[FaultKind] = field(default_factory=list)
-    """The armed faults that changed at least one exchange, read before each is cancelled."""
+    clients: list[str] = field(default_factory=list)
+    """The maintainers' listeners opened so far."""
+    launched: dict[str, GatedRun] = field(default_factory=dict)
+    """The last run of each maintainer, on record before anything waits for it."""
+    faults: list[tuple[str, FaultKind, Fault]] = field(default_factory=list)
+    """The armed faults, each with the label of the maintainer it is aimed at."""
+    fired: dict[str, list[FaultKind]] = field(default_factory=dict)
+    """Per maintainer: its faults that changed at least one exchange, read before each is cancelled."""
     born: dict[str, ObjectInfo] = field(default_factory=dict)
     records_seen: int = 0
-    active: Maintainer | None = None
     offset_ms: int = 0
     deletes_seen: dict[int, int] = field(default_factory=dict)
     """Per launched run: how many journal deletions had been attributed when it was last observed."""
@@ -399,12 +331,12 @@ class EngineWorld(World):
         self._sandbox = sandbox
         self._real = SystemClock()
         self._opened: _Links | None = None
-        factories: list[EngineFactory] = [self._factory(name) for name in engines]
+        factories = [self._factory(name, _label(index)) for index, name in enumerate(engines)]
         try:
             super().__init__(sandbox, factories, config)
         except BaseException:
             if self._opened is not None:
-                stack.drop_warehouse(warehouse_name)
+                self._drop()
             raise
         for op in (more_ops.OP_NEIGHBOUR, more_ops.OP_HOSTILE):
             self._handlers[op] = partial(self._other_tier, op)
@@ -424,7 +356,7 @@ class EngineWorld(World):
         warehouse = stack.create_warehouse(self._warehouse_name)
         configs = {
             client: CatalogConfig.for_stack(stack.endpoints(client), warehouse.name)
-            for client in (ENGINE_CLIENT, WRITER_CLIENT, READER_CLIENT)
+            for client in (WRITER_CLIENT, READER_CLIENT)
         }
         self._tick()
         self._base = _s3_store(stack.endpoints(READER_CLIENT))
@@ -449,7 +381,6 @@ class EngineWorld(World):
         self._opened = _Links(
             stack=stack,
             warehouse=warehouse,
-            engine_config=configs[ENGINE_CLIENT],
             sandbox=root,
             duckdb_writer=DuckDBWriter.for_config(writer_config),
             pyiceberg_writer=PyIcebergWriter.for_config(writer_config),
@@ -467,20 +398,24 @@ class EngineWorld(World):
             HarnessWriter(f"w{index}", catalog, store, self._real, SeededIds(seed)) for index, seed in enumerate(seeds)
         ]
 
-    def _factory(self, name: str) -> EngineFactory:
+    def _engine_config(self, label: str) -> CatalogConfig:
+        """How the maintainer ``label`` reaches the table: through its own listeners."""
+        return CatalogConfig.for_stack(self._stack.endpoints(label), self._warehouse_name)
+
+    def _factory(self, name: str, label: str) -> EngineFactory:
         def build(handles: EngineHandles) -> MaintenanceEngine:
             links = self._links
             sandbox = links.sandbox / f"sandbox-{name}"
             sandbox.mkdir(parents=True, exist_ok=True)
-            return ENGINES[name](EngineSetup(handles, links.engine_config, sandbox, self._real))
+            return ENGINES[name](EngineSetup(handles, self._engine_config(label), sandbox, self._real))
 
         return build
 
     def _maintainer(self, index: int, factory: EngineFactory) -> Maintainer:
-        label = f"engine{index}"
-        endpoints = self._stack.endpoints(ENGINE_CLIENT)
-        config = self._links.engine_config
-        store = _s3_store(endpoints)
+        label = _label(index)
+        store = _s3_store(self._stack.open_client(label))
+        self._links.clients.append(label)
+        config = self._engine_config(label)
         catalog = PyIcebergCatalog(load_catalog(config.catalog_name, **config.pyiceberg_properties()), store)
         handles = EngineHandles(
             catalog=catalog,
@@ -493,14 +428,44 @@ class EngineWorld(World):
         return Maintainer(label, factory, handles, FaultInjector(), clock, RequestTally(), factory(handles))
 
     def close(self) -> None:
+        """Leave nothing behind: no parked request, listener, engine process or warehouse."""
         links = self._links
-        self._clear_faults()
-        for run in self._runs.values():
-            if isinstance(run.run, GatedRun):
-                run.run.let_go()
-        links.duckdb_writer.close()
-        links.duckdb_reader.close()
-        self._stack.drop_warehouse(links.warehouse.name)
+        try:
+            self._end_engines()
+        finally:
+            links.duckdb_writer.close()
+            links.duckdb_reader.close()
+            self._drop()
+
+    def _end_engines(self) -> None:
+        """End the runs still in flight and the processes that outlive a run.
+
+        A run is cut off from the catalog and the store first, so it can only fail.
+        """
+        gated = list(self._links.launched.values())
+        for run in gated:
+            run.give_up()
+        self._close_clients()
+        ended = [run.join(RUN_TIMEOUT_S) for run in gated]
+        for maintainer in self._maintainers:
+            if isinstance(maintainer.engine, PyIcebergEngine):
+                maintainer.engine.close()
+        if not all(ended):
+            raise EnvironmentProblemError(f"an engine still ran {RUN_TIMEOUT_S:g} s after it was cut off")
+
+    def _close_clients(self) -> None:
+        clients = self._links.clients
+        while clients:
+            self._stack.close_client(clients.pop())
+
+    def _drop(self) -> None:
+        """Give back the listeners, the connections of the harness's own clients and the warehouse."""
+        try:
+            self._close_clients()
+            for client in (WRITER_CLIENT, READER_CLIENT):
+                self._stack.hang_up(client)
+        finally:
+            self._stack.drop_warehouse(self._warehouse_name)
 
     # --- time and bookkeeping --------------------------------------------------------------
 
@@ -525,18 +490,18 @@ class EngineWorld(World):
         self._tick()
         records = proxy.records()
         bucket = links.warehouse.bucket
+        maintainers = {maintainer.label: maintainer for maintainer in self._maintainers}
         for record in records[links.records_seen :]:
             if record.bucket != bucket:
                 continue
-            mine = record.client == ENGINE_CLIENT and links.active is not None
-            if mine and links.active is not None:
-                links.active.tally.record(record.op, record.key, record.payload_bytes or record.bytes_out, 0)
+            maintainer = maintainers.get(record.client)
+            if maintainer is not None:
+                maintainer.tally.record(record.op, record.key, record.payload_bytes or record.bytes_out, 0)
             if not 200 <= record.status < 300:
                 continue
             keys = (record.key,) if record.api == "DeleteObject" else record.deleted_keys
-            by = links.active.label if mine and links.active is not None else record.client
             for key in keys:
-                self._deleted(f"s3://{bucket}/{key}", by)
+                self._deleted(f"s3://{bucket}/{key}", record.client)
         links.records_seen = len(records)
         location = self.state().metadata.location.rstrip("/") + "/"
         for info in self.store.list(location):
@@ -590,7 +555,6 @@ class EngineWorld(World):
     # --- faults ------------------------------------------------------------------------------
 
     def _arm_fault(self, kind: FaultKind, maintainer: Maintainer, args: Mapping[str, Any], effect: Effect) -> Effect:
-        del maintainer
         if kind not in _COMMIT_FAULTS:
             return effect.skip(f"{kind.value} cannot be injected into a black-box engine")
         if args.get("action") is not None or args.get("then"):
@@ -598,8 +562,8 @@ class EngineWorld(World):
         proxy_kind, count, meaning = _COMMIT_FAULTS[kind]
         status = int(args.get("status") or UNKNOWN_STATE_STATUS)
         links = self._links
-        armed = links.stack.catalog_proxy.arm(ENGINE_CLIENT, proxy_kind, table=TABLE, count=count, status=status)
-        links.faults.append((kind, armed))
+        armed = links.stack.catalog_proxy.arm(maintainer.label, proxy_kind, table=TABLE, count=count, status=status)
+        links.faults.append((maintainer.label, kind, armed))
         effect.reason = f"armed: {kind.value}: {meaning}"
         if proxy_kind is ProxyFault.AMBIGUOUS_STATUS:
             effect.reason += f" {status}"
@@ -607,21 +571,21 @@ class EngineWorld(World):
             self.facts[FACT_CRASH_AS_CONFLICT] = self.facts.get(FACT_CRASH_AS_CONFLICT, 0) + 1
         return effect
 
-    def _clear_faults(self) -> None:
-        """Read whether each armed fault fired, then cancel it."""
+    def _clear_faults(self, maintainer: Maintainer) -> None:
+        """Read whether each fault armed for the maintainer fired, then cancel it."""
         links = self._links
-        for kind, fault in links.faults:
+        mine = [entry for entry in links.faults if entry[0] == maintainer.label]
+        links.faults = [entry for entry in links.faults if entry[0] != maintainer.label]
+        for label, kind, fault in mine:
             if fault.fired > 0:
-                links.fired.append(kind)
+                links.fired.setdefault(label, []).append(kind)
             fault.cancel()
-        links.faults.clear()
 
     def _faults_fired(self, maintainer: Maintainer) -> int:
-        del maintainer
-        return len(self._links.fired)
+        return len(self._links.fired.get(maintainer.label, ()))
 
     def _fired_since(self, run: Run) -> list[FaultKind]:
-        return list(self._links.fired[run.faults_mark :])
+        return self._links.fired.get(run.maintainer.label, [])[run.faults_mark :]
 
     def _written_by(self, run: Run) -> frozenset[str] | None:
         """Writes are not attributed in this tier: the engine's files are not known by name."""
@@ -629,7 +593,10 @@ class EngineWorld(World):
         return None
 
     def _settle(self, run: Run) -> None:
-        del run
+        """The run's process has ended: what it still had under way ends with it."""
+        if isinstance(run.run, GatedRun) and run.run.running:
+            raise EnvironmentProblemError(f"{run.maintainer.label} still runs after its time was up")
+        self._stack.hang_up(run.maintainer.label)
 
     def _other_tier(self, op: str, args: Mapping[str, Any]) -> Effect:
         del args
@@ -661,22 +628,21 @@ class EngineWorld(World):
         return MaintenanceRequest(table=request.table, op=request.op, partitions=request.partitions, options=options)
 
     def _launch(self, maintainer: Maintainer, request: MaintenanceRequest) -> MaintenanceRun:
-        links = self._links
-        links.active = maintainer
+        if any(run.maintainer is maintainer for run in self._runs.values()):
+            raise UsageError(f"{maintainer.label} has a run in flight: its listener serves one process at a time")
         engine = maintainer.engine
         translated = self._for_engine(engine, request)
-        hold = Gate.at(links.stack.s3_proxy, first_write(request.op))
+        hold = self._stack.s3_proxy.hold(maintainer.label, first_write(request.op), timeout_s=HOLD_TIMEOUT_S)
         parked_phase = Phase.WRITE if request.op is OpKind.COMPACT else Phase.CLEANUP
         before = frozenset(snapshot.snapshot_id for snapshot in self.state().metadata.snapshots)
         gated = GatedRun(lambda: drive(engine.start(translated)), hold, parked_phase, before)
-        links.deletes_seen[id(gated)] = len(self.journal.deletions)
-        if gated.parked:
-            wait_until_quiet(lambda: len(links.stack.s3_proxy.records(client=ENGINE_CLIENT)))
+        self._links.launched[maintainer.label] = gated
+        gated.wait_parked()
+        self._links.deletes_seen[id(gated)] = len(self.journal.deletions)
         return gated
 
     def _observe(self, run: Run, before: set[int], mark: int, effect: Effect) -> TableState:
         self._require_held_apart()
-        self._links.active = run.maintainer
         self._sync()
         gated = run.run
         launched = set(gated.snapshots_before) if isinstance(gated, GatedRun) else before
@@ -691,27 +657,27 @@ class EngineWorld(World):
         # A snapshot attributed to an earlier run may be long gone; this run removed only
         # what existed when it was launched.
         run.removed &= launched
-        if isinstance(gated, GatedRun) and gated.parked:
+        if isinstance(gated, GatedRun) and gated.running:
             effect.reason = "parked at its first write"
         return state
 
     def _require_held_apart(self) -> None:
-        """Refuse to attribute anything when a run in flight went on past its gate: a
+        """Refuse to attribute anything when a run in flight did not stay parked: a
         snapshot it committed would be counted as the work of the run being observed."""
         for other in self._runs.values():
             gated = other.run
-            if isinstance(gated, GatedRun) and gated.passed_its_gate:
+            if isinstance(gated, GatedRun) and gated.left_its_gate:
                 raise EnvironmentProblemError(NOT_HELD_APART)
 
     def _lists_snapshots(self, engine: MaintenanceEngine) -> bool:
         return engine.name == TIDEWATER
 
     def _abandon(self, run: Run, effect: Effect, outcome: str, reason: str) -> None:
-        self._clear_faults()
+        self._clear_faults(run.maintainer)
         super()._abandon(run, effect, outcome, reason)
 
     def _finished(self, run: Run, outcome: Any, effect: Effect, state: TableState) -> None:
-        self._clear_faults()
+        self._clear_faults(run.maintainer)
         super()._finished(run, outcome, effect, state)
 
 

@@ -24,13 +24,15 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Protocol
+from typing import Any, Protocol
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from tidewater.core.errors import EnvironmentProblemError, UsageError
 
 CHUNK_BYTES = 256 * 1024
 LOCALHOST = "127.0.0.1"
+HANG_UP_LIMIT_S = 30.0
+"""How long a request that was being served may take to end after its connection was cut."""
 _HOP_BY_HOP: frozenset[str] = frozenset(
     {"connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade"}
 )
@@ -54,6 +56,7 @@ class Action(StrEnum):
     RESPOND = "respond"
     FORWARD_THEN_RESPOND = "forward-then-respond"
     FORWARD_THEN_DROP = "forward-then-drop"
+    DROP = "drop"
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +66,8 @@ class Decision:
     ``RESPOND`` answers with ``status`` and ``body`` without contacting the upstream.
     ``FORWARD_THEN_RESPOND`` lets the upstream handle the request, discards its answer and
     sends ``status`` and ``body`` instead. ``FORWARD_THEN_DROP`` lets the upstream handle
-    the request and then closes the client connection without any answer.
+    the request and then closes the client connection without any answer. ``DROP`` closes the
+    client connection without contacting the upstream.
     ``capture_request_bytes`` asks for a copy of the first bytes of the request body in the
     ``Exchange`` (the body is still streamed; only this prefix is kept).
     ``rewrite_response`` (with ``FORWARD``) reads the whole upstream response body, passes it
@@ -139,7 +143,8 @@ class _Context:
     in_flight: _InFlight
     drop_request_headers: frozenset[str]
     lock: threading.Lock = field(default_factory=threading.Lock)
-    connections: set[socket.socket] = field(default_factory=set)
+    connections: dict[socket.socket, threading.Thread] = field(default_factory=dict)
+    """The open client connections and the thread that serves each."""
 
 
 class _Server(ThreadingHTTPServer):
@@ -150,6 +155,46 @@ class _Server(ThreadingHTTPServer):
     def __init__(self, address: tuple[str, int], context: _Context) -> None:
         self.context = context
         super().__init__(address, _Handler)
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        """Serve a connection on its own thread, on record from before it starts."""
+        thread = threading.Thread(
+            target=self.process_request_thread,
+            args=(request, client_address),
+            name=f"proxy-{self.context.client}-connection",
+            daemon=True,
+        )
+        with self.context.lock:
+            self.context.connections[request] = thread
+        thread.start()
+
+    def shutdown_request(self, request: Any) -> None:
+        with self.context.lock:
+            self.context.connections.pop(request, None)
+        super().shutdown_request(request)
+
+    def serves(self, connection: socket.socket) -> bool:
+        """False once ``hang_up`` has cut the connection: what it still holds is not served."""
+        with self.context.lock:
+            return connection in self.context.connections
+
+    def refuse_waiting(self) -> None:
+        """Close every connection the system has accepted and this server has not."""
+        self.socket.settimeout(0)
+        with contextlib.suppress(BlockingIOError):
+            while True:
+                self.socket.accept()[0].close()
+        self.socket.settimeout(None)
+
+    def hang_up(self) -> list[threading.Thread]:
+        """Cut every open connection. Returns the threads that were serving them."""
+        with self.context.lock:
+            cut = dict(self.context.connections)
+            self.context.connections.clear()
+        for connection in cut:
+            with contextlib.suppress(OSError):
+                connection.shutdown(socket.SHUT_RDWR)
+        return list(cut.values())
 
     def handle_error(self, request: object, client_address: object) -> None:
         """Connection-level errors are part of normal operation (clients hang up)."""
@@ -209,13 +254,9 @@ class _Handler(BaseHTTPRequestHandler):
     def setup(self) -> None:
         super().setup()
         self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        with self.server.context.lock:
-            self.server.context.connections.add(self.connection)
 
     def finish(self) -> None:
         self._drop_upstream()
-        with self.server.context.lock:
-            self.server.context.connections.discard(self.connection)
         with contextlib.suppress(OSError):
             super().finish()
 
@@ -235,6 +276,9 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _serve(self) -> None:
         context = self.server.context
+        if not self.server.serves(self.connection):
+            self.close_connection = True
+            return
         request = parse_request(context.client, self.command, self.path, dict(self.headers.items()))
         decision = context.hooks.decide(request)
         self._capture_limit = decision.capture_request_bytes
@@ -246,6 +290,8 @@ class _Handler(BaseHTTPRequestHandler):
             if decision.action is Action.RESPOND:
                 bytes_in = sum(len(chunk) for chunk in self._request_body())
                 status, bytes_out = self._send_local(decision)
+            elif decision.action is Action.DROP:
+                self._hang_up()
             else:
                 status, upstream_status, bytes_in, bytes_out = self._forward(decision)
         except (OSError, http.client.HTTPException, ValueError):
@@ -270,6 +316,12 @@ class _Handler(BaseHTTPRequestHandler):
             self.wfile.write(decision.body)
         self.wfile.flush()
         return decision.status, len(decision.body)
+
+    def _hang_up(self) -> None:
+        """Close the client connection without an answer."""
+        self.close_connection = True
+        with contextlib.suppress(OSError):
+            self.connection.shutdown(socket.SHUT_RDWR)
 
     def _upstream_connection(self) -> http.client.HTTPConnection:
         """The upstream connection of this client connection, reopened when it went stale."""
@@ -352,9 +404,7 @@ class _Handler(BaseHTTPRequestHandler):
         if decision.action is Action.FORWARD_THEN_RESPOND:
             return self._send_local(decision)
         if decision.action is Action.FORWARD_THEN_DROP:
-            self.close_connection = True
-            with contextlib.suppress(OSError):
-                self.connection.shutdown(socket.SHUT_RDWR)
+            self._hang_up()
             return 0, 0
         if decision.rewrite_response is not None:
             body = decision.rewrite_response(body)
@@ -407,10 +457,53 @@ def _closed_by_peer(sock: socket.socket | None) -> bool:
     return bool(readable)
 
 
-@dataclass(slots=True)
 class _Listener:
-    server: _Server
-    thread: threading.Thread
+    """One port and the thread that accepts its connections."""
+
+    def __init__(self, server: _Server) -> None:
+        self._server = server
+        self._client = server.context.client
+        self.port = int(server.server_address[1])
+        self._listen()
+
+    def _listen(self) -> None:
+        self._thread = threading.Thread(
+            target=self._server.serve_forever,
+            kwargs={"poll_interval": 0.05},
+            name=f"proxy-{self._client}",
+            daemon=True,
+        )
+        self._thread.start()
+
+    def hang_up(self) -> None:
+        """Cut every connection made so far, wait for what was being served, and go on listening.
+
+        The port stays bound throughout, so no other process can take it.
+        """
+        if not self._thread.is_alive():
+            raise EnvironmentProblemError(f"the proxy listener of {self._client!r} has stopped by itself")
+        self._cut()
+        self._listen()
+
+    def close(self) -> None:
+        try:
+            self._cut()
+        finally:
+            self._server.server_close()
+
+    def _cut(self) -> None:
+        if self._thread.is_alive():
+            self._server.shutdown()
+            self._thread.join()
+        self._server.refuse_waiting()
+        deadline = time.monotonic() + HANG_UP_LIMIT_S
+        serving = self._server.hang_up()
+        for thread in serving:
+            thread.join(max(0.0, deadline - time.monotonic()))
+        if any(thread.is_alive() for thread in serving):
+            raise EnvironmentProblemError(
+                f"a request of {self._client!r} was still being served {HANG_UP_LIMIT_S:g} s after it was cut off"
+            )
 
 
 class ForwardingServer:
@@ -449,17 +542,35 @@ class ForwardingServer:
                 server = _Server((LOCALHOST, port), context)
             except OSError as exc:
                 raise EnvironmentProblemError(f"cannot listen on {LOCALHOST}:{port} for {client!r}: {exc}") from exc
-            thread = threading.Thread(
-                target=server.serve_forever, kwargs={"poll_interval": 0.05}, name=f"proxy-{client}", daemon=True
-            )
-            thread.start()
-            self._listeners[client] = _Listener(server, thread)
-            return int(server.server_address[1])
+            listener = _Listener(server)
+            self._listeners[client] = listener
+            return listener.port
+
+    def hang_up(self, client: str) -> None:
+        """Cut every connection made to ``client``'s listener so far. The listener stays.
+
+        Call it when the process behind ``client`` has ended: nothing that process sent can
+        then arrive during the run of the next one.
+        """
+        self._listener(client).hang_up()
+
+    def remove_listener(self, client: str) -> None:
+        """Close the port of ``client`` and every connection made to it."""
+        listener = self._listener(client)
+        with self._lock:
+            del self._listeners[client]
+        listener.close()
+
+    def _listener(self, client: str) -> _Listener:
+        with self._lock:
+            if client not in self._listeners:
+                raise UsageError(f"there is no listener {client!r}")
+            return self._listeners[client]
 
     @property
     def ports(self) -> dict[str, int]:
         with self._lock:
-            return {client: int(listener.server.server_address[1]) for client, listener in self._listeners.items()}
+            return {client: listener.port for client, listener in self._listeners.items()}
 
     def settle(self, timeout: float = 5.0) -> bool:
         """Wait until no request is between its decision and its ``completed`` call.
@@ -476,11 +587,5 @@ class ForwardingServer:
             listeners = list(self._listeners.values())
             self._listeners.clear()
         for listener in listeners:
-            listener.server.shutdown()
-            listener.server.server_close()
-            with listener.server.context.lock:
-                open_connections = list(listener.server.context.connections)
-            for connection in open_connections:
-                with contextlib.suppress(OSError):
-                    connection.shutdown(socket.SHUT_RDWR)
-            listener.thread.join(timeout=5)
+            with contextlib.suppress(EnvironmentProblemError):  # the others are still to be closed
+                listener.close()

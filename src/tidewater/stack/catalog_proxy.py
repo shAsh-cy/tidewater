@@ -148,6 +148,17 @@ class CatalogProxy:
     def add_listener(self, client: str, port: int = 0) -> int:
         return self._server.add_listener(client, port)
 
+    def hang_up(self, client: str) -> None:
+        """Cut the connections of ``client``. See ``ForwardingServer.hang_up``."""
+        self._server.hang_up(client)
+
+    def remove_listener(self, client: str) -> None:
+        """Close the port of ``client`` and forget its rewrite and its faults."""
+        with self._lock:
+            self._rewrites.pop(client, None)
+            self._faults = [fault for fault in self._faults if fault.client != client]
+        self._server.remove_listener(client)
+
     @property
     def ports(self) -> dict[str, int]:
         return self._server.ports

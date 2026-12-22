@@ -1,6 +1,7 @@
 # 0098: The gate of an engine-tier run parks only that run
 
-Status: accepted
+Status: superseded by 0129. The facts below still hold; the shared listener, the quiet wait and the
+counted repeat holds are gone.
 
 ## Context
 

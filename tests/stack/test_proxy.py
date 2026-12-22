@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import contextlib
 import gzip
+import http.client
 import json
 import threading
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from tests.stack.fake_upstream import Reply, Upstream, call, fake_upstream
 from tidewater.core.errors import UsageError
@@ -14,7 +18,7 @@ from tidewater.core.protocols import Stage, StoreOp
 from tidewater.meter.meter import RequestMeter
 from tidewater.meter.prices import load_price_table
 from tidewater.stack.forward import parse_request
-from tidewater.stack.proxy import S3Proxy, classify, main, multi_delete_keys, split_path, under
+from tidewater.stack.proxy import Hold, HoldEnd, S3Proxy, classify, main, multi_delete_keys, split_path, under
 
 CASES = [
     ("GET", "/", {}, StoreOp.LIST, "ListBuckets"),
@@ -164,6 +168,129 @@ def test_hold_parks_the_first_matching_request(proxy: S3Proxy, upstream: Upstrea
     assert held.latency_ns < 5_000_000_000
 
 
+class Sending:
+    """One request on its own thread, as a process that waits for its answer."""
+
+    def __init__(self, port: int, method: str, target: str, start: threading.Barrier | None = None) -> None:
+        self._answer: int | None = None
+        self._thread = threading.Thread(target=self._send, args=(port, method, target, start), daemon=True)
+        self._thread.start()
+
+    def _send(self, port: int, method: str, target: str, start: threading.Barrier | None) -> None:
+        if start is not None:
+            start.wait(10)
+        with contextlib.suppress(OSError, http.client.HTTPException):
+            self._answer = call(port, method, target, b"rows").status
+
+    @property
+    def waiting(self) -> bool:
+        return self._thread.is_alive()
+
+    def status(self) -> int | None:
+        """The status received, or None when the connection was closed without an answer."""
+        self._thread.join(10)
+        assert not self._thread.is_alive()
+        return self._answer
+
+
+def test_the_same_request_of_two_processes_at_the_same_moment_meets_each_its_own_hold(
+    proxy: S3Proxy, upstream: Upstream
+) -> None:
+    """Only the port tells the two apart: method, path and body are equal and they start together."""
+    clients = ("engine0", "engine1")
+    ports = {client: proxy.add_listener(client) for client in clients}
+    for turn in range(10):
+        target = f"/b/wh/data/same-{turn}.parquet"
+        holds = {client: proxy.hold(client, under("data/", method="PUT")) for client in clients}
+        start = threading.Barrier(2)
+        sent = {client: Sending(ports[client], "PUT", target, start) for client in clients}
+        for client, hold in holds.items():
+            assert hold.wait_reached(10)
+            assert hold.request is not None
+            assert hold.request.client == client
+        assert f"PUT {target}" not in upstream.targets()
+
+        first, second = clients if turn % 2 else reversed(clients)
+        holds[first].release()
+        assert sent[first].status() == 200
+        assert proxy.settle()  # an answer can arrive before its request is on record
+        assert sent[second].waiting
+        assert upstream.targets().count(f"PUT {target}") == 1
+
+        holds[second].release()
+        assert sent[second].status() == 200
+        assert proxy.settle()
+        assert [record.client for record in proxy.records()[-2:]] == [first, second]
+
+
+def test_a_request_never_reaches_the_hold_of_another_process(proxy: S3Proxy) -> None:
+    """Without a hold of its own a process goes on, whatever the other one's hold waits for."""
+    proxy.add_listener("engine0")
+    proxy.add_listener("engine1")
+    hold = proxy.hold("engine1", under("data/", method="PUT"))
+    for index in range(20):
+        assert call(proxy.ports["engine0"], "PUT", f"/b/wh/data/{index % 2}.parquet", b"rows").status == 200
+    assert hold.request is None
+    assert hold.ended is None
+
+
+def test_every_repeat_of_the_parked_request_is_parked_and_other_requests_pass(proxy: S3Proxy) -> None:
+    """Seen in the engine tier: the client sent a parked delete again after 3 s."""
+    hold = proxy.hold("engine", under("data/", method="PUT"))
+    engine = proxy.ports["engine"]
+    first = Sending(engine, "PUT", "/b/wh/data/a.parquet")
+    assert hold.wait_reached(10)
+    repeats = [Sending(engine, "PUT", "/b/wh/data/a.parquet") for _ in range(9)]
+    assert call(engine, "PUT", "/b/wh/data/b.parquet", b"rows").status == 200
+    assert proxy.settle()
+    assert [record.key for record in proxy.records()] == ["wh/data/b.parquet"]
+    assert all(sending.waiting for sending in (first, *repeats))
+    hold.release()
+    assert [sending.status() for sending in (first, *repeats)] == [200] * 10
+    assert proxy.settle()
+    assert len(proxy.records(client="engine")) == 11
+
+
+def test_hanging_up_drops_what_is_parked_and_ends_the_holds_of_that_client_only(
+    proxy: S3Proxy, upstream: Upstream
+) -> None:
+    mine, other = (proxy.hold(client, under("data/", method="PUT")) for client in ("engine", "writer"))
+    sent = Sending(proxy.ports["engine"], "PUT", "/b/wh/data/a.parquet")
+    assert mine.wait_reached(10)
+    proxy.hang_up("engine")
+    assert sent.status() is None
+    assert mine.ended is HoldEnd.DISCARDED
+    assert other.ended is None
+    assert proxy.settle()
+    assert proxy.records() == ()
+    assert upstream.targets() == []
+    assert call(proxy.ports["engine"], "PUT", "/b/wh/data/a.parquet", b"rows").status == 200
+
+
+CLIENTS = st.sampled_from(["engine0", "engine1"])
+ARRIVALS = st.tuples(CLIENTS, st.sampled_from(["PUT", "DELETE"]), st.sampled_from(["/b/data/x", "/b/data/y"]))
+
+
+@given(st.lists(st.one_of(ARRIVALS, st.sampled_from(["release", "discard"])), max_size=30))
+def test_a_hold_takes_one_request_of_its_own_client_and_its_repeats(events: list[tuple[str, str, str] | str]) -> None:
+    hold = Hold("engine0", under("data/", method="PUT"), 1.0)
+    first: str | None = None
+    end: str | None = None
+    for event in events:
+        if isinstance(event, str):
+            getattr(hold, event)()
+            end = end or event
+            continue
+        client, method, target = event
+        wanted = end is None and client == "engine0" and method == "PUT" and first in (None, target)
+        assert hold.takes(parse_request(client, method, target, {})) == wanted
+        if wanted:
+            first = target
+    assert hold.wait_reached(0) == (first is not None)
+    if end is not None:
+        assert hold.park() == (end == "release")
+
+
 def test_hold_ignores_other_clients_and_expires(proxy: S3Proxy) -> None:
     hold = proxy.hold("engine", under("data/"), timeout_s=0.2)
     assert call(proxy.ports["writer"], "PUT", "/b/data/x", b"1").status == 200
@@ -173,29 +300,23 @@ def test_hold_ignores_other_clients_and_expires(proxy: S3Proxy) -> None:
     assert hold.expired
     with pytest.raises(UsageError):
         proxy.hold("engine", under("x"), timeout_s=0)
+    with pytest.raises(UsageError, match="no listener"):
+        proxy.hold("nobody", under("x"))
 
 
-def test_stop_releases_parked_requests(upstream: Upstream, meter: RequestMeter) -> None:
+def test_stop_drops_parked_requests(upstream: Upstream, meter: RequestMeter) -> None:
     s3 = S3Proxy(("127.0.0.1", upstream.port), meter)
     port = s3.add_listener("engine")
     hold = s3.hold("engine", under("data/"))
     unused = s3.hold("engine", under("never/"))
-    outcome: list[object] = []
-
-    def run() -> None:
-        try:
-            outcome.append(call(port, "PUT", "/b/data/x", b"1").status)
-        except OSError as exc:
-            outcome.append(exc)
-
-    thread = threading.Thread(target=run)
-    thread.start()
+    sent = Sending(port, "PUT", "/b/data/x")
     assert hold.wait_reached(10)
     s3.stop()
-    thread.join(timeout=10)
-    assert len(outcome) == 1
-    assert not hold.expired
+    assert sent.status() is None
+    assert (hold.ended, unused.ended) == (HoldEnd.DISCARDED, HoldEnd.DISCARDED)
     assert not unused.wait_reached(0.01)
+    assert upstream.targets() == []
+    assert s3.records() == ()
 
 
 def test_main_runs_until_stopped_and_exports(

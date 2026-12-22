@@ -2,11 +2,7 @@
 
 from __future__ import annotations
 
-import dataclasses
 import json
-import threading
-import time
-from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -16,10 +12,9 @@ import pytest
 
 from tests.harness.test_invariants import _Fixed, rows
 from tidewater.core.deterministic import ManualClock
-from tidewater.core.errors import EnvironmentProblemError, ReaderUnsupportedError, ReadFailedError, UsageError
-from tidewater.core.outcome import Outcome, OutcomeKind
+from tidewater.core.errors import ReaderUnsupportedError, ReadFailedError, UsageError
 from tidewater.core.protocols import MaintenanceRequest
-from tidewater.core.types import OpKind, Phase
+from tidewater.core.types import OpKind
 from tidewater.harness import documents, engine_check
 from tidewater.harness.engine_check import (
     EngineCell,
@@ -36,14 +31,9 @@ from tidewater.harness.engine_check import (
 from tidewater.harness.engine_world import (
     ENGINES,
     FACT_CRASH_AS_CONFLICT,
-    HELD_STEPS,
-    REPEAT_HOLDS,
     EngineWorld,
-    Gate,
-    GatedRun,
     GuardedReader,
     first_write,
-    wait_until_quiet,
 )
 from tidewater.harness.invariants import Violation
 from tidewater.harness.run import RunResult
@@ -52,9 +42,6 @@ from tidewater.harness.world import World
 from tidewater.report.validate import validate_document
 from tidewater.stack.config import BinariesMissingError
 from tidewater.stack.forward import ProxiedRequest
-from tidewater.stack.proxy import Hold
-
-DONE = Outcome(op=OpKind.COMPACT, kind=OutcomeKind.COMMITTED, reason="done")
 
 
 def request(method: str, path: str, query: dict[str, tuple[str, ...]] | None = None) -> ProxiedRequest:
@@ -82,7 +69,7 @@ def result_with(
     )
 
 
-class TestGate:
+class TestFirstWrite:
     def test_first_write_of_a_compaction_is_a_data_file_put(self) -> None:
         parks = first_write(OpKind.COMPACT)
         assert parks(request("PUT", "/bucket/wh/t/data/day=1/a.parquet"))
@@ -94,173 +81,6 @@ class TestGate:
         assert parks(request("DELETE", "/bucket/wh/t/data/a.parquet"))
         assert parks(request("POST", "/bucket", {"delete": ("",)}))
         assert not parks(request("PUT", "/bucket/wh/t/data/a.parquet"))
-
-    def test_run_stays_parked_until_the_steps_run_out(self) -> None:
-        hold = Hold("engine", lambda _request: True, 30.0)
-
-        def execute() -> Outcome:
-            hold.park(request("PUT", "/bucket/wh/t/data/a.parquet"))
-            return DONE
-
-        gated = GatedRun(execute, hold, Phase.WRITE, frozenset({7}))
-        assert gated.parked
-        assert gated.snapshots_before == frozenset({7})
-        with pytest.raises(EnvironmentProblemError):
-            gated.outcome()
-        assert [gated.step() for _ in range(HELD_STEPS)] == [Phase.WRITE] * HELD_STEPS
-        assert gated.parked
-        assert gated.step() is None
-        assert not hold.expired
-        assert gated.outcome() is DONE
-
-    def test_a_run_that_ended_while_another_request_sat_at_its_gate_was_not_held(self) -> None:
-        """Seen in the engine tier: a second upload of the first engine reached the gate of
-        the second run, which then compacted and committed unheld while the harness took it
-        for parked; its snapshot was counted as the work of the first run."""
-        hold = Hold("engine", lambda _request: True, 30.0)
-        foreign = threading.Thread(target=hold.park, args=(request("PUT", "/bucket/wh/t/data/other.parquet"),))
-        foreign.start()
-        assert hold.wait_reached(5)
-        gated = GatedRun(lambda: DONE, hold, Phase.WRITE, frozenset())
-        deadline = time.monotonic() + 30
-        while gated.parked and time.monotonic() < deadline:
-            time.sleep(0.001)
-        assert not gated.parked
-        assert gated.passed_its_gate
-        with pytest.raises(EnvironmentProblemError, match="not held apart"):
-            gated.step()
-        foreign.join(5)
-        assert not foreign.is_alive()
-
-    def test_a_run_parked_at_its_own_gate_was_held(self) -> None:
-        hold = Hold("engine", lambda _request: True, 30.0)
-
-        def execute() -> Outcome:
-            hold.park(request("PUT", "/bucket/wh/t/data/a.parquet"))
-            return DONE
-
-        gated = GatedRun(execute, hold, Phase.WRITE, frozenset())
-        assert not gated.passed_its_gate
-        for _ in range(HELD_STEPS + 1):
-            gated.step()
-        assert not gated.passed_its_gate
-        assert gated.outcome() is DONE
-
-    def test_closing_the_world_opens_the_gate(self) -> None:
-        hold = Hold("engine", lambda _request: True, 30.0)
-
-        def execute() -> Outcome:
-            hold.park(request("PUT", "/bucket/wh/t/data/a.parquet"))
-            return DONE
-
-        gated = GatedRun(execute, hold, Phase.WRITE, frozenset())
-        gated.let_go()
-        assert hold.wait_reached(0)
-        assert not hold.expired
-
-    def test_a_launch_waits_until_the_parked_engine_has_stopped_sending(self) -> None:
-        counts = iter([1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3])
-        seen: list[int] = []
-
-        def count() -> int:
-            seen.append(next(counts, 3))
-            return seen[-1]
-
-        assert wait_until_quiet(count, quiet_s=0.12, limit_s=5.0)
-        assert seen[:3] == [1, 2, 3]
-        assert len(seen) >= 5
-
-    def test_the_wait_for_quiet_gives_up_at_its_limit(self) -> None:
-        ticks = iter(range(10_000))
-        assert not wait_until_quiet(lambda: next(ticks), quiet_s=0.2, limit_s=0.3)
-
-    def test_run_that_never_writes_ends_at_once(self) -> None:
-        gated = GatedRun(lambda: DONE, Hold("engine", lambda _request: True, 30.0), Phase.CLEANUP, frozenset())
-        assert not gated.parked
-        assert gated.step() is None
-        assert gated.outcome() is DONE
-
-    def test_engine_error_is_raised_from_step(self) -> None:
-        def execute() -> Outcome:
-            raise UsageError("bad option")
-
-        gated = GatedRun(execute, Hold("engine", lambda _request: True, 30.0), Phase.WRITE, frozenset())
-        with pytest.raises(UsageError, match="bad option"):
-            gated.step()
-
-    def test_gate_runs_the_engine_on_another_thread(self) -> None:
-        seen: list[int] = []
-        gated = GatedRun(
-            lambda: seen.append(threading.get_ident()) or DONE,  # type: ignore[func-returns-value]  # append returns None, so the outcome is DONE
-            Hold("engine", lambda _request: True, 30.0),
-            Phase.WRITE,
-            frozenset(),
-        )
-        assert gated.step() is None
-        assert seen != [threading.get_ident()]
-
-
-class Parking:
-    """The part of the S3 proxy a gate uses: holds in the order they were made, first match wins."""
-
-    def __init__(self) -> None:
-        self.holds: list[Hold] = []
-
-    def hold(self, client: str, predicate: Callable[[ProxiedRequest], bool], *, timeout_s: float = 60.0) -> Hold:
-        self.holds.append(Hold(client, predicate, timeout_s))
-        return self.holds[-1]
-
-    def taken_by(self, arriving: ProxiedRequest) -> Hold | None:
-        found = next((hold for hold in self.holds if hold.matches(arriving)), None)
-        if found is not None:
-            self.holds.remove(found)
-        return found
-
-
-class TestGateOfOneRun:
-    def test_a_repeat_of_the_parked_request_is_parked_at_the_same_gate(self) -> None:
-        """Seen in the engine tier: the client sent a parked delete again after 3 s and the
-        repeat was parked at the hold of the other run."""
-        parking = Parking()
-        Gate.at(parking, first_write(OpKind.COMPACT))
-        own = set(parking.holds)
-        Gate.at(parking, first_write(OpKind.COMPACT))
-        upload = request("PUT", "/bucket/wh/t/data/a.parquet")
-        assert parking.taken_by(upload) in own
-        for _ in range(REPEAT_HOLDS):
-            assert parking.taken_by(upload) in own
-        other = parking.taken_by(request("PUT", "/bucket/wh/t/data/b.parquet"))
-        assert other is not None
-        assert other not in own
-
-    def test_a_gate_whose_run_has_ended_parks_nothing(self) -> None:
-        """Seen in the engine tier: a run ended without a write, and its hold later parked
-        a request of the other run."""
-        parking = Parking()
-        gated = GatedRun(lambda: DONE, Gate.at(parking, first_write(OpKind.ORPHANS)), Phase.CLEANUP, frozenset())
-        assert gated.step() is None
-        assert parking.taken_by(request("DELETE", "/bucket/wh/t/data/a.parquet")) is None
-        assert not gated.passed_its_gate
-
-    def test_a_released_gate_parks_nothing_and_holds_nothing_back(self) -> None:
-        parking = Parking()
-        gate = Gate.at(parking, first_write(OpKind.COMPACT))
-        upload = request("PUT", "/bucket/wh/t/data/a.parquet")
-        held = parking.taken_by(upload)
-        assert held is not None
-        waiting = threading.Thread(target=held.park, args=(upload,))
-        waiting.start()
-        gate.release()
-        waiting.join(5)
-        assert not waiting.is_alive()
-        assert parking.taken_by(upload) is None
-
-    def test_a_gate_parks_requests_of_the_engine_listener_only(self) -> None:
-        parking = Parking()
-        Gate.at(parking, first_write(OpKind.COMPACT))
-        upload = request("PUT", "/bucket/wh/t/data/a.parquet")
-        assert parking.taken_by(dataclasses.replace(upload, client="writer")) is None
-        assert parking.taken_by(upload) is not None
 
 
 class TestGuardedReader:
