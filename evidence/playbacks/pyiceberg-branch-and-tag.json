@@ -21,7 +21,7 @@
    "removed_data_files": 0,
    "removed_delete_files": 0,
    "sim_time_ms": 0,
-   "snapshot_id": "8435021360346320846",
+   "snapshot_id": "7138391484278983300",
    "snapshot_seq": 10,
    "violation": false
   },
@@ -39,8 +39,8 @@
    "reason": "release",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 2594,
-   "snapshot_id": "8435021360346320846",
+   "sim_time_ms": 1649,
+   "snapshot_id": "7138391484278983300",
    "snapshot_seq": 10,
    "violation": false
   },
@@ -58,8 +58,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3045,
-   "snapshot_id": "8295123549646769096",
+   "sim_time_ms": 1945,
+   "snapshot_id": "1933475778316422556",
    "snapshot_seq": 12,
    "violation": false
   },
@@ -77,8 +77,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 4371,
-   "snapshot_id": "7433724032809519319",
+   "sim_time_ms": 2784,
+   "snapshot_id": "3768212790709863137",
    "snapshot_seq": 13,
    "violation": false
   },
@@ -96,8 +96,8 @@
    "reason": "audit",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 8656,
-   "snapshot_id": "7433724032809519319",
+   "sim_time_ms": 3322,
+   "snapshot_id": "3768212790709863137",
    "snapshot_seq": 13,
    "violation": false
   },
@@ -115,8 +115,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 9093,
-   "snapshot_id": "8701627338136438595",
+   "sim_time_ms": 3674,
+   "snapshot_id": "332190243606579510",
    "snapshot_seq": 15,
    "violation": false
   },
@@ -134,8 +134,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 10525,
-   "snapshot_id": "4924783024996633540",
+   "sim_time_ms": 4624,
+   "snapshot_id": "1322750648933761802",
    "snapshot_seq": 16,
    "violation": false
   },
@@ -153,7 +153,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 15627,
+   "sim_time_ms": 5984,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -172,8 +172,8 @@
    "reason": "table.overwrite(table.scan().to_arrow()); stderr: ''; ignored option(s) this engine has no setting for: target_file_size_bytes",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 16135,
-   "snapshot_id": "6040536071705084678",
+   "sim_time_ms": 6407,
+   "snapshot_id": "8431413690220713769",
    "snapshot_seq": 18,
    "violation": false
   },
@@ -192,7 +192,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432016717,
+   "sim_time_ms": 432006771,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -211,7 +211,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432016895,
+   "sim_time_ms": 432006861,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -230,7 +230,7 @@
    "reason": "retain_last ignored: expire_snapshots has no such setting in this PyIceberg version; expired 15 snapshot(s); metadata only, no files deleted; stderr: ''",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432017197,
+   "sim_time_ms": 432007123,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -249,7 +249,7 @@
    "reason": "pyiceberg does not offer orphans",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432017238,
+   "sim_time_ms": 432007157,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -268,7 +268,7 @@
    "reason": "skipped: no such run in flight",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432017273,
+   "sim_time_ms": 432007183,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -287,7 +287,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432017308,
+   "sim_time_ms": 432007209,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false

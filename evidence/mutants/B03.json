@@ -3,12 +3,30 @@
  "ops": [
   {
    "args": {
+    "count": 1,
+    "delete_keys": [],
+    "engine": 1,
+    "fault": "ambiguous-commit-outage",
+    "first_key": 35,
+    "late_loads": 4,
+    "path_part": "",
+    "rows": 2,
+    "skew_ms": 0,
+    "store_op": null,
+    "then": [
+     "commit-error"
+    ]
+   },
+   "kind": "arm"
+  },
+  {
+   "args": {
     "days": [
      2
     ],
-    "files": 3,
-    "first_key": 1,
-    "rows": 7,
+    "files": 1,
+    "first_key": 35,
+    "rows": 5,
     "via": "direct",
     "writer": 0
    },
@@ -16,42 +34,44 @@
   },
   {
    "args": {
-    "count": 1,
-    "delete_keys": [],
-    "engine": 1,
-    "fault": "crash-after-data",
-    "first_key": 0,
-    "path_part": "",
-    "rows": 1,
-    "skew_ms": 0,
-    "store_op": null
+    "days": [
+     2
+    ],
+    "files": 1,
+    "first_key": 40,
+    "rows": 2,
+    "via": "direct",
+    "writer": 0
    },
-   "kind": "arm"
+   "kind": "append"
+  },
+  {
+   "args": {
+    "days": [
+     2
+    ],
+    "files": 1,
+    "first_key": 42,
+    "rows": 3,
+    "via": "direct",
+    "writer": 0
+   },
+   "kind": "append"
+  },
+  {
+   "args": {
+    "ms": 3600000
+   },
+   "kind": "advance"
   },
   {
    "args": {
     "engine": 1,
-    "op": "compact",
-    "options": {},
-    "partitions": null,
-    "run": 3
-   },
-   "kind": "start"
-  },
-  {
-   "args": {
-    "run": 3
-   },
-   "kind": "finish"
-  },
-  {
-   "args": {
-    "engine": 1,
-    "op": "orphans",
+    "op": "expire",
     "options": {
      "allow_delete": true,
-     "grace_ms": 259200000,
-     "max_delete_fraction": 1.0
+     "older_than_age_ms": 0,
+     "retain_last": 2
     },
     "partitions": null,
     "run": 4
@@ -63,9 +83,29 @@
     "run": 4
    },
    "kind": "finish"
+  },
+  {
+   "args": {
+    "engine": 0,
+    "op": "orphans",
+    "options": {
+     "allow_delete": true,
+     "grace_ms": 259200000,
+     "max_delete_fraction": 1.0
+    },
+    "partitions": null,
+    "run": 5
+   },
+   "kind": "start"
+  },
+  {
+   "args": {
+    "run": 5
+   },
+   "kind": "finish"
   }
  ],
  "replays": 31,
- "seed": 2,
+ "seed": 3,
  "summary": "orphan cleanup deleted 1 file(s) younger than the grace window of 258900000 ms"
 }

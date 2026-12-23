@@ -15,7 +15,7 @@ this file is the list of things that did not go as intended.
 | TypeScript latest | `typescript-eslint` does not support TypeScript 7 | TypeScript 6.0.3. ADR 0006 |
 | Spark as a fourth engine | Not installed on the build machine at first | Installed later as an optional third reader in the model tier and as a benchmark baseline (ADR 0133). It found that our manifests declared `equality_ids` with a wrong type |
 | `make check-fast` in two minutes | The Python tests alone take many times that on the build machine | It took 39 min 3 s in the commit of 2026-12-15. The tests now run in tiers and in parallel (ADR 0131), and `make status` puts the time of the last run into the gates table of `docs/STATUS.md` |
-| Soak of a million steps or six hours | Model-tier throughput is in single steps per second, and the build machine is shared | The published soak is a ten minute run, recorded in the commit of 2026-12-15. Three long runs were made: the first was stopped by the host near its end and had written nothing; the second completed, and its five violations were one false positive of the harness's I4 rule, since fixed; the third, on the fixed code, was stopped by the host for lack of memory after about 2 h 45 min. Progress is now written per seed, with the code and the time, and a rerun on the same code resumes from it. See `docs/STATUS.md` |
+| Soak of a million steps or six hours | Model-tier throughput is in single steps per second, and the build machine is shared | The published soak is a one hour run of 2026-12-23. Three long runs were made before it: the first was stopped by the host near its end and had written nothing; the second completed, and its five violations were one false positive of the harness's I4 rule, since fixed; the third, on the fixed code, was stopped by the host for lack of memory after about 2 h 45 min. Progress is now written per seed, with the code and the time, and a rerun on the same code resumes from it. See `docs/STATUS.md` |
 
 ## Defects that independent review found and the harness had not
 
@@ -181,7 +181,7 @@ so no result had to be corrected:
   before it said "not run".
 - The published engine matrix is from real runs. The console output of the run that wrote it
   is recorded: status 0, 24 pass, 1 finding, 3 not exercised, the same as
-  `evidence/matrix.json`. No cell is `not_run`, which is what a missing stack gives. Each
+  the `evidence/matrix.json` of that day. No cell is `not_run`, which is what a missing stack gives. Each
   published playback shows the engine under test acting on the table.
 
 What was wrong was the gate, and the habit of copying "pass" without the output beside it.

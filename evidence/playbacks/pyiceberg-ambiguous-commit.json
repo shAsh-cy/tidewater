@@ -21,7 +21,7 @@
    "removed_data_files": 0,
    "removed_delete_files": 0,
    "sim_time_ms": 0,
-   "snapshot_id": "4291288840295761340",
+   "snapshot_id": "4827796732808677814",
    "snapshot_seq": 10,
    "violation": false
   },
@@ -39,8 +39,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 2108,
-   "snapshot_id": "6546044924562130220",
+   "sim_time_ms": 1934,
+   "snapshot_id": "2790412422047614776",
    "snapshot_seq": 12,
    "violation": false
   },
@@ -58,7 +58,7 @@
    "reason": "armed: ambiguous-commit: the next commit is applied and answered 500",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 2893,
+   "sim_time_ms": 2587,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -77,7 +77,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 4656,
+   "sim_time_ms": 3135,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -96,8 +96,8 @@
    "reason": "exit 1; stdout: '' stderr: '~/.local/opt/pyiceberg-venv/lib/python3.13/site-packages/tenacity/__init__.py\", line 440, in iter\\n    result = action(retry_state)\\n  File \"~/.local/opt/pyiceberg-venv/lib/python3.13/site-packages/tenacity/__init__.py\", line 462, in <lambda>\\n    self._add_action_func(lambda rs: rs.outcome.result())\\n                                     ~~~~~~~~~~~~~~~~~^^\\n  File \"~/.local/share/uv/python/cpython-3.13.18-linux-x86_64-gnu/lib/python3.13/concurrent/futures/_base.py\", line 453, in result\\n    return self.__get_result()\\n           ~~~~~~~~~~~~~~~~~^^\\n  File \"~/.local/share/uv/python/cpython-3.13.18-linux-x86_64-gnu/lib/python3.13/concurrent/futures/_base.py\", line 402, in __get_result\\n    raise self._exception\\n  File \"~/.local/opt/pyiceberg-venv/lib/python3.13/site-packages/tenacity/__init__.py\", line 553, in __call__\\n    result = fn(*args, **kwargs)\\n  File \"~/.local/opt/pyiceberg-venv/lib/python3.13/site-packages/pyiceberg/catalog/rest/__init__.py\", line 1274, in commit_table\\n    _handle_non_200_response(\\n    ~~~~~~~~~~~~~~~~~~~~~~~~^\\n        exc,\\n        ^^^^\\n    ...<5 lines>...\\n        },\\n        ^^\\n    )\\n    ^\\n  File \"~/.local/opt/pyiceberg-venv/lib/python3.13/site-packages/pyiceberg/catalog/rest/response.py\", line 121, in _handle_non_200_response\\n    raise exception(response) from exc\\npyiceberg.exceptions.CommitStateUnknownException: InternalServerError: injected: response withheld after commit'; ignored option(s) this engine has no setting for: target_file_size_bytes",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 5057,
-   "snapshot_id": "8661614402197637776",
+   "sim_time_ms": 3602,
+   "snapshot_id": "799934173472743001",
    "snapshot_seq": 14,
    "violation": false
   },
@@ -115,8 +115,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 6051,
-   "snapshot_id": "4250377526010527757",
+   "sim_time_ms": 4581,
+   "snapshot_id": "5472144535184425399",
    "snapshot_seq": 24,
    "violation": false
   },
@@ -134,8 +134,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 8743,
-   "snapshot_id": "8594359501820350015",
+   "sim_time_ms": 6783,
+   "snapshot_id": "3751686460011990270",
    "snapshot_seq": 25,
    "violation": false
   },
@@ -153,7 +153,7 @@
    "reason": "armed: ambiguous-commit-outage: the next commit is applied and the connection is dropped",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 10119,
+   "sim_time_ms": 7370,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -172,7 +172,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 14691,
+   "sim_time_ms": 7755,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -191,8 +191,8 @@
    "reason": "exit 1; stdout: '' stderr: 'rent/futures/_base.py\", line 402, in __get_result\\n    raise self._exception\\n  File \"~/.local/opt/pyiceberg-venv/lib/python3.13/site-packages/tenacity/__init__.py\", line 553, in __call__\\n    result = fn(*args, **kwargs)\\n  File \"~/.local/opt/pyiceberg-venv/lib/python3.13/site-packages/pyiceberg/catalog/rest/__init__.py\", line 1266, in commit_table\\n    response = self._session.post(\\n        self.url(Endpoints.update_table, prefixed=True, **self._split_identifier_for_path(table_request.identifier)),\\n        data=table_request.model_dump_json().encode(UTF8),\\n        headers=headers,\\n    )\\n  File \"~/.local/opt/pyiceberg-venv/lib/python3.13/site-packages/requests/sessions.py\", line 712, in post\\n    return self.request(\"POST\", url, data=data, json=json, **kwargs)\\n           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \"~/.local/opt/pyiceberg-venv/lib/python3.13/site-packages/requests/sessions.py\", line 651, in request\\n    resp = self.send(prep, **send_kwargs)\\n  File \"~/.local/opt/pyiceberg-venv/lib/python3.13/site-packages/requests/sessions.py\", line 784, in send\\n    r = adapter.send(request, **kwargs)\\n  File \"~/.local/opt/pyiceberg-venv/lib/python3.13/site-packages/requests/adapters.py\", line 711, in send\\n    raise ConnectionError(err, request=request)\\nrequests.exceptions.ConnectionError: (\\'Connection aborted.\\', RemoteDisconnected(\\'Remote end closed connection without response\\'))'; ignored option(s) this engine has no setting for: target_file_size_bytes",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 15243,
-   "snapshot_id": "1619547495192825906",
+   "sim_time_ms": 8234,
+   "snapshot_id": "140599301744277908",
    "snapshot_seq": 27,
    "violation": false
   },
@@ -211,7 +211,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 345615836,
+   "sim_time_ms": 345608737,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -230,7 +230,7 @@
    "reason": "pyiceberg does not offer orphans",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 345615885,
+   "sim_time_ms": 345608783,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -249,7 +249,7 @@
    "reason": "skipped: no such run in flight",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 345615933,
+   "sim_time_ms": 345608823,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -268,7 +268,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 345615983,
+   "sim_time_ms": 345608860,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false

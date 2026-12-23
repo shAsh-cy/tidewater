@@ -4,11 +4,11 @@
   {
    "args": {
     "days": [
-     0
+     1
     ],
     "files": 1,
-    "first_key": 37,
-    "rows": 5,
+    "first_key": 89,
+    "rows": 2,
     "via": "direct",
     "writer": 0
    },
@@ -16,72 +16,24 @@
   },
   {
    "args": {
-    "keys": [
-     32,
-     34,
-     35,
-     40
+    "days": [
+     1
     ],
-    "mode": "equality",
+    "files": 1,
+    "first_key": 91,
+    "rows": 3,
+    "via": "direct",
     "writer": 0
    },
-   "kind": "delete"
-  },
-  {
-   "args": {
-    "engine": 0,
-    "op": "compact",
-    "options": {
-     "max_group_bytes": 1
-    },
-    "partitions": null,
-    "run": 14
-   },
-   "kind": "start"
-  },
-  {
-   "args": {
-    "run": 14
-   },
-   "kind": "step"
-  },
-  {
-   "args": {
-    "run": 14
-   },
-   "kind": "step"
-  },
-  {
-   "args": {
-    "run": 14
-   },
-   "kind": "step"
-  },
-  {
-   "args": {
-    "run": 14
-   },
-   "kind": "step"
-  },
-  {
-   "args": {
-    "run": 14
-   },
-   "kind": "step"
-  },
-  {
-   "args": {
-    "back": 1
-   },
-   "kind": "rollback"
+   "kind": "append"
   },
   {
    "args": {
     "count": 1,
     "delete_keys": [],
-    "engine": 1,
+    "engine": 0,
     "fault": "ambiguous-late",
-    "first_key": 42,
+    "first_key": 94,
     "late_loads": 3,
     "path_part": "",
     "rows": 2,
@@ -95,22 +47,22 @@
   },
   {
    "args": {
-    "engine": 1,
+    "engine": 0,
     "op": "compact",
     "options": {},
     "partitions": null,
-    "run": 15
+    "run": 17
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 15
+    "run": 17
    },
    "kind": "finish"
   }
  ],
- "replays": 31,
- "seed": 2,
+ "replays": 16,
+ "seed": 7,
  "summary": "1 referenced file(s) missing from storage, 0 with a wrong size"
 }

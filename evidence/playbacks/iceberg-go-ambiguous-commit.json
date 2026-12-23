@@ -21,7 +21,7 @@
    "removed_data_files": 0,
    "removed_delete_files": 0,
    "sim_time_ms": 0,
-   "snapshot_id": "8859867473244866329",
+   "snapshot_id": "5597364049922314023",
    "snapshot_seq": 10,
    "violation": false
   },
@@ -39,8 +39,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 2127,
-   "snapshot_id": "6871008726854222982",
+   "sim_time_ms": 2012,
+   "snapshot_id": "7847577554056531033",
    "snapshot_seq": 12,
    "violation": false
   },
@@ -58,7 +58,7 @@
    "reason": "armed: ambiguous-commit: the next commit is applied and answered 500",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 2931,
+   "sim_time_ms": 2714,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -77,7 +77,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 4425,
+   "sim_time_ms": 3087,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -96,8 +96,8 @@
    "reason": "exit 1; stdout: '{\"data\":\"Compaction Plan: 12 files scanned, 12 to rewrite, 0 already optimal\"}\\n{\"data\":\"  Groups:            2\"}\\n{\"data\":\"  Est. output files: 2\"}\\n{\"data\":\"  Input size:        374.7 KB\"}\\n{\"data\":\"Compacting 2 groups (12 files)...\"}' stderr: '<time> commit failed: InternalServerError: injected: response withheld after commit'",
    "removed_data_files": 12,
    "removed_delete_files": 0,
-   "sim_time_ms": 5055,
-   "snapshot_id": "5464803598890715097",
+   "sim_time_ms": 3715,
+   "snapshot_id": "8889389957788448576",
    "snapshot_seq": 13,
    "violation": false
   },
@@ -115,8 +115,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 6032,
-   "snapshot_id": "1516384337310207095",
+   "sim_time_ms": 4656,
+   "snapshot_id": "3347091776103925338",
    "snapshot_seq": 23,
    "violation": false
   },
@@ -134,8 +134,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 8488,
-   "snapshot_id": "1430595548146648509",
+   "sim_time_ms": 6828,
+   "snapshot_id": "8877922297277991889",
    "snapshot_seq": 24,
    "violation": false
   },
@@ -153,7 +153,7 @@
    "reason": "armed: ambiguous-commit-outage: the next commit is applied and the connection is dropped",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 9174,
+   "sim_time_ms": 7423,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -172,7 +172,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 10693,
+   "sim_time_ms": 7853,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -191,8 +191,8 @@
    "reason": "exit 0; stdout: '{\"data\":\"Compaction Plan: 12 files scanned, 12 to rewrite, 0 already optimal\"}\\n{\"data\":\"  Groups:            2\"}\\n{\"data\":\"  Est. output files: 2\"}\\n{\"data\":\"  Input size:        308.5 KB\"}\\n{\"data\":\"Compacting 2 groups (12 files)...\"}\\n{\"data\":\"Done. Rewrote 12 -\\\\u003e 2 files. Removed 1 delete files (1 position, 0 equality).\"}\\n{\"data\":\"  Size: 308.5 KB -\\\\u003e 219.5 KB\"}' stderr: ''",
    "removed_data_files": 12,
    "removed_delete_files": 1,
-   "sim_time_ms": 11510,
-   "snapshot_id": "7670004703116113596",
+   "sim_time_ms": 8564,
+   "snapshot_id": "5660936023752884364",
    "snapshot_seq": 25,
    "violation": false
   },
@@ -211,7 +211,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 345612076,
+   "sim_time_ms": 345609044,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -230,7 +230,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 345612533,
+   "sim_time_ms": 345609385,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -249,7 +249,7 @@
    "reason": "exit 0; stdout: '{\"dry_run\":false,\"table\":\"db.t\",\"orphan_file_count\":0,\"total_size_bytes\":0,\"orphan_files\":[]}' stderr: ''",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 345612649,
+   "sim_time_ms": 345609534,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -268,7 +268,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 345612697,
+   "sim_time_ms": 345609574,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false

@@ -1,0 +1,59 @@
+{
+ "invariant": "I8",
+ "ops": [
+  {
+   "args": {
+    "days": [
+     0
+    ],
+    "files": 1,
+    "first_key": 56,
+    "id": 1,
+    "rows": 2
+   },
+   "kind": "stage"
+  },
+  {
+   "args": {
+    "force": true,
+    "ms": 345600000
+   },
+   "kind": "advance"
+  },
+  {
+   "args": {
+    "action": {
+     "args": {
+      "id": 1
+     },
+     "kind": "commit-staged"
+    },
+    "engine": 1
+   },
+   "kind": "during-listing"
+  },
+  {
+   "args": {
+    "engine": 1,
+    "op": "orphans",
+    "options": {
+     "allow_delete": true,
+     "grace_ms": 259200000,
+     "max_delete_fraction": 1.0
+    },
+    "partitions": null,
+    "run": 12
+   },
+   "kind": "start"
+  },
+  {
+   "args": {
+    "run": 12
+   },
+   "kind": "finish"
+  }
+ ],
+ "replays": 26,
+ "seed": 2,
+ "summary": "orphans named 1 file(s) for removal that the table references"
+}

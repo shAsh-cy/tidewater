@@ -1504,7 +1504,7 @@
     "outcome": "committed",
     "partition": null,
     "phase": "cleanup",
-    "reason": "expired 6 snapshot(s), removed 0 ref(s); deleted 20 file(s), 187372 bytes",
+    "reason": "expired 6 snapshot(s), removed 0 ref(s); deleted 20 file(s), 186590 bytes",
     "removed_data_files": 0,
     "removed_delete_files": 0,
     "sim_time_ms": 1796774400000,

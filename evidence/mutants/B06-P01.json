@@ -7,9 +7,9 @@
      0
     ],
     "files": 1,
-    "first_key": 12,
+    "first_key": 44,
     "id": 1,
-    "rows": 3
+    "rows": 2
    },
    "kind": "stage"
   },
@@ -30,13 +30,13 @@
      "max_delete_fraction": 1.0
     },
     "partitions": null,
-    "run": 2
+    "run": 5
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 2
+    "run": 5
    },
    "kind": "step"
   },
@@ -48,12 +48,12 @@
   },
   {
    "args": {
-    "run": 2
+    "run": 5
    },
    "kind": "finish"
   }
  ],
- "replays": 15,
- "seed": 2,
+ "replays": 21,
+ "seed": 1,
  "summary": "1 referenced file(s) missing from storage, 0 with a wrong size"
 }

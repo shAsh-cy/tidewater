@@ -21,7 +21,7 @@
    "removed_data_files": 0,
    "removed_delete_files": 0,
    "sim_time_ms": 0,
-   "snapshot_id": "6210324044690049248",
+   "snapshot_id": "8672429482884743524",
    "snapshot_seq": 10,
    "violation": false
   },
@@ -39,8 +39,8 @@
    "reason": "release",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3069,
-   "snapshot_id": "6210324044690049248",
+   "sim_time_ms": 1629,
+   "snapshot_id": "8672429482884743524",
    "snapshot_seq": 10,
    "violation": false
   },
@@ -58,8 +58,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3493,
-   "snapshot_id": "7034164254047555195",
+   "sim_time_ms": 1875,
+   "snapshot_id": "7237571139928475203",
    "snapshot_seq": 12,
    "violation": false
   },
@@ -77,8 +77,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 4890,
-   "snapshot_id": "5840465003112778701",
+   "sim_time_ms": 2530,
+   "snapshot_id": "4958633625479105095",
    "snapshot_seq": 13,
    "violation": false
   },
@@ -96,8 +96,8 @@
    "reason": "audit",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 5921,
-   "snapshot_id": "5840465003112778701",
+   "sim_time_ms": 3007,
+   "snapshot_id": "4958633625479105095",
    "snapshot_seq": 13,
    "violation": false
   },
@@ -115,8 +115,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 6498,
-   "snapshot_id": "2157159304786035976",
+   "sim_time_ms": 3349,
+   "snapshot_id": "2591834424055320035",
    "snapshot_seq": 15,
    "violation": false
   },
@@ -134,8 +134,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 8467,
-   "snapshot_id": "6235827347264652044",
+   "sim_time_ms": 4318,
+   "snapshot_id": "490440899371878763",
    "snapshot_seq": 16,
    "violation": false
   },
@@ -153,7 +153,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 17230,
+   "sim_time_ms": 8136,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -172,8 +172,8 @@
    "reason": "exit 0; stdout: 'db.t: rewrote 15 file(s) (506473 bytes) into 8 (410068 bytes) across 2 compaction group(s)\\n  4 delete file(s) now dangling; remove-dangling-deletes will drop them\\n  warning: [warning] dangling-delete-files: 4 position delete file(s) will be left referenced after compaction. Rewritten rows already have the deletes applied and the new files carry a higher sequence number, so this is correct but adds metadata. Clear it with `zamboni remove-dangling-deletes`, which the maintenance run does immediately after compacting.' stderr: ''",
    "removed_data_files": 15,
    "removed_delete_files": 0,
-   "sim_time_ms": 22363,
-   "snapshot_id": "6346027892982402164",
+   "sim_time_ms": 9220,
+   "snapshot_id": "5308620212830907168",
    "snapshot_seq": 17,
    "violation": false
   },
@@ -192,7 +192,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432023236,
+   "sim_time_ms": 432009788,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -211,7 +211,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432026817,
+   "sim_time_ms": 432011768,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -230,7 +230,7 @@
    "reason": "exit 0; stdout: 'db.t: expired 14 snapshot(s), retained 3, deleted 17 file(s)' stderr: ''",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432027965,
+   "sim_time_ms": 432012670,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -249,7 +249,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432031768,
+   "sim_time_ms": 432014633,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -268,7 +268,7 @@
    "reason": "exit 0; stdout: 'db.t: scanned 67 file(s), 64 referenced, 3 unreferenced\\n  deleted 3 file(s) (119.9KiB)' stderr: 'warning: a zero-day age guard will delete files a writer may still be committing. Only safe when nothing else is writing.'",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432032544,
+   "sim_time_ms": 432016106,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -287,7 +287,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432034033,
+   "sim_time_ms": 432016824,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false

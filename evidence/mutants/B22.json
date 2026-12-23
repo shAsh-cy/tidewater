@@ -1,0 +1,97 @@
+{
+ "invariant": "I9",
+ "ops": [
+  {
+   "args": {
+    "days": [
+     1
+    ],
+    "files": 1,
+    "first_key": 35,
+    "rows": 2,
+    "via": "direct",
+    "writer": 0
+   },
+   "kind": "append"
+  },
+  {
+   "args": {
+    "days": [
+     1
+    ],
+    "files": 1,
+    "first_key": 37,
+    "rows": 2,
+    "via": "direct",
+    "writer": 0
+   },
+   "kind": "append"
+  },
+  {
+   "args": {
+    "days": [
+     1
+    ],
+    "files": 1,
+    "first_key": 39,
+    "rows": 5,
+    "via": "direct",
+    "writer": 0
+   },
+   "kind": "append"
+  },
+  {
+   "args": {
+    "keys": [
+     37,
+     38,
+     42
+    ],
+    "mode": "equality",
+    "writer": 0
+   },
+   "kind": "delete"
+  },
+  {
+   "args": {
+    "run": 5
+   },
+   "kind": "finish"
+  },
+  {
+   "args": {
+    "ms": 432000000
+   },
+   "kind": "advance"
+  },
+  {
+   "args": {
+    "engine": 1,
+    "op": "expire",
+    "options": {
+     "allow_delete": true,
+     "older_than_age_ms": 0,
+     "retain_last": 2
+    },
+    "partitions": null,
+    "run": 6
+   },
+   "kind": "start"
+  },
+  {
+   "args": {
+    "run": 6
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 6
+   },
+   "kind": "finish"
+  }
+ ],
+ "replays": 31,
+ "seed": 1,
+ "summary": "2 snapshot(s) older than the requested age remain after an expiry: [2101732272116196176, 4979912136861848597]"
+}

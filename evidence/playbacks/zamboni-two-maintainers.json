@@ -21,7 +21,7 @@
    "removed_data_files": 0,
    "removed_delete_files": 0,
    "sim_time_ms": 0,
-   "snapshot_id": "5076966572752455270",
+   "snapshot_id": "2277742994668210244",
    "snapshot_seq": 10,
    "violation": false
   },
@@ -39,8 +39,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 2801,
-   "snapshot_id": "5167297568723914623",
+   "sim_time_ms": 2581,
+   "snapshot_id": "7098260468865649599",
    "snapshot_seq": 12,
    "violation": false
   },
@@ -58,8 +58,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 4296,
-   "snapshot_id": "7176960698713064838",
+   "sim_time_ms": 3255,
+   "snapshot_id": "1879544630760066708",
    "snapshot_seq": 13,
    "violation": false
   },
@@ -77,7 +77,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 16351,
+   "sim_time_ms": 6407,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -96,7 +96,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 33320,
+   "sim_time_ms": 7398,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -115,7 +115,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 33553,
+   "sim_time_ms": 7452,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -134,7 +134,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 33826,
+   "sim_time_ms": 7511,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -153,7 +153,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 33907,
+   "sim_time_ms": 7569,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -172,7 +172,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 34211,
+   "sim_time_ms": 7623,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -191,7 +191,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 34371,
+   "sim_time_ms": 7674,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -210,7 +210,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 34459,
+   "sim_time_ms": 7721,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -229,8 +229,8 @@
    "reason": "exit 0; stdout: 'db.t: rewrote 12 file(s) (423022 bytes) into 8 (344126 bytes) across 2 compaction group(s)\\n  2 delete file(s) now dangling; remove-dangling-deletes will drop them\\n  warning: [warning] dangling-delete-files: 2 position delete file(s) will be left referenced after compaction. Rewritten rows already have the deletes applied and the new files carry a higher sequence number, so this is correct but adds metadata. Clear it with `zamboni remove-dangling-deletes`, which the maintenance run does immediately after compacting.' stderr: ''",
    "removed_data_files": 12,
    "removed_delete_files": 0,
-   "sim_time_ms": 36132,
-   "snapshot_id": "6953593425442205449",
+   "sim_time_ms": 8382,
+   "snapshot_id": "1350030322209133058",
    "snapshot_seq": 14,
    "violation": false
   },
@@ -245,10 +245,10 @@
    "outcome": "validation",
    "partition": null,
    "phase": "write",
-   "reason": "exit 1; stdout: '' stderr: \"34f-bc0a-e291b9b837d4/data/ts_day=2025-12-01/3ce9ec79-5bcc-81ad-adfd-5c05e0914aa1.parquet', 's3://tw-cell/wh/411982c0-7627-8ad7-b66c-c32aa7daebfe/data/ts_day=2025-12-01/e189305a-8a2a-8d56-8aa7-85cddd516b1e.parquet', 's3://tw-cell/wh/411982c0-7627-8ad7-b66c-c32aa7daebfe/data/ts_day=2025-12-01/6f4ee24a-fd2b-80b3-a120-6bd5687e2542.parquet', 's3://tw-cell/wh/411982c0-7627-8ad7-b66c-c32aa7daebfe/data/ts_day=2025-12-01/4fa6af54-773e-8a99-b68f-4dd32e4dabc7.parquet', 's3://tw-cell/wh/411982c0-7627-8ad7-b66c-c32aa7daebfe/data/ts_day=2025-12-01/b9922d45-9b4b-8d69-b961-855e7069d114.parquet', 's3://tw-cell/wh/411982c0-7627-8ad7-b66c-c32aa7daebfe/data/ts_day=2025-12-01/7b5223bd-b820-8919-9aec-c0bc78681495.parquet', 's3://tw-cell/wh/411982c0-7627-8ad7-b66c-c32aa7daebfe/data/ts_day=2025-12-02/3cbfb3c5-7be4-8e10-b7f4-e973922440c5.parquet', 's3://tw-cell/wh/411982c0-7627-8ad7-b66c-c32aa7daebfe/data/ts_day=2025-12-02/6dd2511c-84b0-8344-a5c7-a973d3b42538.parquet', 's3://tw-cell/wh/411982c0-7627-8ad7-b66c-c32aa7daebfe/data/ts_day=2025-12-02/c75188cf-90bb-8269-b2fb-e5214c416dff.parquet', 's3://tw-cell/wh/411982c0-7627-8ad7-b66c-c32aa7daebfe/data/ts_day=2025-12-02/e54bc887-4cf1-83a8-9825-8d6bb4d28efe.parquet', 's3://tw-cell/wh/411982c0-7627-8ad7-b66c-c32aa7daebfe/data/ts_day=2025-12-02/cef925ac-8644-823c-8b62-578de60e37b0.parquet', 's3://tw-cell/wh/411982c0-7627-8ad7-b66c-c32aa7daebfe/data/ts_day=2025-12-02/002e0174-f183-8260-a0f1-5ef728a87c3c.parquet']\"",
+   "reason": "exit 1; stdout: '' stderr: \"04e-a0f0-acceb2c719ad/data/ts_day=2025-12-01/e18de7c6-8ea0-8a5d-838e-9e24ec56eef6.parquet', 's3://tw-cell/wh/92ada28e-d0d5-82c5-acf6-aa3848c5e420/data/ts_day=2025-12-01/b9eb7fbe-ca5e-8eb3-bf78-364a6d8d5b86.parquet', 's3://tw-cell/wh/92ada28e-d0d5-82c5-acf6-aa3848c5e420/data/ts_day=2025-12-01/82c1a38c-d68f-81c5-af32-533334ab1238.parquet', 's3://tw-cell/wh/92ada28e-d0d5-82c5-acf6-aa3848c5e420/data/ts_day=2025-12-01/7f773d7a-937c-8f31-a33b-ad8f3b907100.parquet', 's3://tw-cell/wh/92ada28e-d0d5-82c5-acf6-aa3848c5e420/data/ts_day=2025-12-01/4f7d60bf-1032-84d7-928b-6abc254c5f23.parquet', 's3://tw-cell/wh/92ada28e-d0d5-82c5-acf6-aa3848c5e420/data/ts_day=2025-12-01/f19505d4-05e6-891f-9231-f2f1a7571c7b.parquet', 's3://tw-cell/wh/92ada28e-d0d5-82c5-acf6-aa3848c5e420/data/ts_day=2025-12-02/87f7eb9a-f4c3-869b-8d71-05ad3e623bce.parquet', 's3://tw-cell/wh/92ada28e-d0d5-82c5-acf6-aa3848c5e420/data/ts_day=2025-12-02/69e22e22-f03a-8bb3-a2eb-8503c5ebaa71.parquet', 's3://tw-cell/wh/92ada28e-d0d5-82c5-acf6-aa3848c5e420/data/ts_day=2025-12-02/da04acdc-7a35-83d9-a140-dcc8b26e2e3d.parquet', 's3://tw-cell/wh/92ada28e-d0d5-82c5-acf6-aa3848c5e420/data/ts_day=2025-12-02/5e4296d0-7372-8380-9826-a47e27915ee1.parquet', 's3://tw-cell/wh/92ada28e-d0d5-82c5-acf6-aa3848c5e420/data/ts_day=2025-12-02/5a0cb68d-16b4-8b4c-9410-7e664d50124b.parquet', 's3://tw-cell/wh/92ada28e-d0d5-82c5-acf6-aa3848c5e420/data/ts_day=2025-12-02/466b8bd7-d12c-8652-8c23-4be5aa89c288.parquet']\"",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 38824,
+   "sim_time_ms": 9578,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -267,8 +267,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 46563,
-   "snapshot_id": "8116412428743560779",
+   "sim_time_ms": 11465,
+   "snapshot_id": "1071632011008559474",
    "snapshot_seq": 16,
    "violation": false
   },
@@ -287,7 +287,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3647743,
+   "sim_time_ms": 3611970,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -306,7 +306,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3651018,
+   "sim_time_ms": 3613250,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -325,7 +325,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3652652,
+   "sim_time_ms": 3614392,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -344,7 +344,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3652736,
+   "sim_time_ms": 3614449,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -363,7 +363,7 @@
    "reason": "exit 0; stdout: 'db.t: scanned 75 file(s), 35 referenced, 40 unreferenced\\n  deleted 0 file(s) (0B)\\n  40 file(s) (492.8KiB) left in place: younger than the 3-day age guard' stderr: ''",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3652831,
+   "sim_time_ms": 3614569,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -382,7 +382,7 @@
    "reason": "exit 0; stdout: 'db.t: expired 15 snapshot(s), retained 1, deleted 40 file(s)' stderr: ''",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3653895,
+   "sim_time_ms": 3615313,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -401,7 +401,7 @@
    "reason": "skipped: no such run in flight",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3654379,
+   "sim_time_ms": 3615587,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -421,7 +421,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349254421,
+   "sim_time_ms": 349215608,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -440,7 +440,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349256181,
+   "sim_time_ms": 349216801,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -459,7 +459,7 @@
    "reason": "exit 0; stdout: 'db.t: scanned 35 file(s), 35 referenced, 0 unreferenced\\n  deleted 0 file(s) (0B)' stderr: 'warning: a zero-day age guard will delete files a writer may still be committing. Only safe when nothing else is writing.'",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349256283,
+   "sim_time_ms": 349216953,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -478,7 +478,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349256310,
+   "sim_time_ms": 349216974,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false

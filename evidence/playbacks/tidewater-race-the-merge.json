@@ -21,7 +21,7 @@
    "removed_data_files": 0,
    "removed_delete_files": 0,
    "sim_time_ms": 0,
-   "snapshot_id": "5465837146919161000",
+   "snapshot_id": "8347566573662850868",
    "snapshot_seq": 10,
    "violation": false
   },
@@ -39,8 +39,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 7089,
-   "snapshot_id": "6078123528534443386",
+   "sim_time_ms": 3382,
+   "snapshot_id": "6355659996650946842",
    "snapshot_seq": 12,
    "violation": false
   },
@@ -58,7 +58,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 9600,
+   "sim_time_ms": 5230,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -77,7 +77,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 9707,
+   "sim_time_ms": 5316,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -96,7 +96,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 9794,
+   "sim_time_ms": 5398,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -115,7 +115,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 9860,
+   "sim_time_ms": 5509,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -134,8 +134,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 10220,
-   "snapshot_id": "1201908532133775162",
+   "sim_time_ms": 5816,
+   "snapshot_id": "5848730115977462729",
    "snapshot_seq": 13,
    "violation": false
   },
@@ -153,8 +153,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 11341,
-   "snapshot_id": "2223823974465555334",
+   "sim_time_ms": 7023,
+   "snapshot_id": "1952963641190140266",
    "snapshot_seq": 14,
    "violation": false
   },
@@ -169,10 +169,10 @@
    "outcome": "validation",
    "partition": null,
    "phase": "write",
-   "reason": "0 of 3 group(s) committed; first problem: ValidationConflictError: snapshot 1201908532133775162 added position-deletes s3://tw-cell/wh/b65d1779-2464-85e9-9b38-8094cdd2c833/data/ts_day=2025-12-01/0f01f9ad-092d-487a-a96a-b8a0c97ea4ba-deletes.parquet for 1 file(s) being rewritten",
+   "reason": "0 of 3 group(s) committed; first problem: ValidationConflictError: snapshot 5848730115977462729 added position-deletes s3://tw-cell/wh/2a6ca89f-7000-8a7e-ba39-dc848fbe0efc/data/ts_day=2025-12-01/11b3cf6c-08cd-4e04-a04e-e6805224d124-deletes.parquet for 1 file(s) being rewritten",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 13130,
+   "sim_time_ms": 10628,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -191,7 +191,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 14418,
+   "sim_time_ms": 10936,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -210,7 +210,7 @@
    "reason": "3 of 3 group(s) committed",
    "removed_data_files": 5,
    "removed_delete_files": 2,
-   "sim_time_ms": 15557,
+   "sim_time_ms": 12487,
    "snapshot_id": "8904600514343944233",
    "snapshot_seq": 17,
    "violation": false
@@ -229,8 +229,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 18149,
-   "snapshot_id": "2292092582908871205",
+   "sim_time_ms": 14826,
+   "snapshot_id": "5819885757790768516",
    "snapshot_seq": 19,
    "violation": false
   },
@@ -248,7 +248,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 20435,
+   "sim_time_ms": 16479,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -267,7 +267,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 20568,
+   "sim_time_ms": 16623,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -286,7 +286,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 20709,
+   "sim_time_ms": 16730,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -305,7 +305,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 20841,
+   "sim_time_ms": 16836,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -324,7 +324,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 21227,
+   "sim_time_ms": 17188,
    "snapshot_id": "2101732272116196176",
    "snapshot_seq": 20,
    "violation": false
@@ -343,7 +343,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 22123,
+   "sim_time_ms": 18266,
    "snapshot_id": "3643791274346472388",
    "snapshot_seq": 21,
    "violation": false
@@ -362,7 +362,7 @@
    "reason": "2 of 2 group(s) committed",
    "removed_data_files": 2,
    "removed_delete_files": 0,
-   "sim_time_ms": 24050,
+   "sim_time_ms": 20644,
    "snapshot_id": "5820902355610052070",
    "snapshot_seq": 23,
    "violation": false
@@ -381,7 +381,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 26661,
+   "sim_time_ms": 22218,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -400,7 +400,7 @@
    "reason": "2 of 2 group(s) committed",
    "removed_data_files": 2,
    "removed_delete_files": 1,
-   "sim_time_ms": 27915,
+   "sim_time_ms": 23383,
    "snapshot_id": "7973352876343165781",
    "snapshot_seq": 25,
    "violation": false
@@ -419,8 +419,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 30169,
-   "snapshot_id": "8644106316171004496",
+   "sim_time_ms": 24739,
+   "snapshot_id": "6438146373360569976",
    "snapshot_seq": 27,
    "violation": false
   },
@@ -438,7 +438,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 31614,
+   "sim_time_ms": 25813,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false

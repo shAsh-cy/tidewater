@@ -3,38 +3,68 @@
  "ops": [
   {
    "args": {
-    "relation": "nested"
+    "days": [
+     1,
+     2
+    ],
+    "files": 3,
+    "first_key": 21,
+    "rows": 5,
+    "via": "direct",
+    "writer": 0
+   },
+   "kind": "append"
+  },
+  {
+   "args": {
+    "relation": "clone"
    },
    "kind": "neighbour"
   },
   {
    "args": {
-    "ms": 345600000
+    "engine": 1,
+    "op": "compact",
+    "options": {},
+    "partitions": null,
+    "run": 1
+   },
+   "kind": "start"
+  },
+  {
+   "args": {
+    "run": 1
+   },
+   "kind": "finish"
+  },
+  {
+   "args": {
+    "ms": 432000000
    },
    "kind": "advance"
   },
   {
    "args": {
     "engine": 1,
-    "op": "orphans",
+    "op": "expire",
     "options": {
      "allow_delete": true,
-     "grace_ms": 259200000,
-     "max_delete_fraction": 1.0
+     "older_than_age_ms": 0,
+     "retain_last": 1
     },
     "partitions": null,
-    "run": 10
+    "run": 2
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 10
+    "run": 2
    },
    "kind": "finish"
   }
  ],
- "replays": 22,
- "seed": 1,
- "summary": "neighbouring table db.neighbour_nested (nested location, created at step 0): cannot be loaded: FileNotFoundError: file:///tidewater/model/warehouse/db/t/data/nested/metadata/00001-40191954-7dbf-432b-86fb-702de9a7092b.metadata.json"
+ "replays": 15,
+ "seed": 6,
+ "summary": "neighbouring table db.neighbour_clone (clone location, created at step 1): 7 referenced file(s) missing from storage, 0 with a wrong size"
 }

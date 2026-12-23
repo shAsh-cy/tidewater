@@ -21,7 +21,7 @@
    "removed_data_files": 0,
    "removed_delete_files": 0,
    "sim_time_ms": 0,
-   "snapshot_id": "7192474352284158652",
+   "snapshot_id": "7734657081090589410",
    "snapshot_seq": 10,
    "violation": false
   },
@@ -39,8 +39,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 9121,
-   "snapshot_id": "5981958660861806728",
+   "sim_time_ms": 3730,
+   "snapshot_id": "7054281846407711639",
    "snapshot_seq": 12,
    "violation": false
   },
@@ -58,8 +58,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 12481,
-   "snapshot_id": "8436634543762263185",
+   "sim_time_ms": 6443,
+   "snapshot_id": "6648652173601294182",
    "snapshot_seq": 13,
    "violation": false
   },
@@ -77,7 +77,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 14634,
+   "sim_time_ms": 7574,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -96,7 +96,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 16237,
+   "sim_time_ms": 8300,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -115,7 +115,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 16462,
+   "sim_time_ms": 8406,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -134,7 +134,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 16738,
+   "sim_time_ms": 8516,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -153,7 +153,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 16872,
+   "sim_time_ms": 8611,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -172,7 +172,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 17040,
+   "sim_time_ms": 8714,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -191,7 +191,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 17196,
+   "sim_time_ms": 8851,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -210,7 +210,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 17326,
+   "sim_time_ms": 8963,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -229,7 +229,7 @@
    "reason": "2 of 2 group(s) committed",
    "removed_data_files": 5,
    "removed_delete_files": 0,
-   "sim_time_ms": 18541,
+   "sim_time_ms": 9942,
    "snapshot_id": "5893513466033955948",
    "snapshot_seq": 15,
    "violation": false
@@ -248,7 +248,7 @@
    "reason": "0 of 2 group(s) committed; first problem: ValidationConflictError: snapshot 122194789563006424 removed 7 file(s) this change depends on",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 22133,
+   "sim_time_ms": 13822,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -267,8 +267,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 22530,
-   "snapshot_id": "3810115041180142926",
+   "sim_time_ms": 14288,
+   "snapshot_id": "1350108641808826800",
    "snapshot_seq": 17,
    "violation": false
   },
@@ -287,7 +287,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3624368,
+   "sim_time_ms": 3615358,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -306,7 +306,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3626433,
+   "sim_time_ms": 3616182,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -325,7 +325,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3627021,
+   "sim_time_ms": 3616617,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -344,7 +344,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3627169,
+   "sim_time_ms": 3616772,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -363,7 +363,7 @@
    "reason": "no orphan files past the grace window",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3627371,
+   "sim_time_ms": 3616966,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -379,10 +379,10 @@
    "outcome": "committed",
    "partition": null,
    "phase": "cleanup",
-   "reason": "expired 16 snapshot(s), removed 0 ref(s); deleted 50 file(s), 501274 bytes",
+   "reason": "expired 16 snapshot(s), removed 0 ref(s); deleted 50 file(s), 500307 bytes",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3628567,
+   "sim_time_ms": 3618064,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -401,7 +401,7 @@
    "reason": "skipped: no such run in flight",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3629543,
+   "sim_time_ms": 3618987,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -421,7 +421,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349229601,
+   "sim_time_ms": 349219019,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -440,7 +440,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349230008,
+   "sim_time_ms": 349219408,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -459,7 +459,7 @@
    "reason": "no orphan files past the grace window",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349230148,
+   "sim_time_ms": 349219558,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -478,7 +478,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349230184,
+   "sim_time_ms": 349219590,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false

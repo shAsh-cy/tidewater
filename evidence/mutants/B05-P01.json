@@ -4,25 +4,11 @@
   {
    "args": {
     "days": [
-     2
+     1
     ],
-    "files": 2,
-    "first_key": 23,
-    "rows": 10,
-    "via": "direct",
-    "writer": 0
-   },
-   "kind": "append"
-  },
-  {
-   "args": {
-    "days": [
-     1,
-     2
-    ],
-    "files": 2,
+    "files": 1,
     "first_key": 35,
-    "rows": 7,
+    "rows": 2,
     "via": "direct",
     "writer": 0
    },
@@ -31,15 +17,46 @@
   {
    "args": {
     "days": [
-     2
+     1
     ],
-    "files": 2,
-    "first_key": 42,
+    "files": 1,
+    "first_key": 37,
+    "rows": 2,
+    "via": "direct",
+    "writer": 0
+   },
+   "kind": "append"
+  },
+  {
+   "args": {
+    "days": [
+     1
+    ],
+    "files": 1,
+    "first_key": 39,
     "rows": 5,
     "via": "direct",
     "writer": 0
    },
    "kind": "append"
+  },
+  {
+   "args": {
+    "keys": [
+     37,
+     38,
+     42
+    ],
+    "mode": "equality",
+    "writer": 0
+   },
+   "kind": "delete"
+  },
+  {
+   "args": {
+    "run": 5
+   },
+   "kind": "finish"
   },
   {
    "args": {
@@ -57,18 +74,24 @@
      "retain_last": 2
     },
     "partitions": null,
-    "run": 3
+    "run": 6
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 3
+    "run": 6
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 6
    },
    "kind": "finish"
   }
  ],
  "replays": 31,
  "seed": 1,
- "summary": "3 referenced file(s) missing from storage, 0 with a wrong size"
+ "summary": "4 referenced file(s) missing from storage, 0 with a wrong size"
 }

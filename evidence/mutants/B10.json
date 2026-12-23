@@ -4,25 +4,11 @@
   {
    "args": {
     "days": [
-     1,
-     2
-    ],
-    "files": 1,
-    "first_key": 1,
-    "rows": 12,
-    "via": "direct",
-    "writer": 0
-   },
-   "kind": "append"
-  },
-  {
-   "args": {
-    "days": [
      1
     ],
     "files": 1,
-    "first_key": 13,
-    "rows": 6,
+    "first_key": 39,
+    "rows": 5,
     "via": "direct",
     "writer": 0
    },
@@ -30,22 +16,60 @@
   },
   {
    "args": {
-    "engine": 0,
+    "keys": [
+     37,
+     38,
+     42
+    ],
+    "mode": "equality",
+    "writer": 0
+   },
+   "kind": "delete"
+  },
+  {
+   "args": {
+    "engine": 1,
     "op": "compact",
-    "options": {},
+    "options": {
+     "max_group_bytes": 1
+    },
     "partitions": null,
-    "run": 1
+    "run": 2
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 1
+    "run": 2
    },
-   "kind": "finish"
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 2
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 2
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 2
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 2
+   },
+   "kind": "step"
   }
  ],
- "replays": 18,
+ "replays": 23,
  "seed": 1,
- "summary": "1 metadata problem(s); first: file:///tidewater/model/warehouse/db/t/data/ts_day=2025-12-02/3ed44ac0-4b6b-440f-87d0-e69b506af1df-0001-0001.parquet: partition value 20425, rows span days 20424 to 20424"
+ "summary": "1 metadata problem(s); first: file:///tidewater/model/warehouse/db/t/data/ts_day=2025-12-02/d7ae90c5-6278-4d85-86a4-e057caaa5397-0001-0001.parquet: partition value 20425, rows span days 20424 to 20424"
 }

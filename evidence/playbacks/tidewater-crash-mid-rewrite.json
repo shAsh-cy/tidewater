@@ -21,7 +21,7 @@
    "removed_data_files": 0,
    "removed_delete_files": 0,
    "sim_time_ms": 0,
-   "snapshot_id": "5679276290168016161",
+   "snapshot_id": "6097909620424852995",
    "snapshot_seq": 10,
    "violation": false
   },
@@ -39,8 +39,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3532,
-   "snapshot_id": "4228622615050930004",
+   "sim_time_ms": 4568,
+   "snapshot_id": "8111306045668411935",
    "snapshot_seq": 12,
    "violation": false
   },
@@ -58,8 +58,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 4873,
-   "snapshot_id": "8174735947867835470",
+   "sim_time_ms": 7684,
+   "snapshot_id": "4057525775212626713",
    "snapshot_seq": 13,
    "violation": false
   },
@@ -77,7 +77,7 @@
    "reason": "planted stray-stray.parquet",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 5695,
+   "sim_time_ms": 8654,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -96,7 +96,7 @@
    "reason": "armed: crash-after-data: every commit of the next run is answered 409, so its files stay uncommitted",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 5767,
+   "sim_time_ms": 8712,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -115,7 +115,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 7084,
+   "sim_time_ms": 9155,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -134,7 +134,7 @@
    "reason": "0 of 2 group(s) committed; first problem: RetriesExhaustedError: db.t: 5 attempts failed; last error: db.t: CommitFailedException: injected: commit rejected before reaching the catalog",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 11765,
+   "sim_time_ms": 15093,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -154,7 +154,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3611792,
+   "sim_time_ms": 3615140,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -173,7 +173,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3612098,
+   "sim_time_ms": 3615448,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -192,7 +192,7 @@
    "reason": "no orphan files past the grace window",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3612205,
+   "sim_time_ms": 3615682,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -212,7 +212,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349212233,
+   "sim_time_ms": 349215714,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -231,7 +231,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349213628,
+   "sim_time_ms": 349216031,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -250,7 +250,7 @@
    "reason": "deleted 1 orphan file(s), 37 bytes",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349213984,
+   "sim_time_ms": 349216496,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -269,7 +269,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349219225,
+   "sim_time_ms": 349220109,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -288,7 +288,7 @@
    "reason": "2 of 2 group(s) committed",
    "removed_data_files": 5,
    "removed_delete_files": 0,
-   "sim_time_ms": 349220066,
+   "sim_time_ms": 349220973,
    "snapshot_id": "4498949530261771688",
    "snapshot_seq": 15,
    "violation": false
@@ -307,7 +307,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349221203,
+   "sim_time_ms": 349222516,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false

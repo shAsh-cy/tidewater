@@ -4,11 +4,12 @@
   {
    "args": {
     "days": [
+     1,
      2
     ],
     "files": 1,
-    "first_key": 76,
-    "rows": 5,
+    "first_key": 1,
+    "rows": 12,
     "via": "direct",
     "writer": 0
    },
@@ -17,11 +18,11 @@
   {
    "args": {
     "days": [
-     2
+     1
     ],
     "files": 1,
-    "first_key": 81,
-    "rows": 5,
+    "first_key": 13,
+    "rows": 6,
     "via": "direct",
     "writer": 0
    },
@@ -29,38 +30,41 @@
   },
   {
    "args": {
-    "run": 15
-   },
-   "kind": "finish"
-  },
-  {
-   "args": {
-    "engine": 1,
+    "engine": 0,
     "op": "compact",
     "options": {},
     "partitions": null,
-    "run": 16
+    "run": 3
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 16
+    "run": 3
    },
    "kind": "step"
   },
   {
    "args": {
     "keys": [
-     6,
-     27,
-     60,
-     85
+     4,
+     33
+    ],
+    "mode": "equality",
+    "writer": 0
+   },
+   "kind": "upsert"
+  },
+  {
+   "args": {
+    "keys": [
+     1,
+     19
     ],
     "mode": "position",
     "writer": 0
    },
-   "kind": "delete"
+   "kind": "upsert"
   },
   {
    "args": {
@@ -70,7 +74,7 @@
   },
   {
    "args": {
-    "run": 16
+    "run": 3
    },
    "kind": "finish"
   }

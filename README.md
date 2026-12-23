@@ -32,11 +32,11 @@ run.
 <!-- generated:summary -->
 | Metric | Value | Unit | Source |
 |---|---|---|---|
-| Seeds explored | 16 | seeds | `evidence/soak.json` |
+| Seeds explored | 663 | seeds | `evidence/soak.json` |
 | Scenarios run | 7 | scenarios | `evidence/matrix.json` |
 | Engines tested | 4 | engines | `evidence/matrix.json` |
-| Injected mistakes caught | 21 of 27 | mutants | `evidence/mutants.json` |
-| Rewrite time over the measured floor | 1.90 | x floor | `evidence/benchmarks.json` |
+| Injected mistakes caught | 25 of 27 | mutants | `evidence/mutants.json` |
+| Rewrite time over the measured floor | 2.31 | x floor | `evidence/benchmarks.json` |
 <!-- /generated:summary -->
 
 "Injected mistakes caught" counts a mistake when at least one search detected it. The rate
@@ -58,7 +58,7 @@ happened), `unsupported` (the engine documents that it does not support the oper
 | Race the merge | pass (engine) | pass (engine) | pass (engine) | not_exercised (engine) |
 | Crash mid rewrite | pass (engine) | pass (engine) | pass (engine) | pass (engine) |
 | Ambiguous commit | pass (engine) | finding, report pending (engine) | pass (engine) | pass (engine) |
-| Two maintainers | pass (engine) | pass (engine) | not_exercised (engine) | pass (engine) |
+| Two maintainers | pass (engine) | pass (engine) | pass (engine) | pass (engine) |
 | Branch and tag | pass (engine) | pass (engine) | pass (engine) | pass (engine) |
 <!-- /generated:matrix -->
 
@@ -103,8 +103,8 @@ uv run tidewater apply --help     # deletes nothing without --allow-delete
   (`docs/RETRO.md`). They are fixed and the harness was extended; the section "What the
   harness does not cover" of `docs/HARNESS.md` is the current list of what it still cannot express.
 - Third-party engines were tested at one version each, with their default settings, on small
-  tables. Spark was not tested as an engine; it serves as an optional third reader (ADR 0133). A cell says what happened in this setup and nothing about other
-  versions or settings.
+  tables. Spark was not tested as an engine; it serves as an optional third reader (ADR 0133). A
+  cell says what happened in this setup and nothing about other versions or settings.
 - Benchmarks come from one machine under WSL2. `docs/BENCHMARKS.md` records the load average
   at the time of each run. Other work was running on the machine during the published
   runs. Rewrite time and rewrite memory miss their targets (`docs/STATUS.md`).

@@ -6,8 +6,18 @@ The build machine is described in `docs/ENVIRONMENT.md`.
 
 ## Final run of the third iteration
 
-Started 2026-12-22 22:16 UTC, to end by 2026-12-23 06:16 UTC. The owner set this limit and cut the
-following. Each is open, and nothing about it is claimed anywhere else.
+Started 2026-12-22 22:16 UTC, to end by 2026-12-23 06:16 UTC. `make full` ran once, in a fresh clone,
+from 23:57 to 02:52, with a soak of 3600 s. Every gate in it passed. The run itself ended as failed,
+at its last step: the search for withheld details found that `tools/withheld_digests.json` did not
+cover the record the new matrix had just made of the pending finding. The digests were written again
+and that search and the text check, the two steps left, pass. Nothing withheld was found. The run was
+not repeated, so the row of `make full` below says fail.
+
+Other work was running on the machine: the load average was between 4 and 33, on 6 cores. The table
+has it for each gate and `docs/BENCHMARKS.md` for each suite.
+
+The owner set the time limit and cut the following. Each is open, and nothing about it is claimed
+anywhere else.
 
 | Cut | What stays as it is |
 |---|---|
@@ -115,11 +125,11 @@ fixed rubric `docs/design/REVIEW_RUBRIC.md`.
 <!-- generated:summary -->
 | Metric | Value | Unit | Source |
 |---|---|---|---|
-| Seeds explored | 16 | seeds | `evidence/soak.json` |
+| Seeds explored | 663 | seeds | `evidence/soak.json` |
 | Scenarios run | 7 | scenarios | `evidence/matrix.json` |
 | Engines tested | 4 | engines | `evidence/matrix.json` |
-| Injected mistakes caught | 21 of 27 | mutants | `evidence/mutants.json` |
-| Rewrite time over the measured floor | 1.90 | x floor | `evidence/benchmarks.json` |
+| Injected mistakes caught | 25 of 27 | mutants | `evidence/mutants.json` |
+| Rewrite time over the measured floor | 2.31 | x floor | `evidence/benchmarks.json` |
 <!-- /generated:summary -->
 
 - Conformance matrix: `README.md` and `docs/FINDINGS.md`.
@@ -130,7 +140,7 @@ fixed rubric `docs/design/REVIEW_RUBRIC.md`.
 Counts of the injected bugs:
 
 <!-- generated:mutant-counts -->
-28 are defined and 27 ran (not B13). Of these, 21 were detected in at least one search by an invariant they were expected to violate, and 6 in none. The lowest rate above zero is 3 of 20. The unmodified engine violated an invariant in 0 of 20 control searches.
+28 are defined and 27 ran (not B13). Of these, 25 were detected in at least one search by an invariant they were expected to violate, and 2 in none. The lowest rate above zero is 2 of 20. The unmodified engine violated an invariant in 0 of 20 control searches.
 <!-- /generated:mutant-counts -->
 
 ## Missed targets
@@ -138,8 +148,8 @@ Counts of the injected bugs:
 Benchmarks (five runs each, median; the generated list is also in `docs/BENCHMARKS.md`):
 
 <!-- generated:benchmark-missed-targets -->
-- `rewrite.no_deletes` (Rewrite time per group, no deletes (decode, delete application and encode run in one streaming loop and are one stage)): measured 1.90x the floor; the target is at most 1.30. Missed.
-- `memory.rewrite_over_baseline` (Rewrite peak RSS minus baseline peak RSS, in units of the target file size (32 MiB)): measured 3.50 x target file size; the target is at most 3. Missed.
+- `rewrite.no_deletes` (Rewrite time per group, no deletes (decode, delete application and encode run in one streaming loop and are one stage)): measured 2.31x the floor; the target is at most 1.30. Missed.
+- `memory.rewrite_over_baseline` (Rewrite peak RSS minus baseline peak RSS, in units of the target file size (32 MiB)): measured 4.18 x target file size; the target is at most 3. Missed.
 <!-- /generated:benchmark-missed-targets -->
 
 Other targets:
@@ -148,22 +158,21 @@ Other targets:
 |---|---|---|
 | `check-fast` under 2 min | see the gates table | |
 | `check` under 12 min | missed, see the gates table | ADR 0131 names the parts and the reason. No seed, read or step was cut to reach it |
-| Soak of 1,000,000 steps or 6 hours with no violation | not met as a published result. The published soak is below this table | Three long runs were made and none is published: past measurements, the first recorded in the commit of 2026-12-14 and the others in 2026-12-15, for which no evidence file exists (the commits they ran on were not recorded). (1) A six hour run on five workers: the host stopped it for lack of memory at about the six hour mark. The soak wrote its result only at the end then, so nothing of it exists. (2) A full six hour run on three workers: 167,881 steps, 2,624 seeds, 5 seeds with an I4 violation. All five were one false positive of the harness's own I4 rule, which counted files of a snapshot a running compaction had already committed as work in flight (ADR 0032, update). The reference engine had done nothing wrong. Fixed, with the minimized 16-step schedule in the fast gate and the five seeds as slow tests. (3) The rerun from the start on the fixed code: the host stopped it for lack of memory after about 2 h 45 min, at 66,115 steps and 1,032 seeds with no violation. Another project's build was using the memory. Its progress files are kept under `out/`. A soak no longer goes on from them: they do not say on which code they ran and how long they took, so the run has to start again with another `--out`. It was not started again without the owner's word |
+| Soak of 1,000,000 steps or 6 hours with no violation | not met as a published result. The published soak is below this table | Three long runs were made and none is published: past measurements, the first recorded in the commit of 2026-12-14 and the others in 2026-12-15, for which no evidence file exists (the code they ran on was not recorded). (1) A six hour run on five workers: the host stopped it for lack of memory at about the six hour mark. The soak wrote its result only at the end then, so nothing of it exists. (2) A full six hour run on three workers: 167,881 steps, 2,624 seeds, 5 seeds with an I4 violation. All five were one false positive of the harness's own I4 rule, which counted files of a snapshot a running compaction had already committed as work in flight (ADR 0032, update). The reference engine had done nothing wrong. Fixed, with the minimized 16-step schedule in the fast gate and the five seeds as slow tests. (3) The rerun from the start on the fixed code: the host stopped it for lack of memory after about 2 h 45 min, at 66,115 steps and 1,032 seeds with no violation. Another project's build was using the memory. Its progress files are kept under `out/`. A soak no longer goes on from them: they do not say on which code they ran and how long they took, so the run has to start again with another `--out`. It was not started again without the owner's word |
 | Model tier explores thousands of seeds per minute | not met; the steps per second of the published soak are below this table | Each step runs real file and catalog operations and is judged by two readers. The target was not approached |
 | Mutant quick subset B01, B03, B06, B12 with 3 searches each | B01, B04, B09, B14 with two pinned seeds each | B06 and B12 alone were masked by the deletion proof when the subset was chosen, and a quick subset must fail when detection breaks. See `docs/reviews/tests.md` |
 | At least two UI review rounds with no high or medium finding left | met. Before the theme, round 10 has none. For the themed UI, round 2 against the fixed rubric has none | `docs/reviews/ui-round-1.md` to `ui-round-10.md`, `theme-round-1.md`, `theme-round-2.md`. Neither theme round could read the small text of the tallest 390 px captures |
-| Time-lapse frame time, 95th percentile, at most 33 ms at 1366x768 with 4x CPU throttling | Past measurement, recorded in the commit of 2026-12-15: 33.4 ms on the sample fixtures and on the published evidence (median 16.7 ms) | Frame times come in steps of 16.7 ms and the test compares in whole milliseconds, so it passes (ADR 0080). Read strictly, the budget is missed by 0.4 ms |
+| Time-lapse frame time, 95th percentile, at most 33 ms at 1366x768 with 4x CPU throttling | met: 16.8 ms on the landing page and on the sample evidence, 16.7 ms on the published evidence (median 16.7 ms) | Measured on 2026-12-23 by itself after the final run, load average 5.6 at the start and 5.9 at the end. On 2026-12-15 it was 33.4 ms |
 | Benchmarks with nothing else running on the machine | not met | Other work of the owner was running on the build machine during the published runs. `docs/BENCHMARKS.md` has the load average at the start of each suite. `docs/PUBLISHING.md` step 5 |
 
 <!-- generated:soak -->
-The published soak (`evidence/soak.json`): 1,024 steps on 16 seeds in 643 s, 1.59 steps per second, 0 violations.
+The published soak (`evidence/soak.json`): 42,443 steps on 663 seeds in 3,626 s, 11.7 steps per second, 0 violations.
 <!-- /generated:soak -->
 
-UI budgets are measured by `make e2e`, which prints one `budget:` line for each. Past
-measurement, recorded in the commit of 2026-12-15 (the commit of the run itself was not recorded):
-initial JavaScript 88.6 KB of 110 KB gzip; JavaScript before the first hero frame 108.1 KB of
-110 KB gzip; hero scenario data 1.4 KB of 150 KB brotli; first painted hero frame 137 ms of
-1000 ms at 1366x768.
+UI budgets are measured by `make e2e`, which prints one `budget:` line for each. In the final run, on
+2026-12-23: JavaScript 97.4 KB for the explorer and 106.0 KB for the landing page of 110 KB gzip; fonts
+57.7 KB of 70 KB; the published scenario 1.4 KB of 150 KB brotli; first frame 430 ms in the explorer
+and 533 ms on the landing page of 1000 ms; processor time of a frame 1.82 ms and 1.86 ms of 3 ms.
 
 ## Request counts and latency changes of the finish pass
 
@@ -253,8 +262,8 @@ only when an operation happens to rewrite them (ADR 0133).
   The actions in them are pinned by version tag, not by commit hash.
 - Any cloud object store. Cloudflare R2 runs exist only behind environment variables and
   were not attempted.
-- Spark in the engine tier: as a reader there, and as the baseline of the published benchmark,
-  whose `not_run` row is from before Spark was installed. It reads the model tier (ADR 0133).
+- Spark in the engine tier: not as an engine, and not as a reader there. It reads the model tier and
+  is a baseline of the published benchmark (ADR 0133).
 - Deployment of the web app (`docs/PUBLISHING.md`).
 - PyIceberg's integration tests for the prepared upstream patch (they need Docker). See
   `docs/UPSTREAM.md`.
@@ -269,10 +278,9 @@ only when an operation happens to rewrite them (ADR 0133).
 |---|---|---|---|---|
 | merge-pressure | zamboni | engine | not_exercised | the subject of the scenario did not occur: not seen: a dangling-delete removal committed a snapshot (dangling:committed); no invariant violated in 48 steps; maintenance runs ended: 1 committed, 2 nothing-to-do, 1 unsupported (not offered: compact) |
 | ambiguous-commit | zamboni | engine | finding | report pending |
-| two-maintainers | pyiceberg | engine | not_exercised | the subject of the scenario did not occur: not seen: a run of one maintainer that had work overlapped a run of the other (maintainers:overlapped>=2); no invariant violated in 25 steps; maintenance runs ended: 2 committed, 1 failed, 2 unsupported (not offered: orphans) |
 | race-the-merge | iceberg-go | engine | not_exercised | the subject of the scenario did not occur: not seen: a compaction that had work ended after a writer committed during it (compact:raced); no invariant violated in 23 steps; maintenance runs ended: 2 committed, 1 failed, 1 nothing-to-do |
 
-Cells that pass: tidewater 7 of 7, zamboni 5 of 7, pyiceberg 6 of 7, iceberg-go 6 of 7.
+Cells that pass: tidewater 7 of 7, zamboni 5 of 7, pyiceberg 7 of 7, iceberg-go 6 of 7.
 <!-- /generated:matrix-exceptions -->
 
 ## Known inaccuracy in the published documents

@@ -30,7 +30,7 @@ shows step by step, except a cell whose report is pending.
 | Race the merge | pass (engine) | pass (engine) | pass (engine) | not_exercised (engine) |
 | Crash mid rewrite | pass (engine) | pass (engine) | pass (engine) | pass (engine) |
 | Ambiguous commit | pass (engine) | finding, report pending (engine) | pass (engine) | pass (engine) |
-| Two maintainers | pass (engine) | pass (engine) | not_exercised (engine) | pass (engine) |
+| Two maintainers | pass (engine) | pass (engine) | pass (engine) | pass (engine) |
 | Branch and tag | pass (engine) | pass (engine) | pass (engine) | pass (engine) |
 <!-- /generated:matrix -->
 
@@ -69,7 +69,9 @@ writes that recipe gets. It does not judge PyIceberg.
 - Observation: the recipe's overwrite commits two snapshots in one catalog commit. The first
   never heads a ref and is not compared with the model. The engine note in the matrix gives
   the count.
-- `two-maintainers`: not_exercised. Two runs with work never overlapped.
+- `two-maintainers`: pass. Until 2026-12-22 it was not_exercised, because two runs with work never
+  overlapped. Each maintainer now has its own proxy listeners and the harness holds one until the
+  other has work (ADR 0129).
 
 ### iceberg-go v0.8.0
 

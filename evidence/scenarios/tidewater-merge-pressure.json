@@ -6269,7 +6269,7 @@
     "outcome": "committed",
     "partition": null,
     "phase": "cleanup",
-    "reason": "expired 22 snapshot(s), removed 0 ref(s); deleted 59 file(s), 257313 bytes",
+    "reason": "expired 22 snapshot(s), removed 0 ref(s); deleted 59 file(s), 255917 bytes",
     "removed_data_files": 0,
     "removed_delete_files": 0,
     "sim_time_ms": 1796343360000,

@@ -21,7 +21,7 @@
    "removed_data_files": 0,
    "removed_delete_files": 0,
    "sim_time_ms": 0,
-   "snapshot_id": "4344048589255296885",
+   "snapshot_id": "2387757349653136031",
    "snapshot_seq": 10,
    "violation": false
   },
@@ -39,8 +39,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 2027,
-   "snapshot_id": "70299285674281724",
+   "sim_time_ms": 1712,
+   "snapshot_id": "1532031099862404934",
    "snapshot_seq": 12,
    "violation": false
   },
@@ -58,8 +58,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 2883,
-   "snapshot_id": "6023293267338218075",
+   "sim_time_ms": 2449,
+   "snapshot_id": "3089171329301823831",
    "snapshot_seq": 13,
    "violation": false
   },
@@ -77,7 +77,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 7680,
+   "sim_time_ms": 3430,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -96,7 +96,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 11587,
+   "sim_time_ms": 4495,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -115,7 +115,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 11661,
+   "sim_time_ms": 4553,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -134,7 +134,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 11751,
+   "sim_time_ms": 4608,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -153,7 +153,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 11821,
+   "sim_time_ms": 4666,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -172,7 +172,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 11894,
+   "sim_time_ms": 4729,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -191,7 +191,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 11965,
+   "sim_time_ms": 4793,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -210,7 +210,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 12034,
+   "sim_time_ms": 4849,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -229,8 +229,8 @@
    "reason": "table.overwrite(table.scan().to_arrow()); stderr: ''; ignored option(s) this engine has no setting for: target_file_size_bytes",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 12404,
-   "snapshot_id": "714642246120063550",
+   "sim_time_ms": 5224,
+   "snapshot_id": "2265643401472168492",
    "snapshot_seq": 15,
    "violation": false
   },
@@ -242,13 +242,13 @@
    "index": 12,
    "lane": "maintainer",
    "op": "compact",
-   "outcome": "failed",
+   "outcome": "validation",
    "partition": null,
    "phase": "write",
-   "reason": "exit 1; stdout: '' stderr: 'es/pyiceberg/table/__init__.py\", line 1769, in overwrite\\n    with self.transaction() as tx:\\n         ~~~~~~~~~~~~~~~~^^\\n  File \"~/.local/opt/pyiceberg-venv/lib/python3.13/site-packages/pyiceberg/table/__init__.py\", line 270, in __exit__\\n    self.commit_transaction()\\n    ~~~~~~~~~~~~~~~~~~~~~~~^^\\n  File \"~/.local/opt/pyiceberg-venv/lib/python3.13/site-packages/pyiceberg/table/__init__.py\", line 1158, in commit_transaction\\n    self._rebuild_snapshot_updates()\\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^\\n  File \"~/.local/opt/pyiceberg-venv/lib/python3.13/site-packages/pyiceberg/table/__init__.py\", line 1223, in _rebuild_snapshot_updates\\n    producer._validate_concurrency()\\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^\\n  File \"~/.local/opt/pyiceberg-venv/lib/python3.13/site-packages/pyiceberg/table/update/snapshot.py\", line 495, in _validate_concurrency\\n    _validate_added_data_files(table, catalog_head, conflict_detection_filter, starting_snapshot)\\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \"~/.local/opt/pyiceberg-venv/lib/python3.13/site-packages/pyiceberg/table/update/validate.py\", line 331, in _validate_added_data_files\\n    raise ValidationException(f\"Added data files were found matching the filter for snapshots {conflicting_snapshots}!\")\\npyiceberg.exceptions.ValidationException: Added data files were found matching the filter for snapshots {714642246120063550}!'; ignored option(s) this engine has no setting for: target_file_size_bytes",
+   "reason": "ValidationException: Added data files were found matching the filter for snapshots {2265643401472168492}!; stderr: 'Commit failed due to a concurrent update, retrying (1/4) in 102 ms'; ignored option(s) this engine has no setting for: target_file_size_bytes",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 13379,
+   "sim_time_ms": 6051,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -267,8 +267,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 16882,
-   "snapshot_id": "7661329717216037627",
+   "sim_time_ms": 8135,
+   "snapshot_id": "6125723313933863607",
    "snapshot_seq": 17,
    "violation": false
   },
@@ -287,7 +287,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3617555,
+   "sim_time_ms": 3608589,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -306,7 +306,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3617685,
+   "sim_time_ms": 3608668,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -325,7 +325,7 @@
    "reason": "pyiceberg does not offer orphans",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3617832,
+   "sim_time_ms": 3608779,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -344,7 +344,7 @@
    "reason": "retain_last ignored: expire_snapshots has no such setting in this PyIceberg version; expired 16 snapshot(s); metadata only, no files deleted; stderr: ''",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3617904,
+   "sim_time_ms": 3608871,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -363,7 +363,7 @@
    "reason": "skipped: no such run in flight",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3617934,
+   "sim_time_ms": 3608901,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -382,7 +382,7 @@
    "reason": "skipped: no such run in flight",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3617976,
+   "sim_time_ms": 3608930,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -401,7 +401,7 @@
    "reason": "skipped: no such run in flight",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3618003,
+   "sim_time_ms": 3608957,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -421,7 +421,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349218041,
+   "sim_time_ms": 349208985,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -440,7 +440,7 @@
    "reason": "pyiceberg does not offer orphans",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349218075,
+   "sim_time_ms": 349209014,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -459,7 +459,7 @@
    "reason": "skipped: no such run in flight",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349218109,
+   "sim_time_ms": 349209047,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -478,7 +478,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349218149,
+   "sim_time_ms": 349209084,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false

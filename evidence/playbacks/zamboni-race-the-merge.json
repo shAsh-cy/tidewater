@@ -21,7 +21,7 @@
    "removed_data_files": 0,
    "removed_delete_files": 0,
    "sim_time_ms": 0,
-   "snapshot_id": "501437992173326107",
+   "snapshot_id": "6357304224633078703",
    "snapshot_seq": 10,
    "violation": false
   },
@@ -39,8 +39,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3448,
-   "snapshot_id": "8205753142048735597",
+   "sim_time_ms": 1998,
+   "snapshot_id": "8137316225705003782",
    "snapshot_seq": 12,
    "violation": false
   },
@@ -58,7 +58,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 9545,
+   "sim_time_ms": 6062,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -77,7 +77,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 9619,
+   "sim_time_ms": 6135,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -96,7 +96,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 9720,
+   "sim_time_ms": 6213,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -115,7 +115,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 9807,
+   "sim_time_ms": 6264,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -134,8 +134,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 10086,
-   "snapshot_id": "6372230943419482320",
+   "sim_time_ms": 6410,
+   "snapshot_id": "3103704787828754404",
    "snapshot_seq": 13,
    "violation": false
   },
@@ -153,8 +153,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 11127,
-   "snapshot_id": "1955105846831760545",
+   "sim_time_ms": 6978,
+   "snapshot_id": "1063072628907528137",
    "snapshot_seq": 14,
    "violation": false
   },
@@ -169,10 +169,10 @@
    "outcome": "validation",
    "partition": null,
    "phase": "write",
-   "reason": "exit 1; stdout: '' stderr: '~/.local/opt/zamboni-venv/lib/python3.13/site-packages/zamboni/committer.py\", line 145, in _validate_concurrency\\n    _validate_no_new_deletes_for_data_files(\\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^\\n        table, window.head, None, self._deleted_data_files, window.base\\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n    )\\n    ^\\n  File \"~/.local/opt/zamboni-venv/lib/python3.13/site-packages/pyiceberg/table/update/validate.py\", line 388, in _validate_no_new_deletes_for_data_files\\n    raise ValidationException(f\"Cannot commit, found new delete for replace data file {data_file}\")\\npyiceberg.exceptions.ValidationException: Cannot commit, found new delete for replace data file DataFile[DataFileContent.DATA, s3://tw-cell/wh/583b117d-bade-83a6-9169-b0aaaec0a957/data/ts_day=2025-12-02/2a1ab86f-e36d-87cd-a565-a9a1e232d097.parquet, FileFormat.PARQUET, Record[20424], 1200, 26047, <pyiceberg.utils.lazydict.LazyDict object at 0x7a44883a01c0>, <pyiceberg.utils.lazydict.LazyDict object at 0x7a44883a1fc0>, <pyiceberg.utils.lazydict.LazyDict object at 0x7a44883a2650>, {}, {2: b\\'\\\\x00\\\\xabj\\\\xcb\\\\xecD\\\\x06\\\\x00\\', 6: b\\'\\\\x00\\\\x00\\\\x00\\\\x00\\', 3: b\\'row-10004-r0\\', 7: b\\'src-4\\', 8: b\\'\\\\x00\\\\x00\\\\x00\\\\x00\\', 1: b\\'\\\\x04\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\', 4: b\\'\\\\x00\\\\x94\\'}, {2: b\\'\\\\x80\\\\x93\\\\xb3\\\\xe2\\\\x00E\\\\x06\\\\x00\\', 6: b\\'\\\\x00\\\\x00\\\\x00\\\\x00\\', 3: b\\'row-9994-r0\\', 7: b\\'src-4\\', 8: b\\'`\\\\x00\\\\x00\\\\x00\\', 1: b\\'\\\\xda.\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\', 4: b\\'\\\\x06\\\\xc5\\\\x82\\'}, None, None, None, None]'",
+   "reason": "exit 1; stdout: '' stderr: '~/.local/opt/zamboni-venv/lib/python3.13/site-packages/zamboni/committer.py\", line 145, in _validate_concurrency\\n    _validate_no_new_deletes_for_data_files(\\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^\\n        table, window.head, None, self._deleted_data_files, window.base\\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n    )\\n    ^\\n  File \"~/.local/opt/zamboni-venv/lib/python3.13/site-packages/pyiceberg/table/update/validate.py\", line 388, in _validate_no_new_deletes_for_data_files\\n    raise ValidationException(f\"Cannot commit, found new delete for replace data file {data_file}\")\\npyiceberg.exceptions.ValidationException: Cannot commit, found new delete for replace data file DataFile[DataFileContent.DATA, s3://tw-cell/wh/b9ce406d-2a59-8cfe-8337-aff6f11086d8/data/ts_day=2025-12-02/847154aa-1dc2-8d37-92aa-7d96da98e89a.parquet, FileFormat.PARQUET, Record[20424], 1200, 26047, <pyiceberg.utils.lazydict.LazyDict object at 0x74457439e410>, <pyiceberg.utils.lazydict.LazyDict object at 0x74457439d600>, <pyiceberg.utils.lazydict.LazyDict object at 0x74457439e4d0>, {}, {2: b\\'\\\\x00\\\\xabj\\\\xcb\\\\xecD\\\\x06\\\\x00\\', 6: b\\'\\\\x00\\\\x00\\\\x00\\\\x00\\', 3: b\\'row-10004-r0\\', 7: b\\'src-4\\', 8: b\\'\\\\x00\\\\x00\\\\x00\\\\x00\\', 1: b\\'\\\\x04\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\', 4: b\\'\\\\x00\\\\x94\\'}, {2: b\\'\\\\x80\\\\x93\\\\xb3\\\\xe2\\\\x00E\\\\x06\\\\x00\\', 6: b\\'\\\\x00\\\\x00\\\\x00\\\\x00\\', 3: b\\'row-9994-r0\\', 7: b\\'src-4\\', 8: b\\'`\\\\x00\\\\x00\\\\x00\\', 1: b\\'\\\\xda.\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\', 4: b\\'\\\\x06\\\\xc5\\\\x82\\'}, None, None, None, None]'",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 17005,
+   "sim_time_ms": 8515,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -191,7 +191,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 26864,
+   "sim_time_ms": 12573,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -210,8 +210,8 @@
    "reason": "exit 0; stdout: 'db.t: rewrote 13 file(s) (384790 bytes) into 6 (308952 bytes) across 2 compaction group(s)\\n  4 delete file(s) now dangling; remove-dangling-deletes will drop them\\n  warning: [warning] dangling-delete-files: 4 position delete file(s) will be left referenced after compaction. Rewritten rows already have the deletes applied and the new files carry a higher sequence number, so this is correct but adds metadata. Clear it with `zamboni remove-dangling-deletes`, which the maintenance run does immediately after compacting.' stderr: ''",
    "removed_data_files": 13,
    "removed_delete_files": 0,
-   "sim_time_ms": 28273,
-   "snapshot_id": "7222490960135365783",
+   "sim_time_ms": 13615,
+   "snapshot_id": "8648826129312931869",
    "snapshot_seq": 15,
    "violation": false
   },
@@ -229,8 +229,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 29211,
-   "snapshot_id": "1102360236079861722",
+   "sim_time_ms": 14238,
+   "snapshot_id": "8680636642374074751",
    "snapshot_seq": 17,
    "violation": false
   },
@@ -248,7 +248,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 32546,
+   "sim_time_ms": 16159,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -267,7 +267,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 32648,
+   "sim_time_ms": 16298,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -286,7 +286,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 32737,
+   "sim_time_ms": 16379,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -305,7 +305,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 32818,
+   "sim_time_ms": 16467,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -324,7 +324,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 33140,
+   "sim_time_ms": 16798,
    "snapshot_id": "2101732272116196176",
    "snapshot_seq": 18,
    "violation": false
@@ -343,7 +343,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 33835,
+   "sim_time_ms": 17603,
    "snapshot_id": "3643791274346472388",
    "snapshot_seq": 19,
    "violation": false
@@ -359,10 +359,10 @@
    "outcome": "validation",
    "partition": null,
    "phase": "write",
-   "reason": "exit 1; stdout: '' stderr: 'File \"~/.local/opt/zamboni-venv/lib/python3.13/site-packages/zamboni/committer.py\", line 145, in _validate_concurrency\\n    _validate_no_new_deletes_for_data_files(\\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^\\n        table, window.head, None, self._deleted_data_files, window.base\\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n    )\\n    ^\\n  File \"~/.local/opt/zamboni-venv/lib/python3.13/site-packages/pyiceberg/table/update/validate.py\", line 388, in _validate_no_new_deletes_for_data_files\\n    raise ValidationException(f\"Cannot commit, found new delete for replace data file {data_file}\")\\npyiceberg.exceptions.ValidationException: Cannot commit, found new delete for replace data file DataFile[DataFileContent.DATA, s3://tw-cell/wh/583b117d-bade-83a6-9169-b0aaaec0a957/data/ts_day=2025-12-02/7f12f1b7-2339-8989-8ca6-6c8b2671b0e0.parquet, FileFormat.PARQUET, Record[20424], 2000, 41335, <pyiceberg.utils.lazydict.LazyDict object at 0x770a4d1c9030>, <pyiceberg.utils.lazydict.LazyDict object at 0x770a4d1ca050>, <pyiceberg.utils.lazydict.LazyDict object at 0x770a4d1ca080>, {}, {2: b\\'\\\\x80\\\\xc3\\\\xac\\\\xc8\\\\xecD\\\\x06\\\\x00\\', 6: b\\'\\\\x00\\\\x00\\\\x00\\\\x00\\', 3: b\\'row-18002-r0\\', 7: b\\'src-0\\', 8: b\\'\\\\x00\\\\x00\\\\x00\\\\x00\\', 1: b\\'RF\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\', 4: b\\'\\\\n)\\\\xda\\'}, {2: b\\'\\\\x80x\\\\xfc\\\\xe1\\\\x00E\\\\x06\\\\x00\\', 6: b\\'\\\\x00\\\\x00\\\\x00\\\\x00\\', 3: b\\'row-21998-r0\\', 7: b\\'src-4\\', 8: b\\'`\\\\x00\\\\x00\\\\x00\\', 1: b\\'\\\\xf0U\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\', 4: b\\'\\\\x0ck\\\\xb0\\'}, None, None, None, None]'",
+   "reason": "exit 1; stdout: '' stderr: '_validate_concurrency()\\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^\\n  File \"~/.local/opt/zamboni-venv/lib/python3.13/site-packages/zamboni/committer.py\", line 145, in _validate_concurrency\\n    _validate_no_new_deletes_for_data_files(\\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^\\n        table, window.head, None, self._deleted_data_files, window.base\\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n    )\\n    ^\\n  File \"~/.local/opt/zamboni-venv/lib/python3.13/site-packages/pyiceberg/table/update/validate.py\", line 388, in _validate_no_new_deletes_for_data_files\\n    raise ValidationException(f\"Cannot commit, found new delete for replace data file {data_file}\")\\npyiceberg.exceptions.ValidationException: Cannot commit, found new delete for replace data file DataFile[DataFileContent.DATA, s3://tw-cell/wh/b9ce406d-2a59-8cfe-8337-aff6f11086d8/data/ts_day=2025-12-01/00000-0-56e1e9e4-cc77-462f-8bec-b9a808211795.parquet, FileFormat.PARQUET, Record[20423], 3090, 56711, <pyiceberg.utils.lazydict.LazyDict object at 0x74042a3a77f0>, <pyiceberg.utils.lazydict.LazyDict object at 0x740429e83e50>, <pyiceberg.utils.lazydict.LazyDict object at 0x740429e83e20>, {}, {1: b\\'\\\\x05\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\', 2: b\\'@r\\\\xeb\\\\xac\\\\xd8D\\\\x06\\\\x00\\', 3: b\\'row-10001-r0\\', 4: b\\'\\\\x00\\\\xb9\\', 6: b\\'\\\\x00\\\\x00\\\\x00\\\\x00\\'}, {1: b\\'\\\\xd9.\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\\\x00\\', 2: b\\'\\\\xc0\\\\xbd\\\\xd3\\\\xc6\\\\xecD\\\\x06\\\\x00\\', 3: b\\'row-9993-r0\\', 4: b\\'\\\\x06\\\\xc5]\\', 6: b\\'\\\\x00\\\\x00\\\\x00\\\\x00\\'}, None, [4], None, None]'",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 35739,
+   "sim_time_ms": 19242,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -381,7 +381,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 42238,
+   "sim_time_ms": 24278,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -400,7 +400,7 @@
    "reason": "exit 3; stdout: '' stderr: 'cannot compact db.t:\\n  [blocker] equality-deletes: 3 equality delete file(s) present, and this PyIceberg build raises on them during scan planning (DataScan._plan_files_local). The rows they remove cannot be materialised, so compaction would resurrect deleted rows.'",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 42370,
+   "sim_time_ms": 24417,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -419,8 +419,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 42614,
-   "snapshot_id": "9055933385006665261",
+   "sim_time_ms": 24659,
+   "snapshot_id": "4582175697316039292",
    "snapshot_seq": 21,
    "violation": false
   },
@@ -438,7 +438,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 43478,
+   "sim_time_ms": 26756,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false

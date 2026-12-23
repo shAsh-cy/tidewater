@@ -68,11 +68,11 @@ the S3 proxy.
 <!-- generated:cost-operations -->
 | Id | Operation | Tier | Class A: predicted / measured / minimum | Class B: predicted / measured / minimum | Free: predicted / measured | Bytes written: predicted / measured | Measured over minimum | Payback (full reads) |
 |---|---|---|---|---|---|---|---|---|
-| `model.compact` | Compaction of every partition | model | 16 / 32 / 12 | 256 / 228 / 172 | 0 / 0 | 8,139,831 / 8,156,315 | 1.41x | 2.85 |
-| `model.dangling` | Dangling-delete removal | model | 2 / 2 / 2 | 12 / 12 / 11 | 0 / 0 | 16,384 / 6,840 | 1.08x | n/a |
+| `model.compact` | Compaction of every partition | model | 16 / 32 / 12 | 256 / 228 / 172 | 0 / 0 | 8,139,831 / 8,154,451 | 1.41x | 2.85 |
+| `model.dangling` | Dangling-delete removal | model | 2 / 2 / 2 | 12 / 12 / 11 | 0 / 0 | 16,384 / 6,761 | 1.08x | n/a |
 | `model.expire` | Snapshot expiry with file cleanup | model | 0 / 0 / 0 | 314 / 314 / 76 | 238 / 238 | 0 / 0 | 4.13x | n/a |
 | `model.orphans` | Orphan cleanup | model | 1 / 1 / 1 | 11 / 11 / 6 | 5 / 5 | 0 / 0 | 1.71x | n/a |
-| `engine.compact` | Compaction of every partition through the counting S3 proxy | engine | 16 / 20 / 12 | 404 / 409 / 400 | 0 / 0 | 4,782,415 / 4,903,748 | 1.04x | 1.56 |
+| `engine.compact` | Compaction of every partition through the counting S3 proxy | engine | 16 / 20 / 12 | 404 / 409 / 400 | 0 / 0 | 4,782,415 / 4,901,609 | 1.04x | 1.56 |
 <!-- /generated:cost-operations -->
 
 "Measured over minimum" compares Class A plus Class B requests. Byte predictions for
@@ -95,17 +95,17 @@ scenario:
 <!-- generated:cost-coefficients -->
 | Coefficient | Value |
 |---|---|
-| Time to open one data file (ms) | 0.261 |
-| Time to scan one MiB (ms) | 5.00 |
-| R squared of the fit | 0.979 |
+| Time to open one data file (ms) | 0.133 |
+| Time to scan one MiB (ms) | 4.08 |
+| R squared of the fit | 0.974 |
 | Class B requests per data file read | 1 |
 | Class A requests per file written | 1 |
 | Average stored bytes per row | 30.9 |
 | Median absolute prediction error, Class A (percent) | 0 |
 | Median absolute prediction error, Class B (percent) | 0 |
-| Median absolute prediction error, bytes written (percent) | 0.202 |
+| Median absolute prediction error, bytes written (percent) | 0.179 |
 
-Note recorded with the fit: least squares over 15 layouts on local disk, DuckDB full-scan aggregate on one thread, median of 11 scans per layout; fixed term 0.284 ms per query is not part of the two coefficients; local disk understates object-store per-request latency
+Note recorded with the fit: least squares over 15 layouts on local disk, DuckDB full-scan aggregate on one thread, median of 11 scans per layout; fixed term 5.021 ms per query is not part of the two coefficients; local disk understates object-store per-request latency
 <!-- /generated:cost-coefficients -->
 
 The prediction error is the median over the operations above of the absolute percent

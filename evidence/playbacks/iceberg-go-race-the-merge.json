@@ -21,7 +21,7 @@
    "removed_data_files": 0,
    "removed_delete_files": 0,
    "sim_time_ms": 0,
-   "snapshot_id": "5457746482900715577",
+   "snapshot_id": "3619288093992243102",
    "snapshot_seq": 10,
    "violation": false
   },
@@ -39,8 +39,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3814,
-   "snapshot_id": "6987513125244978998",
+   "sim_time_ms": 1657,
+   "snapshot_id": "6785983668486950058",
    "snapshot_seq": 12,
    "violation": false
   },
@@ -58,7 +58,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 10139,
+   "sim_time_ms": 2530,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -77,7 +77,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 10223,
+   "sim_time_ms": 2593,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -96,7 +96,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 10296,
+   "sim_time_ms": 2654,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -115,7 +115,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 10364,
+   "sim_time_ms": 2708,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -134,8 +134,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 10562,
-   "snapshot_id": "2852217706128755029",
+   "sim_time_ms": 2832,
+   "snapshot_id": "1995306452680788715",
    "snapshot_seq": 13,
    "violation": false
   },
@@ -153,8 +153,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 11293,
-   "snapshot_id": "3256044285197569829",
+   "sim_time_ms": 3349,
+   "snapshot_id": "6742434438895780096",
    "snapshot_seq": 14,
    "violation": false
   },
@@ -169,10 +169,10 @@
    "outcome": "failed",
    "partition": null,
    "phase": "write",
-   "reason": "exit 1; stdout: '{\"data\":\"Compaction Plan: 12 files scanned, 5 to rewrite, 7 already optimal\"}\\n{\"data\":\"  Groups:            1\"}\\n{\"data\":\"  Est. output files: 1\"}\\n{\"data\":\"  Input size:        127.2 KB\"}\\n{\"data\":\"Compacting 1 groups (5 files)...\"}' stderr: '<time> commit failed: transaction cannot be committed again: validation conflict: commit failed, refresh and try again: concurrent delete files added: snapshot 3256044285197569829 added pos-delete s3://tw-cell/wh/3b69c770-04c7-8d4d-9e21-1d0d4e8a5e23/data/ts_day=2025-12-02/e68e7d7d-f7a5-4254-8cc3-5ccf1291b3c4-deletes.parquet referencing rewritten file s3://tw-cell/wh/3b69c770-04c7-8d4d-9e21-1d0d4e8a5e23/data/ts_day=2025-12-02/7ef77964-6119-878f-bb3c-d3e2d9297dc0.parquet'",
+   "reason": "exit 1; stdout: '{\"data\":\"Compaction Plan: 12 files scanned, 5 to rewrite, 7 already optimal\"}\\n{\"data\":\"  Groups:            1\"}\\n{\"data\":\"  Est. output files: 1\"}\\n{\"data\":\"  Input size:        127.2 KB\"}\\n{\"data\":\"Compacting 1 groups (5 files)...\"}' stderr: '<time> commit failed: transaction cannot be committed again: validation conflict: commit failed, refresh and try again: concurrent delete files added: snapshot 6742434438895780096 added pos-delete s3://tw-cell/wh/c446978a-d8d7-8acd-a9e7-93aee3d849a4/data/ts_day=2025-12-02/4d2094b6-2a6e-4c3c-8a3a-e6fff7638549-deletes.parquet referencing rewritten file s3://tw-cell/wh/c446978a-d8d7-8acd-a9e7-93aee3d849a4/data/ts_day=2025-12-02/a970894e-6089-8449-a7fa-51ce3dc2cfb9.parquet'",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 12483,
+   "sim_time_ms": 4306,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -191,7 +191,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 13932,
+   "sim_time_ms": 4617,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -210,8 +210,8 @@
    "reason": "exit 0; stdout: '{\"data\":\"Compaction Plan: 13 files scanned, 10 to rewrite, 3 already optimal\"}\\n{\"data\":\"  Groups:            2\"}\\n{\"data\":\"  Est. output files: 2\"}\\n{\"data\":\"  Input size:        299.3 KB\"}\\n{\"data\":\"Compacting 2 groups (10 files)...\"}\\n{\"data\":\"Done. Rewrote 10 -\\\\u003e 2 files. Removed 2 delete files (2 position, 0 equality).\"}\\n{\"data\":\"  Size: 299.3 KB -\\\\u003e 133.8 KB\"}' stderr: ''",
    "removed_data_files": 10,
    "removed_delete_files": 2,
-   "sim_time_ms": 14682,
-   "snapshot_id": "4777544359105766504",
+   "sim_time_ms": 5226,
+   "snapshot_id": "4912846357746608574",
    "snapshot_seq": 15,
    "violation": false
   },
@@ -229,8 +229,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 15330,
-   "snapshot_id": "7610683650369602139",
+   "sim_time_ms": 5731,
+   "snapshot_id": "3342064326860557268",
    "snapshot_seq": 17,
    "violation": false
   },
@@ -248,7 +248,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 16446,
+   "sim_time_ms": 6540,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -267,7 +267,7 @@
    "reason": "exit 0; stdout: '{\"data\":\"No files need compaction.\"}' stderr: ''",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 16527,
+   "sim_time_ms": 6681,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -286,7 +286,7 @@
    "reason": "skipped: no such run in flight",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 16570,
+   "sim_time_ms": 6715,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -305,7 +305,7 @@
    "reason": "skipped: no such run in flight",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 16604,
+   "sim_time_ms": 6742,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -324,7 +324,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 16933,
+   "sim_time_ms": 6962,
    "snapshot_id": "2101732272116196176",
    "snapshot_seq": 18,
    "violation": false
@@ -343,7 +343,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 17735,
+   "sim_time_ms": 7476,
    "snapshot_id": "3643791274346472388",
    "snapshot_seq": 19,
    "violation": false
@@ -362,7 +362,7 @@
    "reason": "skipped: no such run in flight",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 18498,
+   "sim_time_ms": 7885,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -381,7 +381,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 20230,
+   "sim_time_ms": 8231,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -400,8 +400,8 @@
    "reason": "exit 0; stdout: '{\"data\":\"Compaction Plan: 8 files scanned, 5 to rewrite, 3 already optimal\"}\\n{\"data\":\"  Groups:            1\"}\\n{\"data\":\"  Est. output files: 1\"}\\n{\"data\":\"  Input size:        119.7 KB\"}\\n{\"data\":\"Compacting 1 groups (5 files)...\"}\\n{\"data\":\"Done. Rewrote 5 -\\\\u003e 1 files. Removed 2 delete files (2 position, 0 equality).\"}\\n{\"data\":\"  Size: 119.7 KB -\\\\u003e 55.5 KB\"}' stderr: ''",
    "removed_data_files": 5,
    "removed_delete_files": 2,
-   "sim_time_ms": 20874,
-   "snapshot_id": "997071197517725347",
+   "sim_time_ms": 8700,
+   "snapshot_id": "3752853600438341264",
    "snapshot_seq": 20,
    "violation": false
   },
@@ -419,8 +419,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 21647,
-   "snapshot_id": "5332440365530890545",
+   "sim_time_ms": 9244,
+   "snapshot_id": "4526588216117841789",
    "snapshot_seq": 22,
    "violation": false
   },
@@ -438,7 +438,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 22382,
+   "sim_time_ms": 9767,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false

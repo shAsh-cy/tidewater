@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-22T23:45:45Z",
+ "generated_at": "2026-12-23T02:54:59Z",
  "kind": "summary",
  "metrics": [
   {
@@ -7,7 +7,7 @@
    "label": "Seeds explored",
    "source": "soak.json",
    "unit": "seeds",
-   "value": 16
+   "value": 663
   },
   {
    "id": "scenarios_run",
@@ -29,14 +29,14 @@
    "of": 27,
    "source": "mutants.json",
    "unit": "mutants",
-   "value": 21
+   "value": 25
   },
   {
    "id": "compaction_vs_floor",
    "label": "Rewrite time over the measured floor",
    "source": "benchmarks.json",
    "unit": "x floor",
-   "value": 1.895343402857943
+   "value": 2.310026322425445
   }
  ],
  "schema_version": "1.0",

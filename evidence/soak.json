@@ -1,12 +1,12 @@
 {
- "generated_at": "2026-12-15T22:44:59Z",
+ "generated_at": "2026-12-23T02:40:33Z",
  "kind": "soak",
- "scenarios_per_second_per_core": 0.0249,
+ "scenarios_per_second_per_core": 0.0366,
  "schema_version": "1.0",
- "seconds": 643.052,
- "seeds": 16,
- "steps": 1024,
- "steps_per_second": 1.592,
+ "seconds": 3626.215,
+ "seeds": 663,
+ "steps": 42443,
+ "steps_per_second": 11.704,
  "stopped_by": "time",
  "violations": 0,
  "workloads": [

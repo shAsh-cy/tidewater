@@ -1,0 +1,65 @@
+{
+ "invariant": "I3",
+ "ops": [
+  {
+   "args": {
+    "days": [
+     0
+    ],
+    "files": 2,
+    "first_key": 46,
+    "id": 2,
+    "rows": 6
+   },
+   "kind": "stage"
+  },
+  {
+   "args": {
+    "force": true,
+    "ms": 345600000
+   },
+   "kind": "advance"
+  },
+  {
+   "args": {
+    "engine": 1,
+    "op": "orphans",
+    "options": {
+     "allow_delete": true,
+     "grace_ms": 259200000,
+     "max_delete_fraction": 1.0
+    },
+    "partitions": null,
+    "run": 7
+   },
+   "kind": "start"
+  },
+  {
+   "args": {
+    "run": 7
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 7
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "id": 2
+   },
+   "kind": "commit-staged"
+  },
+  {
+   "args": {
+    "run": 7
+   },
+   "kind": "finish"
+  }
+ ],
+ "replays": 17,
+ "seed": 1,
+ "summary": "2 referenced file(s) missing from storage, 0 with a wrong size"
+}

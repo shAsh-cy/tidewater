@@ -21,7 +21,7 @@
    "removed_data_files": 0,
    "removed_delete_files": 0,
    "sim_time_ms": 0,
-   "snapshot_id": "8521991988890259226",
+   "snapshot_id": "7272345550767017399",
    "snapshot_seq": 10,
    "violation": false
   },
@@ -39,8 +39,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3250,
-   "snapshot_id": "1256315858137661611",
+   "sim_time_ms": 1806,
+   "snapshot_id": "9040198268766079113",
    "snapshot_seq": 12,
    "violation": false
   },
@@ -58,8 +58,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 4318,
-   "snapshot_id": "7782141492847788531",
+   "sim_time_ms": 2603,
+   "snapshot_id": "8534578753218234112",
    "snapshot_seq": 13,
    "violation": false
   },
@@ -77,7 +77,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 6667,
+   "sim_time_ms": 3499,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -96,7 +96,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 8195,
+   "sim_time_ms": 3898,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -115,7 +115,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 8304,
+   "sim_time_ms": 3973,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -134,7 +134,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 8422,
+   "sim_time_ms": 4049,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -153,7 +153,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 8508,
+   "sim_time_ms": 4127,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -172,7 +172,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 8604,
+   "sim_time_ms": 4202,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -191,7 +191,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 8691,
+   "sim_time_ms": 4272,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -210,7 +210,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 8766,
+   "sim_time_ms": 4346,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -229,8 +229,8 @@
    "reason": "exit 0; stdout: '{\"data\":\"Compaction Plan: 12 files scanned, 10 to rewrite, 2 already optimal\"}\\n{\"data\":\"  Groups:            2\"}\\n{\"data\":\"  Est. output files: 2\"}\\n{\"data\":\"  Input size:        362.2 KB\"}\\n{\"data\":\"Compacting 2 groups (10 files)...\"}\\n{\"data\":\"Done. Rewrote 10 -\\\\u003e 2 files. Removed 1 delete files (1 position, 0 equality).\"}\\n{\"data\":\"  Size: 362.2 KB -\\\\u003e 160.9 KB\"}' stderr: ''",
    "removed_data_files": 10,
    "removed_delete_files": 1,
-   "sim_time_ms": 9705,
-   "snapshot_id": "556930428097686718",
+   "sim_time_ms": 4917,
+   "snapshot_id": "2823543747631626699",
    "snapshot_seq": 14,
    "violation": false
   },
@@ -245,10 +245,10 @@
    "outcome": "failed",
    "partition": null,
    "phase": "write",
-   "reason": "exit 1; stdout: '{\"data\":\"Compaction Plan: 12 files scanned, 10 to rewrite, 2 already optimal\"}\\n{\"data\":\"  Groups:            2\"}\\n{\"data\":\"  Est. output files: 2\"}\\n{\"data\":\"  Input size:        362.2 KB\"}\\n{\"data\":\"Compacting 2 groups (10 files)...\"}' stderr: \"<time> commit failed: CatalogCommitConflicts: CatalogCommitConflicts, context: { expected: 7782141492847788531, found: 556930428097686718 } => Requirement failed: Branch or tag `main`'s snapshot has changed (commit carries snapshot-relative delete-file removals and cannot be replayed; reload the table and rebuild the removals)\"",
+   "reason": "exit 1; stdout: '{\"data\":\"Compaction Plan: 12 files scanned, 10 to rewrite, 2 already optimal\"}\\n{\"data\":\"  Groups:            2\"}\\n{\"data\":\"  Est. output files: 2\"}\\n{\"data\":\"  Input size:        362.2 KB\"}\\n{\"data\":\"Compacting 2 groups (10 files)...\"}' stderr: \"<time> commit failed: CatalogCommitConflicts: CatalogCommitConflicts, context: { expected: 8534578753218234112, found: 2823543747631626699 } => Requirement failed: Branch or tag `main`'s snapshot has changed (commit carries snapshot-relative delete-file removals and cannot be replayed; reload the table and rebuild the removals)\"",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 10904,
+   "sim_time_ms": 5790,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -267,8 +267,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 11101,
-   "snapshot_id": "6650623187895929407",
+   "sim_time_ms": 5939,
+   "snapshot_id": "1328099728439066636",
    "snapshot_seq": 16,
    "violation": false
   },
@@ -287,7 +287,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3611967,
+   "sim_time_ms": 3606518,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -306,7 +306,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3613821,
+   "sim_time_ms": 3606835,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -325,7 +325,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3614503,
+   "sim_time_ms": 3607391,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -344,7 +344,7 @@
    "reason": "parked at its first write",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3614569,
+   "sim_time_ms": 3607742,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -363,7 +363,7 @@
    "reason": "exit 0; stdout: '{\"dry_run\":false,\"table\":\"db.t\",\"orphan_file_count\":0,\"total_size_bytes\":0,\"orphan_files\":[]}' stderr: ''",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3614653,
+   "sim_time_ms": 3607893,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -379,10 +379,10 @@
    "outcome": "committed",
    "partition": null,
    "phase": "cleanup",
-   "reason": "exit 0; stdout: ',\"added_data_files\":\"2\",\"deleted_data_files\":\"10\"},{\"snapshot_id\":7782141492847788531,\"timestamp\":\"<time>\",\"parent_snapshot_id\":1256315858137661611,\"operation\":\"delete\",\"added_data_files\":\"-\",\"deleted_data_files\":\"-\"},{\"snapshot_id\":6272883041626964981,\"timestamp\":\"<time>\",\"parent_snapshot_id\":8521991988890259226,\"operation\":\"append\",\"added_data_files\":\"1\",\"deleted_data_files\":\"0\"},{\"snapshot_id\":3574422712028909032,\"timestamp\":\"<time>\",\"parent_snapshot_id\":556930428097686718,\"operation\":\"append\",\"added_data_files\":\"1\",\"deleted_data_files\":\"0\"},{\"snapshot_id\":1256315858137661611,\"timestamp\":\"<time>\",\"parent_snapshot_id\":6272883041626964981,\"operation\":\"append\",\"added_data_files\":\"1\",\"deleted_data_files\":\"0\"},{\"snapshot_id\":8521991988890259226,\"timestamp\":\"<time>\",\"parent_snapshot_id\":2286151303598654189,\"operation\":\"append\",\"added_data_files\":\"1\",\"deleted_data_files\":\"0\"},{\"snapshot_id\":6653338060430460545,\"timestamp\":\"<time>\",\"parent_snapshot_id\":6304473128211859303,\"operation\":\"append\",\"added_data_files\":\"1\",\"deleted_data_files\":\"0\"},{\"snapshot_id\":4202707510740601931,\"timestamp\":\"<time>\",\"parent_snapshot_id\":6458007927883252274,\"operation\":\"append\",\"added_data_files\":\"1\",\"deleted_data_files\":\"0\"},{\"snapshot_id\":6304473128211859303,\"timestamp\":\"<time>\",\"parent_snapshot_id\":5073129735925222719,\"operation\":\"append\",\"added_data_files\":\"1\",\"deleted_data_files\":\"0\"}]}' stderr: ''",
+   "reason": "exit 0; stdout: '\",\"added_data_files\":\"1\",\"deleted_data_files\":\"0\"},{\"snapshot_id\":7272345550767017399,\"timestamp\":\"<time>\",\"parent_snapshot_id\":2589977363272320379,\"operation\":\"append\",\"added_data_files\":\"1\",\"deleted_data_files\":\"0\"},{\"snapshot_id\":3835776716118904313,\"timestamp\":\"<time>\",\"parent_snapshot_id\":3784265987944498306,\"operation\":\"append\",\"added_data_files\":\"1\",\"deleted_data_files\":\"0\"},{\"snapshot_id\":464877018278677293,\"timestamp\":\"<time>\",\"parent_snapshot_id\":2823543747631626699,\"operation\":\"append\",\"added_data_files\":\"1\",\"deleted_data_files\":\"0\"},{\"snapshot_id\":8534578753218234112,\"timestamp\":\"<time>\",\"parent_snapshot_id\":9040198268766079113,\"operation\":\"delete\",\"added_data_files\":\"-\",\"deleted_data_files\":\"-\"},{\"snapshot_id\":9040198268766079113,\"timestamp\":\"<time>\",\"parent_snapshot_id\":6761465808460465497,\"operation\":\"append\",\"added_data_files\":\"1\",\"deleted_data_files\":\"0\"},{\"snapshot_id\":6784161267294028226,\"timestamp\":\"<time>\",\"parent_snapshot_id\":3835776716118904313,\"operation\":\"append\",\"added_data_files\":\"1\",\"deleted_data_files\":\"0\"},{\"snapshot_id\":6761465808460465497,\"timestamp\":\"<time>\",\"parent_snapshot_id\":7272345550767017399,\"operation\":\"append\",\"added_data_files\":\"1\",\"deleted_data_files\":\"0\"},{\"snapshot_id\":5378618986943368345,\"timestamp\":\"<time>\",\"parent_snapshot_id\":5140546006955281602,\"operation\":\"append\",\"added_data_files\":\"1\",\"deleted_data_files\":\"0\"}]}' stderr: ''",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3614975,
+   "sim_time_ms": 3608262,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -401,7 +401,7 @@
    "reason": "skipped: no such run in flight",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 3615344,
+   "sim_time_ms": 3608537,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -421,7 +421,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349215376,
+   "sim_time_ms": 349208565,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -440,7 +440,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349216811,
+   "sim_time_ms": 349208806,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -456,10 +456,10 @@
    "outcome": "committed",
    "partition": null,
    "phase": "cleanup",
-   "reason": "exit 0; stdout: '{\"dry_run\":false,\"table\":\"db.t\",\"orphan_file_count\":7,\"total_size_bytes\":185298,\"orphan_files\":[{\"path\":\"s3://tw-cell/wh/1cdd5fd2-087c-8d5e-b1e0-8879818358e2/data/ts_day=2025-12-01/00000-0-7a4125f6-04ee-4a3b-b055-885f32fa145e-00001.parquet\",\"size_bytes\":85434},{\"path\":\"s3://tw-cell/wh/1cdd5fd2-087c-8d5e-b1e0-8879818358e2/data/ts_day=2025-12-02/00000-0-3e070562-18ad-42b8-b35a-b2fad9f8bdc7-00001.parquet\",\"size_bytes\":79345},{\"path\":\"s3://tw-cell/wh/1cdd5fd2-087c-8d5e-b1e0-8879818358e2/metadata/8b6b9cab-dc0d-445e-af40-0001e539b990-m1.avro\",\"size_bytes\":4258},{\"path\":\"s3://tw-cell/wh/1cdd5fd2-087c-8d5e-b1e0-8879818358e2/metadata/8b6b9cab-dc0d-445e-af40-0001e539b990-m2.avro\",\"size_bytes\":5128},{\"path\":\"s3://tw-cell/wh/1cdd5fd2-087c-8d5e-b1e0-8879818358e2/metadata/8b6b9cab-dc0d-445e-af40-0001e539b990-m3.avro\",\"size_bytes\":4260},{\"path\":\"s3://tw-cell/wh/1cdd5fd2-087c-8d5e-b1e0-8879818358e2/metadata/8b6b9cab-dc0d-445e-af40-0001e539b990-m4.avro\",\"size_bytes\":4501},{\"path\":\"s3://tw-cell/wh/1cdd5fd2-087c-8d5e-b1e0-8879818358e2/metadata/snap-9063809645398193496-0-8b6b9cab-dc0d-445e-af40-0001e539b990.avro\",\"size_bytes\":2372}]}' stderr: ''",
+   "reason": "exit 0; stdout: '{\"dry_run\":false,\"table\":\"db.t\",\"orphan_file_count\":7,\"total_size_bytes\":185299,\"orphan_files\":[{\"path\":\"s3://tw-cell/wh/5ef41990-4119-875d-b022-9d6fc0234be8/data/ts_day=2025-12-01/00000-0-4d68e260-a95b-465f-875d-58de6b18e322-00001.parquet\",\"size_bytes\":85434},{\"path\":\"s3://tw-cell/wh/5ef41990-4119-875d-b022-9d6fc0234be8/data/ts_day=2025-12-02/00000-0-6cefb824-e40c-44ee-b766-f3aa6a0967f3-00001.parquet\",\"size_bytes\":79345},{\"path\":\"s3://tw-cell/wh/5ef41990-4119-875d-b022-9d6fc0234be8/metadata/45a1e9b9-54b6-45a6-baa4-95b83d7ba22f-m1.avro\",\"size_bytes\":4260},{\"path\":\"s3://tw-cell/wh/5ef41990-4119-875d-b022-9d6fc0234be8/metadata/45a1e9b9-54b6-45a6-baa4-95b83d7ba22f-m2.avro\",\"size_bytes\":5122},{\"path\":\"s3://tw-cell/wh/5ef41990-4119-875d-b022-9d6fc0234be8/metadata/45a1e9b9-54b6-45a6-baa4-95b83d7ba22f-m3.avro\",\"size_bytes\":4258},{\"path\":\"s3://tw-cell/wh/5ef41990-4119-875d-b022-9d6fc0234be8/metadata/45a1e9b9-54b6-45a6-baa4-95b83d7ba22f-m4.avro\",\"size_bytes\":4508},{\"path\":\"s3://tw-cell/wh/5ef41990-4119-875d-b022-9d6fc0234be8/metadata/snap-2957750333430896780-0-45a1e9b9-54b6-45a6-baa4-95b83d7ba22f.avro\",\"size_bytes\":2372}]}' stderr: ''",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349217610,
+   "sim_time_ms": 349209404,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -478,7 +478,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 349218106,
+   "sim_time_ms": 349209655,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false

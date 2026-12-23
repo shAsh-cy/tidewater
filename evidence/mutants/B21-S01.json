@@ -4,12 +4,11 @@
   {
    "args": {
     "days": [
-     0,
-     2
+     1
     ],
     "files": 1,
-    "first_key": 15,
-    "rows": 4,
+    "first_key": 40,
+    "rows": 5,
     "via": "direct",
     "writer": 0
    },
@@ -17,7 +16,7 @@
   },
   {
    "args": {
-    "file": 2,
+    "file": 1,
     "variant": "trailing-slash"
    },
    "kind": "hostile"
@@ -35,21 +34,21 @@
     "options": {
      "allow_delete": true,
      "older_than_age_ms": 0,
-     "retain_last": 1
+     "retain_last": 2
     },
     "partitions": null,
-    "run": 10
+    "run": 3
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 10
+    "run": 3
    },
    "kind": "finish"
   }
  ],
- "replays": 24,
- "seed": 8,
+ "replays": 28,
+ "seed": 17,
  "summary": "1 referenced file(s) missing from storage, 0 with a wrong size"
 }

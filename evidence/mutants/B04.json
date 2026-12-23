@@ -4,11 +4,11 @@
   {
    "args": {
     "days": [
-     2
+     1
     ],
-    "files": 3,
-    "first_key": 1,
-    "rows": 7,
+    "files": 1,
+    "first_key": 37,
+    "rows": 2,
     "via": "direct",
     "writer": 0
    },
@@ -17,39 +17,33 @@
   {
    "args": {
     "days": [
-     0
+     1
     ],
     "files": 1,
-    "first_key": 8,
-    "rows": 4,
+    "first_key": 39,
+    "rows": 5,
     "via": "direct",
     "writer": 0
    },
    "kind": "append"
+  },
+  {
+   "args": {
+    "keys": [
+     37,
+     38,
+     42
+    ],
+    "mode": "equality",
+    "writer": 0
+   },
+   "kind": "delete"
   },
   {
    "args": {
     "back": 1
    },
    "kind": "rollback"
-  },
-  {
-   "args": {
-    "run": 6
-   },
-   "kind": "finish"
-  },
-  {
-   "args": {
-    "days": [
-     0
-    ],
-    "files": 2,
-    "first_key": 30,
-    "id": 2,
-    "rows": 2
-   },
-   "kind": "stage"
   },
   {
    "args": {
@@ -68,30 +62,30 @@
      "max_delete_fraction": 1.0
     },
     "partitions": null,
-    "run": 7
+    "run": 5
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 7
+    "run": 5
    },
    "kind": "step"
   },
   {
    "args": {
-    "id": 2
+    "id": 1
    },
    "kind": "commit-staged"
   },
   {
    "args": {
-    "run": 7
+    "run": 5
    },
    "kind": "finish"
   }
  ],
  "replays": 31,
- "seed": 2,
+ "seed": 1,
  "summary": "3 referenced file(s) missing from storage, 0 with a wrong size"
 }

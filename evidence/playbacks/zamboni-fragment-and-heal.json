@@ -21,7 +21,7 @@
    "removed_data_files": 0,
    "removed_delete_files": 0,
    "sim_time_ms": 0,
-   "snapshot_id": "3751298960610903130",
+   "snapshot_id": "6512521751095624247",
    "snapshot_seq": 1,
    "violation": false
   },
@@ -40,7 +40,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 10800814,
+   "sim_time_ms": 10800695,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -59,8 +59,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 10801078,
-   "snapshot_id": "7942977797069950839",
+   "sim_time_ms": 10801647,
+   "snapshot_id": "108151595914446339",
    "snapshot_seq": 3,
    "violation": false
   },
@@ -79,7 +79,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 21601868,
+   "sim_time_ms": 21602291,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -98,8 +98,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 21602223,
-   "snapshot_id": "519743662975369396",
+   "sim_time_ms": 21602765,
+   "snapshot_id": "7685542872327671477",
    "snapshot_seq": 6,
    "violation": false
   },
@@ -118,7 +118,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 32407252,
+   "sim_time_ms": 32403826,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -137,8 +137,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 32407515,
-   "snapshot_id": "5249162952763918244",
+   "sim_time_ms": 32403997,
+   "snapshot_id": "8448075207758924148",
    "snapshot_seq": 7,
    "violation": false
   },
@@ -157,7 +157,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 43208331,
+   "sim_time_ms": 43204578,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -176,8 +176,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 43208784,
-   "snapshot_id": "5661396917432631688",
+   "sim_time_ms": 43205008,
+   "snapshot_id": "4901946723185018503",
    "snapshot_seq": 9,
    "violation": false
   },
@@ -196,7 +196,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 54010192,
+   "sim_time_ms": 54006142,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -215,8 +215,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 54010875,
-   "snapshot_id": "6858701428070303017",
+   "sim_time_ms": 54006503,
+   "snapshot_id": "3356149657380015698",
    "snapshot_seq": 12,
    "violation": false
   },
@@ -235,7 +235,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 64812725,
+   "sim_time_ms": 64808399,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -254,8 +254,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 64812868,
-   "snapshot_id": "6335783574971172585",
+   "sim_time_ms": 64808555,
+   "snapshot_id": "1516694617739117991",
    "snapshot_seq": 13,
    "violation": false
   },
@@ -274,7 +274,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 75614009,
+   "sim_time_ms": 75609438,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -293,8 +293,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 75614368,
-   "snapshot_id": "8914957020554216793",
+   "sim_time_ms": 75609788,
+   "snapshot_id": "6605323282687871084",
    "snapshot_seq": 15,
    "violation": false
   },
@@ -313,7 +313,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 86416783,
+   "sim_time_ms": 86411279,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -332,8 +332,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 86417027,
-   "snapshot_id": "1316894884761781902",
+   "sim_time_ms": 86411489,
+   "snapshot_id": "2162892103839728432",
    "snapshot_seq": 16,
    "violation": false
   },
@@ -352,7 +352,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 97218393,
+   "sim_time_ms": 97212630,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -371,8 +371,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 97218697,
-   "snapshot_id": "8478330688966119182",
+   "sim_time_ms": 97212960,
+   "snapshot_id": "7827583709060220505",
    "snapshot_seq": 18,
    "violation": false
   },
@@ -391,7 +391,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 108021231,
+   "sim_time_ms": 108014795,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -410,8 +410,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 108021737,
-   "snapshot_id": "7807783379329826823",
+   "sim_time_ms": 108015203,
+   "snapshot_id": "3563772050339088696",
    "snapshot_seq": 21,
    "violation": false
   },
@@ -430,7 +430,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 118825588,
+   "sim_time_ms": 118817821,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -449,8 +449,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 118825900,
-   "snapshot_id": "4875235075115401545",
+   "sim_time_ms": 118817995,
+   "snapshot_id": "4247089631180507952",
    "snapshot_seq": 22,
    "violation": false
   },
@@ -469,7 +469,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 129627249,
+   "sim_time_ms": 129619356,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -488,8 +488,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 129629359,
-   "snapshot_id": "7511061922435121775",
+   "sim_time_ms": 129619647,
+   "snapshot_id": "9166206694082693341",
    "snapshot_seq": 24,
    "violation": false
   },
@@ -508,7 +508,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 140432245,
+   "sim_time_ms": 140423044,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -527,8 +527,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 140432781,
-   "snapshot_id": "4339848962080326002",
+   "sim_time_ms": 140423479,
+   "snapshot_id": "628373015199763143",
    "snapshot_seq": 27,
    "violation": false
   },
@@ -547,7 +547,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 151236304,
+   "sim_time_ms": 151226445,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -566,8 +566,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 151236519,
-   "snapshot_id": "4439931783849201083",
+   "sim_time_ms": 151226604,
+   "snapshot_id": "3014582663306758020",
    "snapshot_seq": 28,
    "violation": false
   },
@@ -586,7 +586,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 162037936,
+   "sim_time_ms": 162028036,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -605,8 +605,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 162038187,
-   "snapshot_id": "7773367689004862872",
+   "sim_time_ms": 162028319,
+   "snapshot_id": "5824406665455552725",
    "snapshot_seq": 30,
    "violation": false
   },
@@ -625,7 +625,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 172843896,
+   "sim_time_ms": 172830369,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -644,7 +644,7 @@
    "reason": "planted stray-stray.parquet",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 172844005,
+   "sim_time_ms": 172830440,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -663,7 +663,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 172852779,
+   "sim_time_ms": 172836489,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -682,8 +682,8 @@
    "reason": "exit 0; stdout: 'db.t: rewrote 30 file(s) (463617 bytes) into 8 (349620 bytes) across 2 compaction group(s)' stderr: ''",
    "removed_data_files": 30,
    "removed_delete_files": 0,
-   "sim_time_ms": 172854459,
-   "snapshot_id": "7723606614133508346",
+   "sim_time_ms": 172837942,
+   "snapshot_id": "7872009988978121520",
    "snapshot_seq": 31,
    "violation": false
   },
@@ -702,7 +702,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 176455509,
+   "sim_time_ms": 176439867,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -721,7 +721,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 176460720,
+   "sim_time_ms": 176444038,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -740,7 +740,7 @@
    "reason": "exit 0; stdout: 'db.t: expired 30 snapshot(s), retained 1, deleted 60 file(s)' stderr: ''",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 176461896,
+   "sim_time_ms": 176445151,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -759,7 +759,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 176463698,
+   "sim_time_ms": 176446810,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -778,7 +778,7 @@
    "reason": "exit 0; stdout: 'db.t: scanned 75 file(s), 44 referenced, 31 unreferenced\\n  deleted 0 file(s) (0B)\\n  31 file(s) (452.8KiB) left in place: younger than the 1-day age guard' stderr: ''",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 176463800,
+   "sim_time_ms": 176447005,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -798,7 +798,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 522063831,
+   "sim_time_ms": 522047043,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -817,7 +817,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 522065952,
+   "sim_time_ms": 522048111,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -836,7 +836,7 @@
    "reason": "exit 0; stdout: 'db.t: scanned 75 file(s), 44 referenced, 31 unreferenced\\n  deleted 31 file(s) (452.8KiB)' stderr: 'warning: a zero-day age guard will delete files a writer may still be committing. Only safe when nothing else is writing.'",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 522066826,
+   "sim_time_ms": 522048945,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -855,7 +855,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 522067325,
+   "sim_time_ms": 522049274,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false

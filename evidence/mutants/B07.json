@@ -4,11 +4,12 @@
   {
    "args": {
     "days": [
+     1,
      2
     ],
-    "files": 2,
-    "first_key": 23,
-    "rows": 10,
+    "files": 1,
+    "first_key": 1,
+    "rows": 12,
     "via": "direct",
     "writer": 0
    },
@@ -29,22 +30,48 @@
   },
   {
    "args": {
-    "engine": 0,
+    "engine": 1,
     "op": "compact",
-    "options": {},
+    "options": {
+     "max_group_bytes": 1
+    },
     "partitions": null,
-    "run": 1
+    "run": 2
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 1
+    "run": 2
    },
-   "kind": "finish"
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 2
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 2
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 2
+   },
+   "kind": "step"
+  },
+  {
+   "args": {
+    "run": 2
+   },
+   "kind": "step"
   }
  ],
- "replays": 19,
+ "replays": 31,
  "seed": 1,
- "summary": "current snapshot 122194789563006424 differs from the model: 1 missing, 0 unexpected, 0 changed"
+ "summary": "current snapshot 8502820743638064418 differs from the model: 1 missing, 0 unexpected, 0 changed"
 }

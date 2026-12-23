@@ -127,34 +127,34 @@ was detected in no search, and 10 when the unpatched control violated anything.
 <!-- generated:mutants -->
 | Id | Mistake | Expected | Status | Detected | Other | Median steps to detect | Decision |
 |---|---|---|---|---|---|---|---|
-| B01 | Skip validation of new position deletes against the rewrite group | I5 | ran | 10 of 20 | 0 | 29 |  |
-| B02 | Commit replacement files with a new sequence number instead of the starting one | I5 | ran | 7 of 20 | 0 | 63 |  |
-| B03 | Orphan cleanup ignores the grace window | I3, I4 | ran | 6 of 20 | 0 | 31.5 |  |
-| B04 | Reachable set computed from main only | I2, I3 | ran | 16 of 20 | 0 | 50.5 |  |
-| B05 | Expiry deletes a file still referenced through a manifest shared with a retained snapshot | I2, I3 | ran | 0 of 20 | 0 | n/a | Masked by the engine's deletion proof (docs/adr/0035): every delete is checked again against the table metadata as re-read at delete time, so this one mistake cannot remove a referenced file and no invariant is violated. The searches do catch it once the proof's reachability condition is removed as well; see the entry B05+P01. |
-| B06 | Orphan cleanup computes the reachable set before listing | I3 | ran | 0 of 20 | 0 | n/a | Masked by the engine's deletion proof (docs/adr/0035): every delete is checked again against the table metadata as re-read at delete time, so this one mistake cannot remove a referenced file and no invariant is violated. The searches do catch it once the proof's reachability condition is removed as well; see the entry B06+P01. |
-| B07 | Equality-delete applicability uses <= instead of < | I1 | ran | 16 of 20 | 0 | 52.5 |  |
-| B08 | Off-by-one when applying positions (1-based) | I1 | ran | 18 of 20 | 0 | 25 |  |
-| B09 | Last record batch of a bin dropped on flush | I1 | ran | 20 of 20 | 0 | 10.5 |  |
+| B01 | Skip validation of new position deletes against the rewrite group | I5 | ran | 14 of 20 | 0 | 49 |  |
+| B02 | Commit replacement files with a new sequence number instead of the starting one | I5 | ran | 5 of 20 | 0 | 71 |  |
+| B03 | Orphan cleanup ignores the grace window | I3, I4 | ran | 7 of 20 | 0 | 24 |  |
+| B04 | Reachable set computed from main only | I2, I3, I8 | ran | 14 of 20 | 0 | 27.5 |  |
+| B05 | Expiry deletes a file still referenced through a manifest shared with a retained snapshot | I2, I3, I8 | ran | 20 of 20 | 0 | 22.5 |  |
+| B06 | Orphan cleanup computes the reachable set before listing | I3, I8 | ran | 9 of 20 | 0 | 41 |  |
+| B07 | Equality-delete applicability uses <= instead of < | I1 | ran | 14 of 20 | 0 | 41.5 |  |
+| B08 | Off-by-one when applying positions (1-based) | I1 | ran | 19 of 20 | 0 | 32 |  |
+| B09 | Last record batch of a bin dropped on flush | I1 | ran | 20 of 20 | 0 | 8.50 |  |
 | B10 | Rows written under the wrong partition value | I1, I7 | ran | 20 of 20 | 0 | 11 |  |
-| B11 | Retry rebuilds manifests without re-running validation | I5 | ran | 3 of 20 | 0 | 23 |  |
-| B12 | Files deleted after an ambiguous commit that actually landed | I3 | ran | 5 of 20 | 0 | 19 |  |
+| B11 | Retry rebuilds manifests without re-running validation | I5 | ran | 3 of 20 | 0 | 49 |  |
+| B12 | Files deleted after an ambiguous commit that actually landed | I3 | ran | 3 of 20 | 0 | 67 |  |
 | B13 | Row lineage columns not preserved (v3) | I6 | not_applicable | 0 of 0 | 0 | n/a | Not applicable (docs/adr/0005): no engine under test rewrites rows of a format v3 table, so there is no code that could lose row lineage; compaction of v3 tables is refused. |
-| B14 | Snapshot summary counts computed from planned rather than committed files | I7 | ran | 19 of 20 | 1 | 11 |  |
-| B15 | Conflict swallowed and reported as success | I8 | ran | 13 of 20 | 0 | 51 |  |
-| B16 | Dangling-delete pass removes a delete that still applies to a live file | I1, I5 | ran | 7 of 20 | 0 | 34 |  |
-| B05+P01 | B05 together with a deletion proof that ignores reachability | I2, I3 | ran | 18 of 20 | 0 | 35 |  |
-| B06+P01 | B06 together with a deletion proof that ignores reachability | I3 | ran | 9 of 20 | 0 | 25 |  |
-| B12+P01 | B12 together with a deletion proof that ignores reachability | I3 | ran | 9 of 20 | 0 | 19 |  |
-| B17 | After an ambiguous commit attempt a later error is reported as a definite failure, so the files are deleted | I1, I2, I3 | ran | 5 of 20 | 0 | 19 |  |
-| B18 | Expiry commits with the table UUID as its only requirement and does not check the committed metadata | I1, I2, I3 | ran | 3 of 20 | 0 | 37 |  |
-| B19 | A delete file is dropped because an earlier group rewrote its data files, without checking the head | I1, I5 | ran | 3 of 20 | 0 | 54 |  |
-| B20 | The deletion proof does not look for other tables at an overlapping location | I3 | ran | 8 of 20 | 0 | 33 |  |
-| B21 | The path guard accepts a location that ends with a slash | I3 | ran | 0 of 20 | 0 | n/a | Masked by the local store (docs/adr/0071): the store refuses a location the filesystem would rewrite, so the delete of the alias fails and the live file stays. The searches catch the mistake once the store follows such paths as well; see the entry B21+S01. On an object store the alias is another key and names nothing. |
-| B22 | Expiry reads the requested age as an absolute time | I2 | ran | 0 of 20 | 0 | n/a | Not expressible as a violation: with the age read as an absolute time the cutoff lies decades back and the expiry removes nothing. No invariant is violated by an expiry that does too little. The subject check of the scenarios (expire:removed-snapshot) reports such a run as not_exercised, and tests/engine/test_expiry.py covers the arithmetic. The opposite mistake, a timestamp read as an age, would remove snapshots younger than the requested age, which I2 reports. |
-| B21+S01 | B21 together with a local store that opens the file a rewritten path resolves to | I3 | ran | 5 of 20 | 0 | 49 |  |
-| S01 | The local store opens the file a rewritten path resolves to, with no other mistake | I3 | ran | 0 of 20 | 0 | n/a | Not detected by design: the path guard refuses the spelling before any request reaches the store, so this change alone has no effect. The row shows that the detections of B21+S01 need both patches. |
-| P01 | Deletion proof ignores reachability, with no other mistake | I3 | ran | 0 of 20 | 0 | n/a | Not detected by design (docs/adr/0035): the proof's reachability condition is a second check behind the planning code, so removing it alone changes no behaviour until another mistake hands the proof a referenced file. The harness therefore does not test this check; tests/engine/test_proof.py does. The row shows that the detections of the compound entries come from their B patch. |
+| B14 | Snapshot summary counts computed from planned rather than committed files | I7 | ran | 19 of 20 | 1 | 10 |  |
+| B15 | Conflict swallowed and reported as success | I8 | ran | 9 of 20 | 0 | 28 |  |
+| B16 | Dangling-delete pass removes a delete that still applies to a live file | I1, I5 | ran | 7 of 20 | 0 | 41 |  |
+| B05+P01 | B05 together with a deletion proof that ignores reachability | I2, I3, I8 | ran | 20 of 20 | 0 | 22.5 |  |
+| B06+P01 | B06 together with a deletion proof that ignores reachability | I3, I8 | ran | 15 of 20 | 0 | 30 |  |
+| B12+P01 | B12 together with a deletion proof that ignores reachability | I3 | ran | 13 of 20 | 0 | 48 |  |
+| B17 | After an ambiguous commit attempt a later error is reported as a definite failure, so the files are deleted | I1, I2, I3 | ran | 3 of 20 | 0 | 67 |  |
+| B18 | Expiry commits with the table UUID as its only requirement and does not check the committed metadata | I1, I2, I3 | ran | 3 of 20 | 0 | 43 |  |
+| B19 | A delete file is dropped because an earlier group rewrote its data files, without checking the head | I1, I5 | ran | 5 of 20 | 0 | 54 |  |
+| B20 | The deletion proof does not look for other tables at an overlapping location | I3 | ran | 5 of 20 | 0 | 24 |  |
+| B21 | The path guard accepts a location that ends with a slash | I3 | ran | 0 of 20 | 0 | n/a | Masked by the local store (docs/adr/0071): the store refuses a location the filesystem would rewrite, so the delete of the alias fails and the live file stays. The searches catch the mistake once the store follows such paths as well; see the entry B21+S01. On an object store the alias is another key and names nothing, so a request for it is no violation either (docs/adr/0130). |
+| B22 | Expiry reads the requested age as an absolute time | I2, I9 | ran | 20 of 20 | 0 | 15 |  |
+| B21+S01 | B21 together with a local store that opens the file a rewritten path resolves to | I3 | ran | 2 of 20 | 0 | 59.5 |  |
+| S01 | The local store opens the file a rewritten path resolves to, with no other mistake | I3 | ran | 0 of 20 | 0 | n/a | Not observable (docs/adr/0130): the path guard refuses the spelling before any request reaches the store, and the metadata location, which passes no guard, is written by the catalog itself. So nothing a search can put into the table reaches the changed code. The row shows that the detections of B21+S01 need both patches. |
+| P01 | Deletion proof ignores reachability, with no other mistake | I3 | ran | 8 of 20 | 0 | 49.5 |  |
 <!-- /generated:mutants -->
 
 Rows that are not independent mistakes: `B05+P01`, `B06+P01`, `B12+P01` and `B21+S01`
@@ -173,12 +173,12 @@ Measured in the 20 control searches of the published run (90 steps each):
 
 | Operation | Finished runs | With work |
 |---|---|---|
-| compact | 177 | 121 |
-| dangling | 24 | 5 |
-| expire | 83 | 36 |
-| orphans | 81 | 30 |
+| compact | 157 | 119 |
+| dangling | 16 | 2 |
+| expire | 75 | 40 |
+| orphans | 78 | 23 |
 
-The operation that had work least often is `dangling`: 5 runs in 20 searches.
+The operation that had work least often is `dangling`: 2 runs in 20 searches.
 <!-- /generated:control-work -->
 
 The same counts are in `evidence/mutants.json` under `control.work` and at the end of

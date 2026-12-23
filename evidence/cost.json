@@ -1,22 +1,22 @@
 {
  "coefficients": {
   "avg_row_bytes": 30.908330705882353,
-  "fit_r2": 0.9794183954958285,
-  "note": "least squares over 15 layouts on local disk, DuckDB full-scan aggregate on one thread, median of 11 scans per layout; fixed term 0.284 ms per query is not part of the two coefficients; local disk understates object-store per-request latency",
-  "per_file_open_ms": 0.2605859907788399,
-  "per_mb_scan_ms": 5.002258053399841,
+  "fit_r2": 0.9740751806987659,
+  "note": "least squares over 15 layouts on local disk, DuckDB full-scan aggregate on one thread, median of 11 scans per layout; fixed term 5.021 ms per query is not part of the two coefficients; local disk understates object-store per-request latency",
+  "per_file_open_ms": 0.13302976188530868,
+  "per_mb_scan_ms": 4.081936278693022,
   "requests_per_file_read": 1.0,
   "requests_per_file_write": 1.0
  },
- "generated_at": "2026-12-15T06:18:14Z",
+ "generated_at": "2026-12-23T02:40:38Z",
  "kind": "cost",
  "operations": [
   {
    "id": "model.compact",
    "label": "Compaction of every partition",
    "measured": {
-    "bytes_read": 10479327,
-    "bytes_written": 8156315,
+    "bytes_read": 10474665,
+    "bytes_written": 8154451,
     "class_a": 32,
     "class_b": 228,
     "free_ops": 0
@@ -31,7 +31,7 @@
    "op": "compact",
    "payback_reads": 2.8499999999999996,
    "predicted": {
-    "bytes_read": 10817221,
+    "bytes_read": 10817231,
     "bytes_written": 8139831,
     "class_a": 16,
     "class_b": 256,
@@ -44,8 +44,8 @@
    "id": "model.dangling",
    "label": "Dangling-delete removal",
    "measured": {
-    "bytes_read": 66554,
-    "bytes_written": 6840,
+    "bytes_read": 65697,
+    "bytes_written": 6761,
     "class_a": 2,
     "class_b": 12,
     "free_ops": 0
@@ -73,7 +73,7 @@
    "id": "model.expire",
    "label": "Snapshot expiry with file cleanup",
    "measured": {
-    "bytes_read": 382991,
+    "bytes_read": 379265,
     "bytes_written": 0,
     "class_a": 0,
     "class_b": 314,
@@ -102,7 +102,7 @@
    "id": "model.orphans",
    "label": "Orphan cleanup",
    "measured": {
-    "bytes_read": 27010,
+    "bytes_read": 26619,
     "bytes_written": 0,
     "class_a": 1,
     "class_b": 11,
@@ -131,8 +131,8 @@
    "id": "engine.compact",
    "label": "Compaction of every partition through the counting S3 proxy",
    "measured": {
-    "bytes_read": 5936540,
-    "bytes_written": 4903748,
+    "bytes_read": 5933694,
+    "bytes_written": 4901609,
     "class_a": 20,
     "class_b": 409,
     "free_ops": 0
@@ -158,7 +158,7 @@
   }
  ],
  "prediction_error": {
-  "bytes_written_median_abs_pct": 0.202101071378435,
+  "bytes_written_median_abs_pct": 0.17928858730035904,
   "class_a_median_abs_pct": 0.0,
   "class_b_median_abs_pct": 0.0
  },

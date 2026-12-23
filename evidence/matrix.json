@@ -230,7 +230,7 @@
    "finding_status": null,
    "invariant": null,
    "playback": "pyiceberg-race-the-merge",
-   "reason": "no invariant violated in 23 steps; maintenance runs ended: 1 committed, 2 failed, 1 unsupported (not offered: compact)",
+   "reason": "no invariant violated in 23 steps; maintenance runs ended: 1 committed, 1 unsupported, 2 validation (not offered: compact)",
    "scenario": "race-the-merge",
    "seeds": 1,
    "status": "pass",
@@ -299,14 +299,11 @@
    "engine": "pyiceberg",
    "finding_status": null,
    "invariant": null,
-   "missing": [
-    "maintainers:overlapped>=2"
-   ],
    "playback": "pyiceberg-two-maintainers",
-   "reason": "the subject of the scenario did not occur: not seen: a run of one maintainer that had work overlapped a run of the other (maintainers:overlapped>=2); no invariant violated in 25 steps; maintenance runs ended: 2 committed, 1 failed, 2 unsupported (not offered: orphans)",
+   "reason": "no invariant violated in 25 steps; maintenance runs ended: 2 committed, 2 unsupported, 1 validation (not offered: orphans)",
    "scenario": "two-maintainers",
    "seeds": 1,
-   "status": "not_exercised",
+   "status": "pass",
    "subject": "Two compactions that both had work overlap, then expiry and cleanup overlap.",
    "tier": "engine"
   },
@@ -463,7 +460,7 @@
    "version": "v0.8.0"
   }
  ],
- "generated_at": "2026-12-15T06:17:23Z",
+ "generated_at": "2026-12-23T01:37:39Z",
  "kind": "matrix",
  "scenarios": [
   {

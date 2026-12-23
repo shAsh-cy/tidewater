@@ -6,111 +6,60 @@
     "days": [
      0
     ],
-    "files": 1,
-    "first_key": 37,
-    "rows": 5,
-    "via": "direct",
-    "writer": 0
+    "files": 2,
+    "first_key": 46,
+    "id": 2,
+    "rows": 6
    },
-   "kind": "append"
+   "kind": "stage"
   },
   {
    "args": {
-    "keys": [
-     32,
-     34,
-     35,
-     40
-    ],
-    "mode": "equality",
-    "writer": 0
+    "force": true,
+    "ms": 345600000
    },
-   "kind": "delete"
+   "kind": "advance"
   },
   {
    "args": {
-    "engine": 0,
-    "op": "compact",
+    "engine": 1,
+    "op": "orphans",
     "options": {
-     "max_group_bytes": 1
+     "allow_delete": true,
+     "grace_ms": 259200000,
+     "max_delete_fraction": 1.0
     },
     "partitions": null,
-    "run": 14
+    "run": 7
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 14
+    "run": 7
    },
    "kind": "step"
   },
   {
    "args": {
-    "run": 14
+    "run": 7
    },
    "kind": "step"
   },
   {
    "args": {
-    "run": 14
+    "id": 2
    },
-   "kind": "step"
+   "kind": "commit-staged"
   },
   {
    "args": {
-    "run": 14
-   },
-   "kind": "step"
-  },
-  {
-   "args": {
-    "run": 14
-   },
-   "kind": "step"
-  },
-  {
-   "args": {
-    "back": 1
-   },
-   "kind": "rollback"
-  },
-  {
-   "args": {
-    "count": 1,
-    "delete_keys": [],
-    "engine": 1,
-    "fault": "ambiguous-late",
-    "first_key": 42,
-    "late_loads": 3,
-    "path_part": "",
-    "rows": 2,
-    "skew_ms": 0,
-    "store_op": null,
-    "then": [
-     "commit-error"
-    ]
-   },
-   "kind": "arm"
-  },
-  {
-   "args": {
-    "engine": 1,
-    "op": "compact",
-    "options": {},
-    "partitions": null,
-    "run": 15
-   },
-   "kind": "start"
-  },
-  {
-   "args": {
-    "run": 15
+    "run": 7
    },
    "kind": "finish"
   }
  ],
- "replays": 31,
- "seed": 2,
- "summary": "1 referenced file(s) missing from storage, 0 with a wrong size"
+ "replays": 17,
+ "seed": 1,
+ "summary": "2 referenced file(s) missing from storage, 0 with a wrong size"
 }

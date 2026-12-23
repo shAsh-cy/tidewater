@@ -7,7 +7,20 @@
      0
     ],
     "files": 1,
-    "first_key": 8,
+    "first_key": 12,
+    "rows": 3,
+    "via": "direct",
+    "writer": 0
+   },
+   "kind": "append"
+  },
+  {
+   "args": {
+    "days": [
+     0
+    ],
+    "files": 1,
+    "first_key": 15,
     "rows": 4,
     "via": "direct",
     "writer": 0
@@ -16,27 +29,14 @@
   },
   {
    "args": {
-    "keys": [
-     3,
-     4,
-     11
-    ],
-    "mode": "position",
-    "writer": 0
-   },
-   "kind": "delete"
-  },
-  {
-   "args": {
     "count": 1,
     "delete_keys": [
-     9,
-     10,
+     1,
      13
     ],
     "engine": 1,
     "fault": "conflict",
-    "first_key": 15,
+    "first_key": 26,
     "path_part": "",
     "rows": 2,
     "skew_ms": 0,
@@ -50,18 +50,18 @@
     "op": "compact",
     "options": {},
     "partitions": null,
-    "run": 5
+    "run": 4
    },
    "kind": "start"
   },
   {
    "args": {
-    "run": 5
+    "run": 4
    },
    "kind": "finish"
   }
  ],
- "replays": 31,
+ "replays": 20,
  "seed": 2,
- "summary": "2 row(s) deleted by a committed operation are back in snapshot 7646064747837157338"
+ "summary": "1 row(s) deleted by a committed operation are back in snapshot 7646064747837157338"
 }

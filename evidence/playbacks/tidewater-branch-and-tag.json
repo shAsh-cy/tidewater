@@ -21,7 +21,7 @@
    "removed_data_files": 0,
    "removed_delete_files": 0,
    "sim_time_ms": 0,
-   "snapshot_id": "7956061453055510281",
+   "snapshot_id": "6190900915817893591",
    "snapshot_seq": 10,
    "violation": false
   },
@@ -39,8 +39,8 @@
    "reason": "release",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 5303,
-   "snapshot_id": "7956061453055510281",
+   "sim_time_ms": 4005,
+   "snapshot_id": "6190900915817893591",
    "snapshot_seq": 10,
    "violation": false
   },
@@ -58,8 +58,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 5953,
-   "snapshot_id": "2130717227142563135",
+   "sim_time_ms": 4632,
+   "snapshot_id": "29090778508837569",
    "snapshot_seq": 12,
    "violation": false
   },
@@ -77,8 +77,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 11240,
-   "snapshot_id": "4397181520337456151",
+   "sim_time_ms": 6313,
+   "snapshot_id": "1754697485265358722",
    "snapshot_seq": 13,
    "violation": false
   },
@@ -96,8 +96,8 @@
    "reason": "audit",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 12231,
-   "snapshot_id": "4397181520337456151",
+   "sim_time_ms": 7421,
+   "snapshot_id": "1754697485265358722",
    "snapshot_seq": 13,
    "violation": false
   },
@@ -115,8 +115,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 12960,
-   "snapshot_id": "1726142699871618063",
+   "sim_time_ms": 8092,
+   "snapshot_id": "1215936990248651645",
    "snapshot_seq": 15,
    "violation": false
   },
@@ -134,8 +134,8 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 15514,
-   "snapshot_id": "4367456265439626955",
+   "sim_time_ms": 10360,
+   "snapshot_id": "7123351133842458685",
    "snapshot_seq": 16,
    "violation": false
   },
@@ -153,7 +153,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 18526,
+   "sim_time_ms": 12085,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -172,7 +172,7 @@
    "reason": "4 of 4 group(s) committed",
    "removed_data_files": 3,
    "removed_delete_files": 2,
-   "sim_time_ms": 21040,
+   "sim_time_ms": 14075,
    "snapshot_id": "1207707741881111634",
    "snapshot_seq": 20,
    "violation": false
@@ -192,7 +192,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432024974,
+   "sim_time_ms": 432018590,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -211,7 +211,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432026834,
+   "sim_time_ms": 432019647,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -227,10 +227,10 @@
    "outcome": "committed",
    "partition": null,
    "phase": "cleanup",
-   "reason": "expired 17 snapshot(s), removed 0 ref(s); deleted 40 file(s), 245278 bytes",
+   "reason": "expired 17 snapshot(s), removed 0 ref(s); deleted 40 file(s), 244075 bytes",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432028907,
+   "sim_time_ms": 432021412,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -249,7 +249,7 @@
    "reason": "started",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432032143,
+   "sim_time_ms": 432023534,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -268,7 +268,7 @@
    "reason": "no orphan files past the grace window",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432032268,
+   "sim_time_ms": 432023754,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false
@@ -287,7 +287,7 @@
    "reason": "",
    "removed_data_files": 0,
    "removed_delete_files": 0,
-   "sim_time_ms": 432032344,
+   "sim_time_ms": 432023811,
    "snapshot_id": null,
    "snapshot_seq": null,
    "violation": false

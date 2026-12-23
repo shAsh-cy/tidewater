@@ -4,12 +4,11 @@
   {
    "args": {
     "days": [
-     1,
-     2
+     1
     ],
     "files": 1,
-    "first_key": 1,
-    "rows": 12,
+    "first_key": 24,
+    "rows": 3,
     "via": "direct",
     "writer": 0
    },
@@ -21,21 +20,8 @@
      1
     ],
     "files": 1,
-    "first_key": 13,
-    "rows": 6,
-    "via": "direct",
-    "writer": 0
-   },
-   "kind": "append"
-  },
-  {
-   "args": {
-    "days": [
-     2
-    ],
-    "files": 1,
-    "first_key": 19,
-    "rows": 4,
+    "first_key": 27,
+    "rows": 3,
     "via": "direct",
     "writer": 0
    },
@@ -51,14 +37,14 @@
    "args": {
     "action": {
      "args": {
-      "back": 2,
-      "name": "late-2"
+      "back": 3,
+      "name": "late-1"
      },
      "kind": "tag"
     },
     "count": 1,
     "delete_keys": [],
-    "engine": 1,
+    "engine": 0,
     "fault": "conflict",
     "first_key": 0,
     "path_part": "",
@@ -70,12 +56,12 @@
   },
   {
    "args": {
-    "engine": 1,
+    "engine": 0,
     "op": "expire",
     "options": {
      "allow_delete": true,
      "older_than_age_ms": 0,
-     "retain_last": 2
+     "retain_last": 1
     },
     "partitions": null,
     "run": 5
@@ -89,7 +75,7 @@
    "kind": "finish"
   }
  ],
- "replays": 31,
- "seed": 1,
- "summary": "ref 'late-2', set at step 6 to snapshot 2101732272116196176, is gone"
+ "replays": 27,
+ "seed": 14,
+ "summary": "ref 'late-1', set at step 5 to snapshot 3962391244937328622, is gone"
 }
