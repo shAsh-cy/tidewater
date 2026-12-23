@@ -336,7 +336,39 @@ Each review under `docs/reviews/` ends with a table of resolutions. Left open:
 | final-reuse | M3 remainder: `bench/model.py` and `tests/support/env.py` both build the store, catalog and committer stack | ADR 0122: the two environments share the day layout and nothing else; the four lines stay |
 | final-reuse | L1 remainder: every table of `meter/price_tables.toml` repeats the class of each operation | A price table is a record of one provider's page and is read as a whole; the default mapping is used only where no table is given |
 
+## Tests that fail now and then
+
+Two tests in `tests/stack/test_proxy.py`, the tests of the recording S3 proxy, are intermittent. On
+2026-12-23 the fast tests ran six times on the same code, between 02:55 and 06:37 UTC. The fourth run
+failed in the first test below and the fifth in the second. The other four passed. Neither test is
+repaired, so `make check-fast` can fail in one of them without a fault in the change under test.
+
+| Test | What failed | Repeated afterwards | Cause |
+|---|---|---|---|
+| `test_requests_are_recorded_by_client_label` | The list of recorded requests held a HEAD where the test expects the GET sent before it | Passed 25 of 25 times alone, and in 24 of 24 runs of the file, four at a time | Known. The proxy records a request after it has answered it, so a client can send the next request, on another connection, before the first is on record. A script that delays the first record by 0.2 s gives the wrong order, with the same requests and bytes. Other tests of the file that check an order, such as `test_set_operation_relabels_a_client`, can fail the same way; none was seen to |
+| `test_unreachable_upstream_is_not_metered` | The proxy should answer 502 when nothing listens behind it. The client got no answer in 20 s | Passed in 24 of 24 runs of the file, four at a time | Unknown. It is not shown whether the test or the proxy is at fault |
+
+Could either affect a published result?
+
+- **The order of the records: no.** The matrix and the benchmarks wait until every request under way is
+  on record. Then they count requests, add up bytes and look up deleted files by name, and none of that
+  depends on the order. `make engine-smoke` does replay the records in order, so a wrong order could
+  fail a good run there. It passed.
+- **The missing answer: it could, and this is not ruled out.** If the proxy can lose an answer, a step
+  could fail, a measurement could be too slow, and a cell could end as not exercised or not run. A
+  reader that fails twice is reported as a violation. Lost rows would not look present, because a read
+  without an answer returns no rows. A forbidden delete could be missed: that check uses the
+  proxy's records, and a delete that the store never answered is not on record.
+- **What the published evidence shows.** Without the time the harness adds itself, no two steps in the
+  27 playbacks are more than 7 s apart. The five run times of each engine in the benchmarks differ by
+  less than 3 s. No failed maintenance step in a playback names a request to the S3 proxy that timed
+  out.
+- **What it cannot show.** One cell has no playback. A query time is a median of three, which hides one
+  slow execution. A read that fails is tried once more and the first failure is not recorded, because
+  reads through this proxy timed out now and then on a loaded machine (ADR 0036). Whether that has the
+  same cause is not known.
+
 ## Left for the owner
 
-`docs/PUBLISHING.md`: report the pending finding, take the benchmarks again on a quiet machine, check the
-upstream items on the day, run the workflows once by hand.
+`docs/PUBLISHING.md`: publish the reported finding when its details may be public, take the benchmarks
+again on a quiet machine, check the upstream items on the day, run the workflows once by hand.

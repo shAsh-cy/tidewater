@@ -54,8 +54,8 @@ Run through its command line with default settings (ADR 0042).
 - `merge-pressure`: not_exercised. The scenario needs a dangling delete removal that commits.
   In this run Zamboni reported dangling delete files and kept them, so the subject did not
   occur. Why it kept them was not investigated; keeping a file violates no invariant.
-- `ambiguous-commit`: **finding, report pending.** Details are withheld until the maintainers
-  have the report. The cell in `evidence/` holds none, and there is no playback of it.
+- `ambiguous-commit`: **finding, reported privately** on 2026-12-23. Details are withheld. The cell
+  in `evidence/` holds none, and there is no playback of it.
 
 ### pyiceberg 0.12.0 (Tidewater's overwrite recipe, not a PyIceberg feature)
 
