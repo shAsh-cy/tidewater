@@ -265,6 +265,14 @@ manifests alone. Manifests without equality deletes carry the wrong type too; Sp
 A stricter reader may refuse them (reported for iceberg-cpp, not tested here), and they are corrected
 only when an operation happens to rewrite them (ADR 0133).
 
+## The live site
+
+<https://tidewater.ashyato4.workers.dev/>, since 2026-12-23, on Cloudflare. On that day a script opened the six pages
+at two sizes in two themes, the seven scenarios, all 28 squares of the matrix and the old addresses in
+Chromium, and loaded each a second time. No page had an error in the console or a failed request, and
+none asked another host for anything. A frame around the site is refused. The site does not follow
+`main` by itself: `docs/PUBLISHING.md` has the commands that deploy it again.
+
 ## Never run
 
 - The GitHub Actions workflows `.github/workflows/gate.yml` and `nightly-conformance.yml` on
@@ -274,7 +282,6 @@ only when an operation happens to rewrite them (ADR 0133).
   were not attempted.
 - Spark in the engine tier: not as an engine, and not as a reader there. It reads the model tier and
   is a baseline of the published benchmark (ADR 0133).
-- Deployment of the web app (`docs/PUBLISHING.md`).
 - PyIceberg's integration tests for the prepared upstream patch (they need Docker). See
   `docs/UPSTREAM.md`.
 - Engines at any version other than the one in `docs/FINDINGS.md`.
@@ -329,7 +336,7 @@ Each review under `docs/reviews/` ends with a table of resolutions. Left open:
 | final-reuse | M3 remainder: `bench/model.py` and `tests/support/env.py` both build the store, catalog and committer stack | ADR 0122: the two environments share the day layout and nothing else; the four lines stay |
 | final-reuse | L1 remainder: every table of `meter/price_tables.toml` repeats the class of each operation | A price table is a record of one provider's page and is read as a whole; the default mapping is used only where no table is given |
 
-## Things the owner must do before publishing
+## Left for the owner
 
 `docs/PUBLISHING.md`: report the pending finding, take the benchmarks again on a quiet machine, check the
 upstream items on the day, run the workflows once by hand.

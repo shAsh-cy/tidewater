@@ -1,5 +1,28 @@
 # Tidewater
 
+Tidewater runs the programs that maintain Apache Iceberg tables against live writers and faults, and
+checks after every step that no row was lost, changed or brought back.
+
+**Live site: <https://tidewater.ashyato4.workers.dev/>**. It shows recorded results.
+
+[![The landing page of Tidewater: the question "Does table maintenance lose your data?" above a sea with small orange files](docs/screenshots/landing-hero-fragmented-1366x768-light.png)](https://tidewater.ashyato4.workers.dev/)
+
+Every engine in every scenario. Choose a square [on the site](https://tidewater.ashyato4.workers.dev/explore/matrix/) to
+replay its run. The run behind the finding is withheld until its report is public.
+
+[![A table of engines and scenarios with the result of each run](docs/screenshots/matrix-ready-1366x768-light.png)](https://tidewater.ashyato4.workers.dev/explore/matrix/)
+
+Run a scenario on your own machine and see it in the same pages. "Quickstart" below lists what this
+needs.
+
+```
+make setup
+(cd web && npm run build)
+uv run tidewater live --scenario fragment-and-heal
+```
+
+## What it is
+
 Tidewater is a conformance and cost harness for Apache Iceberg table maintenance, with a small
 reference maintenance engine. The harness drives writers and a maintenance engine against the
 same table, keeps its own model of what the table must contain, and checks nine invariants
@@ -118,8 +141,7 @@ uv run tidewater apply --help     # deletes nothing without --allow-delete
   The run is then reported as not run (ADR 0129).
 - The harness's world is one large class (ADR 0095), and concurrent object-store requests
   were left out to keep the model tier's request order fixed (ADR 0104).
-- The CI workflows under `.github/workflows/` and the deployment steps in
-  `docs/PUBLISHING.md` were written and never executed.
+- The CI workflows under `.github/workflows/` were written and have never run on GitHub.
 
 ## Documents
 

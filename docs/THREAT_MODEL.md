@@ -135,4 +135,5 @@ real data in it and do not expose its ports.
   is a working directory and an environment, not a kernel boundary: a child that starts its
   own session escapes the process-group kill, and captured output is not bounded.
 - The Content Security Policy of the site is a `<meta>` tag, which cannot carry
-  `frame-ancestors`; a host that serves the site should send the header.
+  `frame-ancestors`. `web/public/_headers` makes Cloudflare send it, and the live site cannot be
+  framed. Another host has to be told in its own way.

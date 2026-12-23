@@ -226,8 +226,7 @@ When it fails: "command not found" is the first problem in part 5.
 
 ### Get the project
 
-Not run by the test: it starts from a copy of its own. The address works once the project is published
-there.
+Not run by the test: it starts from a copy of its own.
 
 ```sh
 git clone https://github.com/shAsh-cy/tidewater.git

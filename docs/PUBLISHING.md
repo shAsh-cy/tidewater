@@ -1,8 +1,8 @@
 # Publishing
 
-The steps below are for the owner.
-Commands that touch GitHub or Cloudflare were not run during the build, so check each against
-the service's current documentation on the day.
+The steps below are for the owner. `main` was pushed to GitHub and the site was deployed to Cloudflare
+on 2026-12-23. The workflows have never run on GitHub. Check each command against the service's
+current documentation on the day.
 
 ## Before the first push
 
@@ -91,47 +91,46 @@ Steps:
 ## Deploy the web app
 
 The web app is static files with no backend. The build copies `evidence/*.json` into the
-output so that the page shows the committed evidence.
+output so that the page shows the committed evidence. It is live at
+<https://tidewater.ashyato4.workers.dev/> and does not follow `main` by itself: deploy it again after a change
+of the evidence, the guide or the site.
 
-1. Build:
+1. Build. The address goes into what a link to the page shows elsewhere:
 
    ```
    cd web
    npm ci
-   npm run build
+   TIDEWATER_SITE_URL=https://tidewater.ashyato4.workers.dev npm run build
+   uv run python ../tools/check_disclosure.py --site dist
    ```
 
    The output is `web/dist`.
 
-2. Deploy `web/dist` as static assets on Cloudflare. At the time of writing this needs a free
-   account and no payment card for static assets; confirm that on the day. With Wrangler:
+2. Deploy it as static assets of a Cloudflare Worker. This was done with Wrangler 4.177.0:
 
    ```
    npx wrangler login
-   npx wrangler pages deploy dist --project-name tidewater
+   npx wrangler deploy --name tidewater --assets dist --compatibility-date 2026-12-17
    ```
 
-   Cloudflare has been moving static hosting from Pages to Workers static assets; if the
-   command above is refused, follow the current "static assets" guide and point it at
-   `web/dist`.
+   The first deployment used `npx wrangler pages deploy dist --project-name tidewater`. Cloudflare now
+   turns that into a Worker, and Wrangler then changes `package.json`, its lock file and `.gitignore`
+   and writes a `wrangler.jsonc` with another name. None of that is needed or kept here. A new address
+   answers 404 for some seconds.
 
-3. The page sets its content security policy in a `<meta>` tag. A `<meta>` policy cannot carry
-   `frame-ancestors`, so add a response header at the host to stop the page being framed. On
-   Cloudflare, a file named `_headers` in the deployed directory does this:
+3. The page sets its content security policy in a `<meta>` tag, which cannot carry `frame-ancestors`.
+   `web/public/_headers` holds the headers that Cloudflare sends with every file of the site. The build
+   copies it into `web/dist`. Check them:
 
    ```
-   /*
-     Content-Security-Policy: frame-ancestors 'none'
-     X-Content-Type-Options: nosniff
-     Referrer-Policy: no-referrer
+   curl -sI https://tidewater.ashyato4.workers.dev/ | grep -iE 'content-security|nosniff|referrer'
    ```
 
-   This file is not in the repository because it was not tested against a real deployment.
-
-4. Open the deployed page and check:
-   - each of the five views loads with no console error;
-   - the numbers in the evidence strip equal those in `README.md`;
-   - dropping `evidence/bundle.json` onto the page shows the "your report" banner.
+4. Open the live site and check:
+   - each page, and a reload of it, shows no error in the console: `/`, `/explore/`,
+     `/explore/matrix/`, `/explore/cost/`, `/explore/bugs/` and `/guide/`;
+   - the numbers on the landing page equal those in `README.md`;
+   - dropping `evidence/bundle.json` onto the explorer shows the "your report" banner.
 
 ## After publishing
 

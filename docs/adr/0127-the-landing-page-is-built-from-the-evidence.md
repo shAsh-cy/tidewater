@@ -61,5 +61,5 @@ from the evidence.
 - A reader who has chosen the theme that the system does not ask for sees the other one until the
   script runs. The Content Security Policy allows no script in the page that could set it earlier.
 - What the store holds at first has to be what the build renders, or React draws the page again.
-- The links to the source and to the documents lead to the public repository. They work once it is
-  published.
+- The links to the source and to the documents lead to the public repository. It is public
+  since 2026-12-23.

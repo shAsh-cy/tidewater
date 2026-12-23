@@ -120,4 +120,4 @@ names a test that fails without the fix unless the row says otherwise.
 | L4 error text can carry catalog URIs | not fixed |  |  | From reading only, and the right place for redaction (one function for every outcome reason) touches the report writer, which this pass does not own. Listed as a residual risk in the threat model. |
 | L5 sandbox details | not fixed |  |  | Inside the documented residual ("not a kernel boundary"); the threat model now names both points. |
 | L6 local stack on a shared host | fixed (documentation) | 2026-12-05 |  | The threat model has a section "The local stack". The stack itself is unchanged. |
-| L7 web: CSP as a meta tag, no array bounds | for the owner |  |  | Web workstream. The threat model notes that a host should send the header. |
+| L7 web: CSP as a meta tag, no array bounds | partly fixed | 2026-12-23 |  | `web/public/_headers` makes the host send the header. The array bounds are open. |

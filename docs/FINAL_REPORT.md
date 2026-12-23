@@ -63,7 +63,7 @@ were left, then passed. Nothing withheld was found. The run was not repeated.
 ### Not verified
 
 - The two GitHub workflows. They start by hand only and have never run on GitHub.
-- The deployment of the site, and any cloud object store.
+- Any cloud object store.
 - The site in Firefox, in Safari and with a screen reader. Only Chromium was used.
 - Third-party engines at other versions or with other settings, and tables of more than a few files.
 
@@ -164,4 +164,5 @@ that repaired them, so a commit in the middle of the history may not build or pa
    faults in it in every round. "No violation" means that this harness found none.
 3. **Narrow reality.** One machine, a local gateway, small tables, one version of each engine.
 4. **Rewrite time and memory** of the reference engine miss their targets.
-5. **Never run in public.** Neither the workflows nor the deployment were ever executed.
+5. **Workflows never run on GitHub.** The site is deployed since 2026-12-23, after the final run, at
+   <https://tidewater.ashyato4.workers.dev/>. `docs/STATUS.md` says how it was checked.
